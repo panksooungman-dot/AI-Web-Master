@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_EXCLUDED, depositKey, isExcludedDepositor, parseExcludeNames, parseNhSms } from "@/lib/contract/deposit";
+import { DEFAULT_EXCLUDED, PHONE_STALE_MS, depositKey, isExcludedDepositor, isHeartbeatText, isPhoneStale, parseExcludeNames, parseNhSms } from "@/lib/contract/deposit";
 
 // 2026-11-26 19:31 한국 시간 = 10:31 UTC
 const NOW = new Date("2026-11-26T10:31:00.000Z");
@@ -88,5 +88,22 @@ describe("카드사 입금 제외", () => {
     expect(parseExcludeNames([1])).toMatchObject({ ok: false });
     expect(parseExcludeNames(["가".repeat(31)])).toMatchObject({ ok: false });
     expect(parseExcludeNames(Array.from({ length: 31 }, (_, i) => `이름${i}`))).toMatchObject({ ok: false });
+  });
+});
+
+describe("폰 연결 확인", () => {
+  const T = Date.parse("2026-11-26T10:31:00.000Z");
+  it("30분 넘게 신호가 없으면 끊긴 것으로 본다", () => {
+    expect(isPhoneStale(new Date(T - 10 * 60 * 1000).toISOString(), T)).toBe(false);
+    expect(isPhoneStale(new Date(T - PHONE_STALE_MS).toISOString(), T)).toBe(false);
+    expect(isPhoneStale(new Date(T - PHONE_STALE_MS - 1000).toISOString(), T)).toBe(true);
+  });
+  it("신호를 한 번도 받은 적이 없거나 값이 이상하면 끊김 경고를 하지 않는다", () => {
+    expect(isPhoneStale(null, T)).toBe(false);
+    expect(isPhoneStale("not-a-date", T)).toBe(false);
+  });
+  it("heartbeat 본문만 살아 있음 신호로 본다", () => {
+    for (const ok of ["heartbeat", " Heartbeat\n", "HEARTBEAT"]) expect(isHeartbeatText(ok)).toBe(true);
+    for (const no of ["", "heartbeat 1", "농협 입금500원", "hello"]) expect(isHeartbeatText(no)).toBe(false);
   });
 });

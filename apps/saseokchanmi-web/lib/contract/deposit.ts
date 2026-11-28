@@ -103,3 +103,19 @@ export function parseExcludeNames(input: unknown): { ok: true; value: string[] }
 
 /** 같은 입금이 두 번 전달돼도 한 번만 저장하기 위한 키. 해석 실패 건은 키가 없다. */
 export const depositKey = (r: { unparsed?: boolean; occurredAt: string; amount: number; depositor: string }): string | null => (r.unparsed ? null : `${r.occurredAt}|${r.amount}|${r.depositor}`);
+
+/**
+ * 폰 연결 확인. 폰의 자동화 앱(MacroDroid)이 10분마다 "heartbeat"를 보내고, 입금 문자를 보낼 때도 같은 시각이 갱신된다.
+ * 3번(30분) 이상 신호가 없으면 폰이 꺼졌거나 인터넷이 끊겼거나 앱이 멈춘 것으로 본다.
+ */
+export const PHONE_STALE_MS = 30 * 60 * 1000;
+
+/** 폰 신호가 끊겼는지. 신호를 한 번도 받은 적이 없으면(설치 직후) 끊겼다고 알리지 않는다(화면 안내로만 보여 준다). */
+export function isPhoneStale(lastIngestAt: string | null, nowMs: number): boolean {
+  if (!lastIngestAt) return false;
+  const at = Date.parse(lastIngestAt);
+  return Number.isFinite(at) && nowMs - at > PHONE_STALE_MS;
+}
+
+/** 폰이 주기적으로 보내는 "살아 있음" 신호 본문인지. */
+export const isHeartbeatText = (raw: string): boolean => /^\s*heartbeat\s*$/i.test(raw);

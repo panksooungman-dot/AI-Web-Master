@@ -4,12 +4,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Notice, btnOutline, btnPrimary, inputCls } from "@/components/admin/ui";
 import { adminApi, publicApi } from "@/lib/contract/client/api";
 import { toKstLocal } from "@/lib/contract/clock-sheet";
+import { isPhoneStale } from "@/lib/contract/deposit";
 import type { DepositRecord } from "@/lib/contract/server/store";
 
 type Board = { days: number; deposits: DepositRecord[]; lastIngestAt: string | null; serverNow: string };
 
 const REFRESH_MS = 5000;
-const STALE_MS = 6 * 60 * 60 * 1000;
+/** 폰 연결이 끊긴 동안 큰 경고 창을 다시 띄우는 간격. */
+const PHONE_REMIND_MS = 10 * 60 * 1000;
 /** 확인하지 않은 입금이 있으면 이 간격으로 알림을 다시 띄운다. */
 const REMIND_MS = 60 * 1000;
 /** 이보다 오래된 미확인 건은 다시 알리지 않는다(화면 목록에는 계속 남는다). */
@@ -159,6 +161,20 @@ function remindPending(pending: DepositRecord[]) {
   pending.slice(0, 3).forEach((d) => notifyDeposit(d, true));
 }
 
+/** 폰 연결이 끊겼을 때 큰 창(포스 위로 올라오는 그 창)을 열어 경고한다. 두 창이 열려 있어도 같은 브라우저에서 10분에 한 번만 연다. */
+function alertPhoneDown() {
+  if (!popupEnabled) return;
+  try {
+    const key = "deposit-phone-alert";
+    const last = Number(localStorage.getItem(key) || 0);
+    if (Date.now() - last < PHONE_REMIND_MS) return;
+    localStorage.setItem(key, String(Date.now()));
+  } catch {
+    /* 저장소를 못 써도 경고는 연다 */
+  }
+  openPopup();
+}
+
 /** 짧은 알림음. 브라우저는 사용자가 한 번 눌러야 소리를 낼 수 있어서 "소리 켜기" 버튼에서 연결한다. */
 function beep(ctx: AudioContext) {
   const o = ctx.createOscillator();
@@ -192,6 +208,7 @@ export function DepositBoard({ admin = false }: { admin?: boolean }) {
   const audio = useRef<AudioContext | null>(null);
   const soundOn = useRef(false);
   const pendingRef = useRef<DepositRecord[]>([]);
+  const phoneDownRef = useRef(false);
   const [popupBlockedUi, setPopupBlockedUi] = useState(false);
 
   useEffect(() => {
@@ -296,6 +313,7 @@ export function DepositBoard({ admin = false }: { admin?: boolean }) {
   useEffect(
     () =>
       startTicker(() => {
+        if (phoneDownRef.current) alertPhoneDown();
         const p = pendingRef.current;
         if (!p.length) return;
         remindPending(p);
@@ -304,7 +322,12 @@ export function DepositBoard({ admin = false }: { admin?: boolean }) {
       }, REMIND_MS),
     [],
   );
-  const stale = board && now !== null && (board.lastIngestAt === null || now - Date.parse(board.lastIngestAt) > STALE_MS);
+  const phoneDown = !!board && now !== null && isPhoneStale(board.lastIngestAt, now);
+  const stale = !!board && now !== null && (board.lastIngestAt === null || phoneDown);
+  useEffect(() => {
+    phoneDownRef.current = phoneDown;
+    if (phoneDown) alertPhoneDown();
+  }, [phoneDown]);
 
   if (error && !board) {
     return (
@@ -341,6 +364,11 @@ export function DepositBoard({ admin = false }: { admin?: boolean }) {
               큰 알림 시험
             </button>
           ) : null}
+          {!admin ? (
+            <button type="button" className={btnOutline} onClick={() => window.open("/deposits/popup?test=phone", "deposit-popup-test", "popup=yes,width=680,height=520")}>
+              폰 경고 시험
+            </button>
+          ) : null}
           <a href="/api/deposits/autostart" download className={btnOutline} title="포스기에서 한 번 실행하면 PC를 켤 때 이 화면이 자동으로 열립니다">
             자동 실행 설정 파일
           </a>
@@ -363,7 +391,7 @@ export function DepositBoard({ admin = false }: { admin?: boolean }) {
       ) : null}
       {stale ? (
         <Notice tone="error">
-          {board.lastIngestAt ? `입금 문자를 마지막으로 받은 지 ${ago(board.lastIngestAt, now ?? Date.parse(board.serverNow))} 되었습니다.` : "아직 입금 문자를 받은 적이 없습니다."} 폰이 꺼졌거나 인터넷이 끊겼는지 확인해 주세요. 입금이 의심되면 은행 앱에서 직접 확인해 주세요.
+          {board.lastIngestAt ? `폰과 마지막으로 연결된 지 ${ago(board.lastIngestAt, now ?? Date.parse(board.serverNow))} 되었습니다. 입금 알림이 오지 않을 수 있습니다.` : "아직 폰과 연결된 적이 없습니다."} 폰이 꺼졌거나 인터넷이 끊겼거나 MacroDroid가 멈췄는지 확인해 주세요. 입금이 의심되면 은행 앱에서 직접 확인해 주세요.
         </Notice>
       ) : null}
       {summary.unparsed ? <Notice tone="error">문자를 읽지 못한 입금 {summary.unparsed}건이 있습니다. 은행 앱에서 직접 확인해 주세요.</Notice> : null}
@@ -430,7 +458,7 @@ export function DepositBoard({ admin = false }: { admin?: boolean }) {
       )}
 
       <p className="text-xs text-muted">
-        {board.lastIngestAt ? `마지막 입금 문자 수신: ${ago(board.lastIngestAt, now ?? Date.parse(board.serverNow))}` : "마지막 입금 문자 수신: 없음"} · 5초마다 자동으로 새로 고칩니다. 입금 내역은 당일 것만 보관하며, 다음 날 새 입금이 들어오면 지워집니다.
+        {board.lastIngestAt ? `폰 마지막 연결: ${ago(board.lastIngestAt, now ?? Date.parse(board.serverNow))}` : "폰 마지막 연결: 없음"} · 5초마다 자동으로 새로 고칩니다. 입금 내역은 당일 것만 보관하며, 다음 날 새 입금이 들어오면 지워집니다.
       </p>
     </div>
   );

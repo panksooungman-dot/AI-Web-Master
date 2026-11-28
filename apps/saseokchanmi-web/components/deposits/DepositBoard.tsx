@@ -161,18 +161,44 @@ function remindPending(pending: DepositRecord[]) {
   pending.slice(0, 3).forEach((d) => notifyDeposit(d, true));
 }
 
-/** 폰 연결이 끊겼을 때 큰 창(포스 위로 올라오는 그 창)을 열어 경고한다. 두 창이 열려 있어도 같은 브라우저에서 10분에 한 번만 연다. */
-function alertPhoneDown() {
-  if (!popupEnabled) return;
+const PHONE_TAG = "phone-down";
+
+/**
+ * 폰 연결이 끊겼을 때(폰이 꺼졌거나 MacroDroid가 멈췄을 때) 윈도우 알림으로 경고한다. 포스 프로그램 위에도 화면 구석에 뜨고, 누르면 닫힌다.
+ * 연결이 계속 끊겨 있으면 10분마다 다시 띄운다. 두 창이 열려 있어도 같은 브라우저에서는 10분에 한 번만 띄운다(`force`는 시험용).
+ */
+function notifyPhoneDown(sinceIso: string, force = false) {
+  if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
   try {
     const key = "deposit-phone-alert";
     const last = Number(localStorage.getItem(key) || 0);
-    if (Date.now() - last < PHONE_REMIND_MS) return;
+    if (!force && Date.now() - last < PHONE_REMIND_MS) return;
     localStorage.setItem(key, String(Date.now()));
   } catch {
-    /* 저장소를 못 써도 경고는 연다 */
+    /* 저장소를 못 써도 경고는 띄운다 */
   }
-  openPopup();
+  const title = "폰 연결 확인";
+  const options = {
+    body: `폰과 ${ago(sinceIso, Date.now())}부터 연결되지 않았습니다.\n입금 알림이 오지 않을 수 있습니다. 폰이 꺼졌거나 MacroDroid가 멈췄는지 확인해 주세요.`,
+    tag: PHONE_TAG,
+    requireInteraction: true,
+    renotify: true,
+  } as NotificationOptions;
+  try {
+    if (swReg) void swReg.showNotification(title, options).catch(() => undefined);
+    else new Notification(title, options);
+  } catch {
+    /* 알림을 만들지 못해도 화면의 안내는 그대로 보인다 */
+  }
+}
+
+/** 폰이 다시 연결되면 남아 있는 폰 경고 알림을 치운다. */
+function closePhoneNotice() {
+  if (!swReg) return;
+  void swReg
+    .getNotifications({ tag: PHONE_TAG })
+    .then((list) => list.forEach((n) => n.close()))
+    .catch(() => undefined);
 }
 
 /** 짧은 알림음. 브라우저는 사용자가 한 번 눌러야 소리를 낼 수 있어서 "소리 켜기" 버튼에서 연결한다. */
@@ -208,7 +234,7 @@ export function DepositBoard({ admin = false }: { admin?: boolean }) {
   const audio = useRef<AudioContext | null>(null);
   const soundOn = useRef(false);
   const pendingRef = useRef<DepositRecord[]>([]);
-  const phoneDownRef = useRef(false);
+  const phoneDownRef = useRef<string | null>(null); // 폰 연결이 끊겨 있으면 마지막 연결 시각(ISO)
   const [popupBlockedUi, setPopupBlockedUi] = useState(false);
 
   useEffect(() => {
@@ -313,7 +339,7 @@ export function DepositBoard({ admin = false }: { admin?: boolean }) {
   useEffect(
     () =>
       startTicker(() => {
-        if (phoneDownRef.current) alertPhoneDown();
+        if (phoneDownRef.current) notifyPhoneDown(phoneDownRef.current);
         const p = pendingRef.current;
         if (!p.length) return;
         remindPending(p);
@@ -325,9 +351,11 @@ export function DepositBoard({ admin = false }: { admin?: boolean }) {
   const phoneDown = !!board && now !== null && isPhoneStale(board.lastIngestAt, now);
   const stale = !!board && now !== null && (board.lastIngestAt === null || phoneDown);
   useEffect(() => {
-    phoneDownRef.current = phoneDown;
-    if (phoneDown) alertPhoneDown();
-  }, [phoneDown]);
+    const since = phoneDown ? (board?.lastIngestAt ?? null) : null;
+    phoneDownRef.current = since;
+    if (since) notifyPhoneDown(since);
+    else closePhoneNotice();
+  }, [phoneDown, board?.lastIngestAt]);
 
   if (error && !board) {
     return (
@@ -365,7 +393,7 @@ export function DepositBoard({ admin = false }: { admin?: boolean }) {
             </button>
           ) : null}
           {!admin ? (
-            <button type="button" className={btnOutline} onClick={() => window.open("/deposits/popup?test=phone", "deposit-popup-test", "popup=yes,width=680,height=520")}>
+            <button type="button" className={btnOutline} onClick={() => notifyPhoneDown(new Date(Date.now() - 47 * 60 * 1000).toISOString(), true)} title="폰 연결이 끊겼을 때 뜨는 윈도우 알림을 미리 봅니다">
               폰 경고 시험
             </button>
           ) : null}

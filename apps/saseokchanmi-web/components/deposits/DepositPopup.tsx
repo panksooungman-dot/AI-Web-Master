@@ -4,10 +4,9 @@ import Image from "next/image";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { publicApi } from "@/lib/contract/client/api";
 import { toKstLocal } from "@/lib/contract/clock-sheet";
-import { isPhoneStale } from "@/lib/contract/deposit";
 import type { DepositRecord } from "@/lib/contract/server/store";
 
-type Board = { deposits: DepositRecord[]; lastIngestAt: string | null; serverNow: string };
+type Board = { deposits: DepositRecord[]; serverNow: string };
 
 const REFRESH_MS = 3000;
 const POPUP_TITLE = "입금 알림";
@@ -37,29 +36,21 @@ export function DepositPopup() {
   const [busy, setBusy] = useState<string | null>(null);
   // 방금 확인한 입금: 버튼이 초록색 "확인 완료"로 바뀐 모습을 잠깐 보여 준 뒤 목록에서 지운다.
   const [done, setDone] = useState<ReadonlySet<string>>(new Set());
-  const [lastIngestAt, setLastIngestAt] = useState<string | null>(null);
-  const [phoneDismissed, setPhoneDismissed] = useState(false);
-  const [sawPhone, setSawPhone] = useState(false);
-  // ?test=1 은 입금 알림 모양, ?test=phone 은 폰 연결 경고 모양만 보여 주는 시험용이다.
-  const [testMode] = useState(() => (typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("test") : null));
-  const test = testMode !== null;
+  const [test] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("test"));
   const [sawPending, setSawPending] = useState(false);
 
   const load = useCallback(async () => {
     if (test) {
-      const t = Date.now();
-      setRows(testMode === "phone" ? [] : [SAMPLE]);
-      setLastIngestAt(testMode === "phone" ? new Date(t - 47 * 60 * 1000).toISOString() : null);
-      setNow(t);
+      setRows([SAMPLE]);
+      setNow(Date.now());
       return;
     }
     const r = await publicApi<Board>("/api/deposits?days=1");
     if (!r.ok) return setError(r.error);
     setError(null);
     setRows(r.deposits);
-    setLastIngestAt(r.lastIngestAt);
     setNow(Date.parse(r.serverNow));
-  }, [test, testMode]);
+  }, [test]);
 
   useEffect(() => {
     queueMicrotask(() => void load());
@@ -69,27 +60,20 @@ export function DepositPopup() {
 
   const pending = useMemo(() => (rows ?? []).filter((d) => (!d.confirmedAt || done.has(d.id)) && now - Date.parse(d.occurredAt) < WINDOW_MS), [rows, now, done]);
 
-  const phoneDown = now > 0 && isPhoneStale(lastIngestAt, now);
-  const showPhone = phoneDown && !phoneDismissed;
   if (pending.length && !sawPending) setSawPending(true);
-  if (showPhone && !sawPhone) setSawPhone(true);
 
   useEffect(() => {
     if (pending.length) {
       document.title = `${POPUP_TITLE} · 확인 대기 ${pending.length}건`; // 포스기 도우미 스크립트가 이 제목으로 창을 찾는다(lib/contract/server/raise-script.ts와 같아야 한다)
       return;
     }
-    if (showPhone) {
-      document.title = `${POPUP_TITLE} · 폰 연결 확인`;
-      return;
-    }
     document.title = "입금 확인";
-    // 알릴 것이 없어지면(입금을 모두 확인하거나 폰이 다시 연결되면) 로고 화면을 잠깐 보여 준 뒤 창을 닫는다.
-    // 스크립트로 열린 창만 닫힌다. 직접 연 창이면 안내 문구가 남는다.
-    if (rows === null || !(sawPending || sawPhone) || test) return;
+    // 확인할 입금이 없어지면 창을 닫는다(스크립트로 열린 창만 닫힌다. 직접 연 창이면 안내 문구가 남는다).
+    // 로고 화면을 잠깐 보여 준 뒤에 닫는다.
+    if (rows === null || !sawPending || test) return;
     const t = setTimeout(() => window.close(), CLOSE_DELAY_MS);
     return () => clearTimeout(t);
-  }, [pending, rows, test, sawPending, sawPhone, showPhone]);
+  }, [pending, rows, test, sawPending]);
 
   function markDone(id: string, after?: () => void) {
     setDone((cur) => new Set(cur).add(id));
@@ -120,12 +104,12 @@ export function DepositPopup() {
   if (error && rows === null) return <p className="p-6 text-lg font-semibold text-red-700">{error}</p>;
   if (rows === null) return <p className="p-6 text-lg text-muted">불러오는 중입니다...</p>;
 
-  if (!pending.length && !showPhone) {
-    const finished = sawPending || sawPhone;
+  if (!pending.length) {
+    const finished = sawPending;
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-6 bg-white p-8 text-center">
         <Image src="/images/logo.png" alt="사색찬미한정식" width={2081} height={700} priority className="h-24 w-auto max-w-full" />
-        <p className="text-2xl font-bold text-foreground">{sawPending ? "입금 확인이 완료되었습니다" : sawPhone ? "폰 연결 경고를 확인했습니다" : "확인할 입금이 없습니다"}</p>
+        <p className="text-2xl font-bold text-foreground">{finished ? "입금 확인이 완료되었습니다" : "확인할 입금이 없습니다"}</p>
         {finished ? null : <p className="text-lg text-muted">이 창은 닫으셔도 됩니다.</p>}
       </div>
     );
@@ -149,7 +133,7 @@ export function DepositPopup() {
             <h1 className="text-xl font-bold tracking-tight text-foreground">입금 알림</h1>
           </div>
         </div>
-        <p className="rounded-full bg-primary px-4 py-1.5 text-base font-semibold text-white">{pending.length ? `확인 대기 ${pending.length}건` : "폰 연결 확인"}</p>
+        <p className="rounded-full bg-primary px-4 py-1.5 text-base font-semibold text-white">확인 대기 {pending.length}건</p>
       </header>
 
       <main className="flex-1 space-y-4 p-6">
@@ -159,20 +143,6 @@ export function DepositPopup() {
           </p>
         ) : null}
 
-        {showPhone && lastIngestAt ? (
-          <section role="alert" aria-label="폰 연결 경고" className="rounded-2xl border-2 border-red-300 bg-red-50 p-6">
-            <p className="text-sm font-semibold tracking-widest text-red-700">폰 연결 확인</p>
-            <p className="mt-2 text-3xl font-extrabold leading-tight text-red-800">입금 알림이 오지 않을 수 있습니다</p>
-            <p className="mt-3 text-lg text-red-800">
-              사장님 폰과 {ago(lastIngestAt, now)}부터 연결되지 않았습니다. 폰이 꺼졌거나 인터넷이 끊겼거나 MacroDroid가 멈췄는지 확인해 주세요. 입금이 의심되면 은행 앱에서 직접 확인해 주세요.
-            </p>
-            <button type="button" onClick={() => setPhoneDismissed(true)} className="mt-5 h-14 w-full rounded-xl bg-red-700 text-xl font-bold text-white active:bg-red-800">
-              확인했습니다
-            </button>
-          </section>
-        ) : null}
-
-        {first ? (
         <section aria-label="새 입금" className="rounded-2xl border border-primary/30 bg-white p-6 shadow-sm">
           <div className="flex items-baseline justify-between gap-3 text-muted">
             <span className="text-sm font-semibold tracking-widest">{first.unparsed ? "확인 필요" : "계좌이체 입금"}</span>
@@ -193,7 +163,6 @@ export function DepositPopup() {
             {done.has(first.id) ? "✓ 확인 완료. 감사합니다" : "입금 확인했습니다. 감사합니다"}
           </button>
         </section>
-        ) : null}
 
         {shown.length ? (
           <ul aria-label="다른 확인 대기 입금" className="divide-y divide-primary/15 overflow-hidden rounded-2xl border border-primary/20 bg-white">

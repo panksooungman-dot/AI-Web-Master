@@ -87,6 +87,15 @@ describe("입금 문자 접수(서비스)", () => {
   });
 });
 
+describe("폰 살아 있음 신호(heartbeat)", () => {
+  it("heartbeat는 입금으로 저장하지 않고 폰 마지막 연결 시각만 갱신한다", async () => {
+    const r = await ingestDepositSms(store, "heartbeat", NOW);
+    expect(r).toMatchObject({ status: 200, body: { ok: true, saved: false, reason: "heartbeat" } });
+    expect(await store.listDeposits()).toHaveLength(0);
+    expect((await store.getDepositSettings()).lastIngestAt).toBe(NOW.toISOString());
+  });
+});
+
 describe("입금 확인 처리·조회(서비스)", () => {
   it("오늘 입금만 보여 주고, 최신이 먼저이며, 기간은 1~31일로 제한한다", async () => {
     await ingestDepositSms(store, SMS, NOW);

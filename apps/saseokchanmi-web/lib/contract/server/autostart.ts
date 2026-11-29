@@ -18,13 +18,13 @@ export function autostartSteps(origin: string): string[] | null {
     "  pause",
     "  exit /b 1",
     ")",
-    `powershell -NoProfile -ExecutionPolicy Bypass -Command "$s=(New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Startup')+'\\Deposit Check.lnk'); $s.TargetPath=$env:CHROME; $s.Arguments='--app='+$env:URL; $s.Save()"`,
+    `powershell -NoProfile -ExecutionPolicy Bypass -Command "$s=(New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Startup')+'\\Deposit Check.lnk'); $s.TargetPath=$env:CHROME; $s.Arguments='--autoplay-policy=no-user-gesture-required --app='+$env:URL; $s.Save()"`,
     "if errorlevel 1 (",
     "  echo Setup failed. Please ask the developer for help.",
     "  pause",
     "  exit /b 1",
     ")",
-    'start "" "%CHROME%" --app=%URL%',
+    'start "" "%CHROME%" --autoplay-policy=no-user-gesture-required --app=%URL%',
   ];
 }
 

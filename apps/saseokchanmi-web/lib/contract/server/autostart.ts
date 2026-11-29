@@ -3,13 +3,11 @@
  * 웹페이지는 PC가 켜질 때 스스로 실행될 수 없으므로, 시작프로그램 폴더에 크롬 바로가기를 만들어 주는 방식이다.
  * 한글을 쓰면 명령 프롬프트 코드페이지에 따라 깨질 수 있어 안내 문구는 영문으로 둔다.
  */
-export function buildAutostartBat(origin: string): string | null {
+export function autostartSteps(origin: string): string[] | null {
   // 따옴표·% 등 배치 파일을 깨뜨릴 문자가 들어간 주소는 만들지 않는다.
   if (!/^https?:\/\/[a-z0-9.-]+(:\d{1,5})?$/i.test(origin)) return null;
   const url = `${origin}/deposits`;
-  const lines = [
-    "@echo off",
-    "setlocal",
+  return [
     `set "URL=${url}"`,
     'set "CHROME="',
     'if exist "%ProgramFiles%\\Google\\Chrome\\Application\\chrome.exe" set "CHROME=%ProgramFiles%\\Google\\Chrome\\Application\\chrome.exe"',
@@ -27,9 +25,12 @@ export function buildAutostartBat(origin: string): string | null {
     "  exit /b 1",
     ")",
     'start "" "%CHROME%" --app=%URL%',
-    "echo.",
-    "echo Done. The deposit screen will open automatically when this PC starts.",
-    "pause",
   ];
+}
+
+export function buildAutostartBat(origin: string): string | null {
+  const steps = autostartSteps(origin);
+  if (!steps) return null;
+  const lines = ["@echo off", "setlocal", ...steps, "echo.", "echo Done. The deposit screen will open automatically when this PC starts.", "pause"];
   return lines.join("\r\n") + "\r\n";
 }

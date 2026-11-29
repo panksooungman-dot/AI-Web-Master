@@ -38,6 +38,8 @@ export function DepositPopup() {
   const [done, setDone] = useState<ReadonlySet<string>>(new Set());
   const [test] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("test"));
   const [sawPending, setSawPending] = useState(false);
+  // 손님이 현금영수증을 원한다고 체크한 입금. 확인을 누를 때 함께 저장한다.
+  const [receiptIds, setReceiptIds] = useState<ReadonlySet<string>>(new Set());
 
   const load = useCallback(async () => {
     if (test) {
@@ -90,7 +92,7 @@ export function DepositPopup() {
   async function confirm(id: string) {
     if (test) return markDone(id, () => setRows([]));
     setBusy(id);
-    const r = await publicApi<{ deposit: DepositRecord }>("/api/deposits", { method: "PATCH", body: { id, confirmed: true } });
+    const r = await publicApi<{ deposit: DepositRecord }>("/api/deposits", { method: "PATCH", body: receiptIds.has(id) ? { id, confirmed: true, receipt: "needed" } : { id, confirmed: true } });
     setBusy(null);
     if (!r.ok) return setError(r.error);
     markDone(id);
@@ -142,11 +144,30 @@ export function DepositPopup() {
           </p>
           <p className="mt-3 text-6xl font-extrabold leading-none tracking-tight text-foreground tabular-nums">{first.unparsed ? "문자를 읽지 못했습니다" : won(first.amount)}</p>
           <p className="mt-4 text-3xl font-semibold text-foreground">{first.unparsed ? "은행 앱에서 직접 확인해 주세요." : first.depositor}</p>
+          {first.unparsed || done.has(first.id) ? null : (
+            <label htmlFor="deposit-receipt" className="mx-auto mt-5 flex w-fit cursor-pointer items-center gap-3 rounded-lg border-2 border-primary/30 px-5 py-2 text-xl font-semibold text-foreground has-[:checked]:border-primary has-[:checked]:bg-primary/10">
+              <input
+                id="deposit-receipt"
+                type="checkbox"
+                className="h-6 w-6 accent-primary"
+                checked={receiptIds.has(first.id)}
+                onChange={(e) =>
+                  setReceiptIds((cur) => {
+                    const next = new Set(cur);
+                    if (e.target.checked) next.add(first.id);
+                    else next.delete(first.id);
+                    return next;
+                  })
+                }
+              />
+              현금영수증 필요
+            </label>
+          )}
           <button
             type="button"
             disabled={busy === first.id || done.has(first.id)}
             onClick={() => void confirm(first.id)}
-            className={`mt-7 h-16 w-full rounded-xl text-2xl font-bold text-white transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+            className={`mt-5 h-16 w-full rounded-xl text-2xl font-bold text-white transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
               done.has(first.id) ? "bg-emerald-600" : "bg-primary active:bg-primary/80 disabled:opacity-60"
             }`}
           >

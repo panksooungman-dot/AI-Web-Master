@@ -109,7 +109,7 @@ export async function updateDepositState(store: ContractStore, input: unknown, n
   const b = typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
   const id = typeof b.id === "string" ? b.id : "";
   if (!id) return { status: 400, body: { ok: false, error: "입금 내역을 확인해 주세요." } };
-  const patch: { confirmedAt?: string | null; memo?: string } = {};
+  const patch: { confirmedAt?: string | null; memo?: string; receipt?: "needed" | "done" | null } = {};
   if (b.confirmed !== undefined) {
     if (typeof b.confirmed !== "boolean") return { status: 400, body: { ok: false, error: "확인 여부가 올바르지 않습니다." } };
     patch.confirmedAt = b.confirmed ? now.toISOString() : null;
@@ -118,7 +118,11 @@ export async function updateDepositState(store: ContractStore, input: unknown, n
     if (typeof b.memo !== "string") return { status: 400, body: { ok: false, error: "메모가 올바르지 않습니다." } };
     patch.memo = b.memo.replace(/\s+/g, " ").trim().slice(0, MAX_MEMO);
   }
-  if (patch.confirmedAt === undefined && patch.memo === undefined) return { status: 400, body: { ok: false, error: "바꿀 내용이 없습니다." } };
+  if (b.receipt !== undefined) {
+    if (b.receipt !== null && b.receipt !== "needed" && b.receipt !== "done") return { status: 400, body: { ok: false, error: "현금영수증 상태가 올바르지 않습니다." } };
+    patch.receipt = b.receipt;
+  }
+  if (patch.confirmedAt === undefined && patch.memo === undefined && patch.receipt === undefined) return { status: 400, body: { ok: false, error: "바꿀 내용이 없습니다." } };
   const rec = await store.updateDeposit(id, patch);
   return rec ? { status: 200, body: { ok: true, deposit: rec } } : { status: 404, body: { ok: false, error: "입금 내역을 찾을 수 없습니다." } };
 }

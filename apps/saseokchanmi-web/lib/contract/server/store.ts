@@ -82,6 +82,8 @@ export interface DepositRecord {
   memo: string;
   /** 문자를 해석하지 못해 원문 일부를 남긴 건 */
   unparsed?: boolean;
+  /** 현금영수증: 손님이 원해서 발행해야 하면 "needed", 발행을 마쳤으면 "done". 필요 없으면 없다. */
+  receipt?: "needed" | "done";
 }
 
 export interface DepositSettings {
@@ -174,7 +176,8 @@ export interface ContractStore {
   insertDeposit(rec: DepositRecord): Promise<boolean>;
   /** `from` 이상 `to` 미만(입금 시각, ISO)을 최신 입금부터. 조건은 모두 선택. */
   listDeposits(opts?: { from?: string; to?: string }): Promise<DepositRecord[]>;
-  updateDeposit(id: string, patch: Partial<Pick<DepositRecord, "confirmedAt" | "memo">>): Promise<DepositRecord | null>;
+  /** `receipt`가 null이면 현금영수증 표시를 지운다. 보내지 않은 항목은 그대로 둔다. */
+  updateDeposit(id: string, patch: Partial<Pick<DepositRecord, "confirmedAt" | "memo">> & { receipt?: "needed" | "done" | null }): Promise<DepositRecord | null>;
   /** 입금 시각이 `before`(ISO)보다 이전인 건을 정리하고 정리한 개수를 돌려준다. */
   purgeDepositsBefore(before: string): Promise<number>;
   getDepositSettings(): Promise<DepositSettings>;

@@ -53,12 +53,10 @@ export function buildRaisePs1(title: string = RAISE_WINDOW_TITLE): string {
   return lines.join("\r\n") + "\r\n";
 }
 
-export function buildRaiseBat(): string {
+export function raiseSteps(): string[] {
   const b64 = Buffer.from(buildRaisePs1(), "ascii").toString("base64");
   const run = "-WindowStyle Hidden -NoProfile -ExecutionPolicy Bypass -File";
   const lines = [
-    "@echo off",
-    "setlocal",
     'set "DIR=%LocalAppData%\\DepositRaise"',
     'if not exist "%DIR%" mkdir "%DIR%"',
     `powershell -NoProfile -ExecutionPolicy Bypass -Command "[IO.File]::WriteAllBytes($env:DIR+'\\raise.ps1',[Convert]::FromBase64String('${b64}'))"`,
@@ -74,6 +72,15 @@ export function buildRaiseBat(): string {
     "  exit /b 1",
     ")",
     `start "" powershell ${run} "%DIR%\\raise.ps1"`,
+  ];
+  return lines;
+}
+
+export function buildRaiseBat(): string {
+  const lines = [
+    "@echo off",
+    "setlocal",
+    ...raiseSteps(),
     "echo.",
     "echo Done. The deposit alert window will now appear above the POS program.",
     "echo It also starts automatically when this PC starts.",

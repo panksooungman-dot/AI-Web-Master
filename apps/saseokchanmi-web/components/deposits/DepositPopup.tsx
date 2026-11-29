@@ -163,6 +163,7 @@ export function DepositPopup() {
               현금영수증 필요
             </label>
           )}
+          {!first.unparsed && receiptIds.has(first.id) ? <p className="mt-2 text-xl font-bold text-amber-700">→ 포스기 &lsquo;현금영수증&rsquo; 메뉴에서 발행해 주세요.</p> : null}
           <button
             type="button"
             disabled={busy === first.id || done.has(first.id)}

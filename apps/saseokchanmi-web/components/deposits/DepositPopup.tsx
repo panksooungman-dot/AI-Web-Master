@@ -120,43 +120,33 @@ export function DepositPopup() {
   const hidden = others.length - shown.length;
 
   return (
-    <div className="-mx-4 -my-6 flex min-h-screen flex-col sm:-my-10">
-      <header className="flex items-center justify-between gap-3 border-b-4 border-primary bg-white px-6 py-3">
-        <div className="flex items-center gap-4">
-          <Image src="/images/logo.png" alt="사색찬미한정식" width={2081} height={700} priority className="h-10 w-auto" />
-          <span className="h-8 w-px bg-primary/25" aria-hidden />
-          <div className="flex items-center gap-2">
-            <span className="relative flex h-3 w-3" aria-hidden>
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-60 motion-reduce:animate-none" />
-              <span className="relative inline-flex h-3 w-3 rounded-full bg-emerald-600" />
-            </span>
-            <h1 className="text-xl font-bold tracking-tight text-foreground">입금 알림</h1>
-          </div>
-        </div>
-        <p className="rounded-full bg-primary px-4 py-1.5 text-base font-semibold text-white">확인 대기 {pending.length}건</p>
+    <div className="-mx-4 -my-6 flex min-h-screen flex-col bg-white sm:-my-10">
+      <header className="flex items-center justify-between gap-3 border-b-2 border-primary px-6 py-3">
+        <Image src="/images/logo.png" alt="사색찬미한정식" width={2081} height={700} priority className="h-10 w-auto" />
+        <h1 className="flex items-center gap-2 rounded-full bg-primary px-4 py-1.5 text-base font-semibold text-white">
+          <span className="h-2.5 w-2.5 rounded-full bg-emerald-300" aria-hidden />
+          입금 알림 · 확인 대기 {pending.length}건
+        </h1>
       </header>
 
-      <main className="flex-1 space-y-4 p-6">
+      <main className="flex flex-1 flex-col justify-center gap-5 px-8 py-6">
         {error ? (
           <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-base font-semibold text-red-700">
             {error}
           </p>
         ) : null}
 
-        <section aria-label="새 입금" className="rounded-2xl border border-primary/30 bg-white p-6 shadow-sm">
-          <div className="flex items-baseline justify-between gap-3 text-muted">
-            <span className="text-sm font-semibold tracking-widest">{first.unparsed ? "확인 필요" : "계좌이체 입금"}</span>
-            <span className="text-base tabular-nums">
-              {md(first.occurredAt)} {hm(first.occurredAt)} · {ago(first.receivedAt, now)}
-            </span>
-          </div>
+        <section aria-label="새 입금" className="text-center">
+          <p className="text-base tabular-nums text-muted">
+            {first.unparsed ? "확인 필요" : "계좌이체 입금"} · {md(first.occurredAt)} {hm(first.occurredAt)} · {ago(first.receivedAt, now)}
+          </p>
           <p className="mt-3 text-6xl font-extrabold leading-none tracking-tight text-foreground tabular-nums">{first.unparsed ? "문자를 읽지 못했습니다" : won(first.amount)}</p>
-          <p className="mt-3 text-3xl font-semibold text-foreground">{first.unparsed ? "은행 앱에서 직접 확인해 주세요." : first.depositor}</p>
+          <p className="mt-4 text-3xl font-semibold text-foreground">{first.unparsed ? "은행 앱에서 직접 확인해 주세요." : first.depositor}</p>
           <button
             type="button"
             disabled={busy === first.id || done.has(first.id)}
             onClick={() => void confirm(first.id)}
-            className={`mt-6 h-16 w-full rounded-xl text-2xl font-bold text-white transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+            className={`mt-7 h-16 w-full rounded-xl text-2xl font-bold text-white transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
               done.has(first.id) ? "bg-emerald-600" : "bg-primary active:bg-primary/80 disabled:opacity-60"
             }`}
           >
@@ -165,9 +155,9 @@ export function DepositPopup() {
         </section>
 
         {shown.length ? (
-          <ul aria-label="다른 확인 대기 입금" className="divide-y divide-primary/15 overflow-hidden rounded-2xl border border-primary/20 bg-white">
+          <ul aria-label="다른 확인 대기 입금" className="divide-y divide-primary/15 border-t border-primary/15">
             {shown.map((d) => (
-              <li key={d.id} className="flex items-center justify-between gap-3 px-5 py-3">
+              <li key={d.id} className="flex items-center justify-between gap-3 py-3">
                 <div className="min-w-0">
                   <p className="text-2xl font-bold text-foreground tabular-nums">{d.unparsed ? "읽지 못한 입금" : won(d.amount)}</p>
                   <p className="truncate text-base text-muted">
@@ -188,7 +178,7 @@ export function DepositPopup() {
             ))}
           </ul>
         ) : null}
-        {hidden > 0 ? <p className="text-base font-semibold text-muted">그 밖에 {hidden}건은 입금 확인 화면에서 확인해 주세요.</p> : null}
+        {hidden > 0 ? <p className="text-center text-base font-semibold text-muted">그 밖에 {hidden}건은 입금 확인 화면에서 확인해 주세요.</p> : null}
         {others.length ? (
           <button type="button" onClick={() => void confirmAll()} className="h-12 w-full rounded-xl border border-primary/40 text-lg font-semibold text-primary">
             모두 입금 확인했습니다. 감사합니다
@@ -196,7 +186,7 @@ export function DepositPopup() {
         ) : null}
       </main>
 
-      <footer className="px-6 pb-5 text-sm text-muted">계산서와 금액을 대조한 뒤 확인해 주세요. 확인하면 알림이 사라지고 입금 확인 화면에 기록됩니다.</footer>
+      <footer className="px-6 pb-4 text-center text-sm text-muted">계산서와 금액을 대조한 뒤 눌러 주세요.</footer>
     </div>
   );
 }

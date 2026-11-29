@@ -1,5 +1,18 @@
 "use client";
 
+import {
+  ALERT_SOUNDS,
+  ALERT_VOLUMES,
+  DEFAULT_SOUND,
+  DEFAULT_VOLUME,
+  loadSoundPrefs,
+  parseSoundId,
+  parseVolume,
+  playAlertSound,
+  saveSoundPrefs,
+  type AlertSoundId,
+  type AlertVolume,
+} from "@/lib/contract/alert-sound";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Notice, btnOutline, btnPrimary, inputCls } from "@/components/admin/ui";
 import { adminApi, publicApi } from "@/lib/contract/client/api";
@@ -201,20 +214,6 @@ function closePhoneNotice() {
     .catch(() => undefined);
 }
 
-/** 짧은 알림음. 브라우저는 사용자가 한 번 눌러야 소리를 낼 수 있어서 "소리 켜기" 버튼에서 연결한다. */
-function beep(ctx: AudioContext) {
-  const o = ctx.createOscillator();
-  const g = ctx.createGain();
-  o.type = "sine";
-  o.frequency.value = 880;
-  g.gain.setValueAtTime(0.0001, ctx.currentTime);
-  g.gain.exponentialRampToValueAtTime(0.3, ctx.currentTime + 0.02);
-  g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.6);
-  o.connect(g).connect(ctx.destination);
-  o.start();
-  o.stop(ctx.currentTime + 0.65);
-}
-
 /**
  * 입금 확인 화면. 포스기에는 등록된 매장 기기로, 관리자 화면에는 로그인 상태로 같은 화면을 쓴다.
  * 5초마다 새로 불러오고, 새 입금이 들어오면 소리와 강조로 알린다. 직원이 계산서와 대조한 뒤 "확인"을 누른다.
@@ -233,6 +232,9 @@ export function DepositBoard({ admin = false }: { admin?: boolean }) {
   const seen = useRef<Set<string> | null>(null);
   const audio = useRef<AudioContext | null>(null);
   const soundOn = useRef(false);
+  const [soundId, setSoundId] = useState<AlertSoundId>(DEFAULT_SOUND);
+  const [volume, setVolume] = useState<AlertVolume>(DEFAULT_VOLUME);
+  const prefs = useRef({ sound: DEFAULT_SOUND, volume: DEFAULT_VOLUME });
   const pendingRef = useRef<DepositRecord[]>([]);
   const phoneDownRef = useRef<string | null>(null); // 폰 연결이 끊겨 있으면 마지막 연결 시각(ISO)
   const [popupBlockedUi, setPopupBlockedUi] = useState(false);
@@ -261,7 +263,7 @@ export function DepositBoard({ admin = false }: { admin?: boolean }) {
       const added = all.filter((d) => !d.unparsed);
       if (added.length) {
         setFresh((f) => new Set([...f, ...added.map((d) => d.id)]));
-        if (soundOn.current && audio.current) beep(audio.current);
+        if (soundOn.current && audio.current) playAlertSound(audio.current, prefs.current.sound, prefs.current.volume);
       }
     }
     seen.current = ids;
@@ -282,12 +284,68 @@ export function DepositBoard({ admin = false }: { admin?: boolean }) {
     return () => clearInterval(t);
   }, []);
 
-  function enableSound() {
+  function enableSound(withTestSound = true) {
     if (!audio.current) audio.current = new AudioContext();
     void audio.current.resume();
-    beep(audio.current);
+    if (withTestSound) playAlertSound(audio.current, prefs.current.sound, prefs.current.volume);
     soundOn.current = true;
     setSound(true);
+  }
+
+  // 저장해 둔 소리·음량을 불러오고, 브라우저가 허용하면 처음부터 소리를 켠다.
+  // 허용되지 않으면(재부팅 직후 등) 화면을 처음 누르거나 키를 누를 때 자동으로 켠다.
+  useEffect(() => {
+    const saved = loadSoundPrefs();
+    prefs.current = saved;
+    queueMicrotask(() => {
+      setSoundId(saved.sound);
+      setVolume(saved.volume);
+    });
+    let ctx: AudioContext;
+    try {
+      ctx = new AudioContext();
+    } catch {
+      return;
+    }
+    audio.current = ctx;
+    const turnOn = () => {
+      soundOn.current = true;
+      queueMicrotask(() => setSound(true));
+    };
+    if (ctx.state === "running") {
+      turnOn();
+      return;
+    }
+    const onGesture = () => {
+      void ctx.resume().then(() => turnOn());
+      cleanup();
+    };
+    const cleanup = () => {
+      window.removeEventListener("pointerdown", onGesture);
+      window.removeEventListener("keydown", onGesture);
+    };
+    window.addEventListener("pointerdown", onGesture);
+    window.addEventListener("keydown", onGesture);
+    return cleanup;
+  }, []);
+
+  function changeSound(id: AlertSoundId) {
+    setSoundId(id);
+    prefs.current = { ...prefs.current, sound: id };
+    saveSoundPrefs(id, prefs.current.volume);
+    previewSound();
+  }
+  function changeVolume(v: AlertVolume) {
+    setVolume(v);
+    prefs.current = { ...prefs.current, volume: v };
+    saveSoundPrefs(prefs.current.sound, v);
+    previewSound();
+  }
+  function previewSound() {
+    if (!audio.current) audio.current = new AudioContext();
+    void audio.current.resume().then(() => {
+      if (audio.current) playAlertSound(audio.current, prefs.current.sound, prefs.current.volume);
+    });
   }
 
   async function enableNotify() {
@@ -344,7 +402,7 @@ export function DepositBoard({ admin = false }: { admin?: boolean }) {
         if (!p.length) return;
         remindPending(p);
         setPopupBlockedUi(popupBlocked);
-        if (soundOn.current && audio.current) beep(audio.current);
+        if (soundOn.current && audio.current) playAlertSound(audio.current, prefs.current.sound, prefs.current.volume);
       }, REMIND_MS),
     [],
   );
@@ -384,9 +442,29 @@ export function DepositBoard({ admin = false }: { admin?: boolean }) {
               {notif === "granted" ? "팝업 알림 켜짐" : notif === "denied" ? "팝업 알림 막힘" : "팝업 알림 켜기"}
             </button>
           ) : null}
-          <button type="button" className={sound ? btnPrimary : btnOutline} onClick={enableSound} aria-pressed={sound}>
+          <button type="button" className={sound ? btnPrimary : btnOutline} onClick={() => enableSound()} aria-pressed={sound}>
             {sound ? "소리 켜짐" : "소리 켜기"}
           </button>
+          <label className="flex items-center gap-1 text-sm text-neutral-600" htmlFor="deposit-sound-id">
+            알림음
+            <select id="deposit-sound-id" value={soundId} onChange={(e) => changeSound(parseSoundId(e.target.value))} className="rounded-lg border border-neutral-300 bg-white px-2 py-2 text-sm text-neutral-800">
+              {ALERT_SOUNDS.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex items-center gap-1 text-sm text-neutral-600" htmlFor="deposit-sound-volume">
+            음량
+            <select id="deposit-sound-volume" value={volume} onChange={(e) => changeVolume(parseVolume(e.target.value))} className="rounded-lg border border-neutral-300 bg-white px-2 py-2 text-sm text-neutral-800">
+              {ALERT_VOLUMES.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.label}
+                </option>
+              ))}
+            </select>
+          </label>
           {!admin ? (
             <button type="button" className={btnOutline} onClick={() => window.open("/deposits/popup?test=1", "deposit-popup-test", "popup=yes,width=680,height=520")}>
               큰 알림 시험

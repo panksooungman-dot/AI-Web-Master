@@ -8,7 +8,7 @@ export type AlertVolume = "low" | "mid" | "high";
 type Note = { f: number; at: number; dur: number; type?: OscillatorType };
 
 export const ALERT_SOUNDS: { id: AlertSoundId; label: string; notes: Note[] }[] = [
-  { id: "classic", label: "기본(삐)", notes: [{ f: 880, at: 0, dur: 0.6 }] },
+  { id: "classic", label: "삐(단음)", notes: [{ f: 880, at: 0, dur: 0.6 }] },
   {
     id: "ding",
     label: "띵동",
@@ -44,8 +44,8 @@ export const ALERT_VOLUMES: { id: AlertVolume; label: string; gain: number }[] =
   { id: "high", label: "크게", gain: 0.6 },
 ];
 
-export const DEFAULT_SOUND: AlertSoundId = "classic";
-export const DEFAULT_VOLUME: AlertVolume = "mid";
+export const DEFAULT_SOUND: AlertSoundId = "ding";
+export const DEFAULT_VOLUME: AlertVolume = "high";
 
 const KEY_SOUND = "deposit-alert-sound";
 const KEY_VOLUME = "deposit-alert-volume";

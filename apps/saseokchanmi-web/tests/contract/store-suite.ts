@@ -192,6 +192,12 @@ export function storeSuite(name: string, make: () => Promise<ContractStore>) {
       expect(await store.updateDeposit("d1", { confirmedAt: "2026-11-26T10:40:00.000Z", memo: "3번" })).toMatchObject({ id: "d1", confirmedAt: "2026-11-26T10:40:00.000Z", memo: "3번" });
       expect(await store.updateDeposit("d1", { confirmedAt: null })).toMatchObject({ confirmedAt: null, memo: "3번" }); // 보내지 않은 항목은 그대로
       expect(await store.updateDeposit("d1", {})).toMatchObject({ memo: "3번" });
+      expect(await store.updateDeposit("d1", { receipt: "needed" })).toMatchObject({ receipt: "needed", memo: "3번" });
+      expect(await store.updateDeposit("d1", { memo: "4번" })).toMatchObject({ receipt: "needed", memo: "4번" }); // 다른 항목만 바꿔도 현금영수증 표시는 그대로
+      expect((await store.listDeposits()).find((d) => d.id === "d1")).toMatchObject({ receipt: "needed" });
+      expect(await store.updateDeposit("d1", { receipt: "done" })).toMatchObject({ receipt: "done" });
+      expect(await store.updateDeposit("d1", { receipt: null })).not.toHaveProperty("receipt");
+      expect(await store.updateDeposit("d1", { memo: "3번" })).toMatchObject({ memo: "3번" });
 
       expect(await store.purgeDepositsBefore("2026-11-26T00:00:00.000Z")).toBe(1);
       expect((await store.listDeposits()).map((d) => d.id)).toEqual(["u2", "u1", "d2", "d1"]);

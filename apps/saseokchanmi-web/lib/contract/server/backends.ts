@@ -191,7 +191,10 @@ export function createStore(backend: Backend): ContractStore {
       mutate((db) => {
         const cur = db.deposits?.[id];
         if (!cur) return null;
-        db.deposits[id] = { ...cur, ...(patch.confirmedAt !== undefined ? { confirmedAt: patch.confirmedAt } : {}), ...(patch.memo !== undefined ? { memo: patch.memo } : {}) };
+        const merged = { ...cur, ...(patch.confirmedAt !== undefined ? { confirmedAt: patch.confirmedAt } : {}), ...(patch.memo !== undefined ? { memo: patch.memo } : {}) };
+        const { receipt: prev, ...rest } = merged;
+        const receipt = patch.receipt === undefined ? prev : (patch.receipt ?? undefined);
+        db.deposits[id] = receipt ? { ...rest, receipt } : rest;
         return db.deposits[id];
       }),
     purgeDepositsBefore: (before) =>

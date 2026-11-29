@@ -361,7 +361,7 @@ export function DepositBoard({ admin = false }: { admin?: boolean }) {
     }
   }
 
-  async function patch(id: string, body: { confirmed?: boolean; memo?: string }) {
+  async function patch(id: string, body: { confirmed?: boolean; memo?: string; receipt?: "needed" | "done" | null }) {
     setBusy(id);
     const r = await api<{ deposit: DepositRecord }>("/api/deposits", { method: "PATCH", body: { id, ...body } });
     setBusy(null);
@@ -377,7 +377,7 @@ export function DepositBoard({ admin = false }: { admin?: boolean }) {
   const rows = useMemo(() => board?.deposits ?? [], [board]);
   const summary = useMemo(() => {
     const real = rows.filter((d) => !d.unparsed);
-    return { total: real.reduce((t, d) => t + d.amount, 0), count: real.length, open: real.filter((d) => !d.confirmedAt).length, unparsed: rows.filter((d) => d.unparsed && !d.confirmedAt).length };
+    return { total: real.reduce((t, d) => t + d.amount, 0), count: real.length, open: real.filter((d) => !d.confirmedAt).length, receiptOpen: real.filter((d) => d.receipt === "needed").length, unparsed: rows.filter((d) => d.unparsed && !d.confirmedAt).length };
   }, [rows]);
   const pending = useMemo(() => (now === null ? [] : rows.filter((d) => !d.confirmedAt && now - Date.parse(d.occurredAt) < REMIND_WINDOW_MS)), [rows, now]);
   useEffect(() => {
@@ -435,6 +435,7 @@ export function DepositBoard({ admin = false }: { admin?: boolean }) {
             계좌이체로 들어온 입금입니다. 카드 결제 정산은 표시하지 않습니다.
             {summary.count ? ` ${days === 1 ? "오늘" : `최근 ${days}일`} ${summary.count}건 · 합계 ${won(summary.total)} · 확인 대기 ${summary.open}건` : ""}
           </p>
+          {summary.receiptOpen ? <p className="mt-1 text-base font-bold text-amber-700">현금영수증 발행 필요 {summary.receiptOpen}건 · 포스에서 발행한 뒤 아래 &lsquo;발행 완료&rsquo;를 눌러 주세요.</p> : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {notif !== "unsupported" ? (
@@ -558,6 +559,32 @@ export function DepositBoard({ admin = false }: { admin?: boolean }) {
                     )}
                   </div>
                 </div>
+                {d.unparsed ? null : (
+                  <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-secondary pt-3 text-sm">
+                    {d.receipt === "needed" ? (
+                      <>
+                        <span className="rounded-full bg-amber-100 px-3 py-1 font-semibold text-amber-800">현금영수증 발행 필요</span>
+                        <button type="button" className={btnPrimary} disabled={busy === d.id} onClick={() => patch(d.id, { receipt: "done" })}>
+                          발행 완료
+                        </button>
+                        <button type="button" className={btnOutline} disabled={busy === d.id} onClick={() => patch(d.id, { receipt: null })}>
+                          필요 없음
+                        </button>
+                      </>
+                    ) : d.receipt === "done" ? (
+                      <>
+                        <span className="rounded-full bg-secondary/40 px-3 py-1 font-semibold">현금영수증 발행됨</span>
+                        <button type="button" className={btnOutline} disabled={busy === d.id} onClick={() => patch(d.id, { receipt: "needed" })}>
+                          다시 발행 필요로
+                        </button>
+                      </>
+                    ) : (
+                      <button type="button" className={btnOutline} disabled={busy === d.id} onClick={() => patch(d.id, { receipt: "needed" })}>
+                        현금영수증 필요
+                      </button>
+                    )}
+                  </div>
+                )}
               </li>
             );
           })}

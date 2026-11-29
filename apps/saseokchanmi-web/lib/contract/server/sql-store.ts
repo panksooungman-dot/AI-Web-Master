@@ -95,6 +95,7 @@ export const SCHEMA: readonly string[] = [
     unparsed boolean NOT NULL DEFAULT false,
     dedupe_key text UNIQUE
   )`,
+  `ALTER TABLE deposit ADD COLUMN IF NOT EXISTS receipt text`,
   `CREATE INDEX IF NOT EXISTS deposit_occurred_at ON deposit (occurred_at)`,
   `CREATE TABLE IF NOT EXISTS deposit_setting (
     id integer PRIMARY KEY CHECK (id = 1),
@@ -117,6 +118,7 @@ const toDeposit = (r: Row): DepositRecord => ({
   confirmedAt: str(r.confirmed_at),
   memo: String(r.memo),
   ...(r.unparsed === true ? { unparsed: true } : {}),
+  ...(r.receipt === "needed" || r.receipt === "done" ? { receipt: r.receipt } : {}),
 });
 
 const toConfig = (r: Row): ConfigRecord => ({
@@ -188,7 +190,7 @@ export function createSqlStore(run: SqlRunner): ContractStore {
         // 테이블을 확정(commit)할 때까지 기다렸다가 "이미 있음" 오류를 받으므로, 이 오류 뒤에는 테이블이 이미 있다.
         // (실제 Postgres로 시험해서 확인한 코드: 42710 duplicate_object, 42P07 duplicate_table, 23505 unique_violation)
         const code = (e as { code?: string }).code;
-        if (code !== "42710" && code !== "42P07" && code !== "23505") throw e;
+        if (code !== "42710" && code !== "42P07" && code !== "23505" && code !== "42701") throw e; // 42701: 컬럼 추가끼리 부딪힘
       }
     }
   };
@@ -369,6 +371,7 @@ export function createSqlStore(run: SqlRunner): ContractStore {
       const params: unknown[] = [id];
       if (patch.confirmedAt !== undefined) sets.push(`confirmed_at = $${params.push(patch.confirmedAt)}`);
       if (patch.memo !== undefined) sets.push(`memo = $${params.push(patch.memo)}`);
+      if (patch.receipt !== undefined) sets.push(`receipt = $${params.push(patch.receipt)}`);
       const rows = sets.length ? await q(`UPDATE deposit SET ${sets.join(", ")} WHERE id = $1 RETURNING *`, params) : await q("SELECT * FROM deposit WHERE id = $1", [id]);
       return rows[0] ? toDeposit(rows[0]) : null;
     },

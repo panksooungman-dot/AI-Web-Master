@@ -19,7 +19,7 @@ describe("createNeonStore", () => {
     expect(calls).toHaveLength(0); // 만들기만 해서는 연결하지 않는다
 
     expect(await store.getConfig("abc")).toBeNull();
-    const ddl = calls.filter((c) => c.text.startsWith("CREATE TABLE IF NOT EXISTS") || c.text.startsWith("CREATE INDEX IF NOT EXISTS"));
+    const ddl = calls.filter((c) => c.text.startsWith("CREATE TABLE IF NOT EXISTS") || c.text.startsWith("CREATE INDEX IF NOT EXISTS") || c.text.startsWith("ALTER TABLE"));
     expect(ddl).toHaveLength(SCHEMA.length); // 테이블이 늘어도 이 숫자를 손으로 고치지 않는다
     const last = calls[calls.length - 1];
     expect(last).toMatchObject({ url: "postgres://u:p@host/db?sslmode=require", params: ["abc"] });

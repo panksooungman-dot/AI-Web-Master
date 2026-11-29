@@ -119,6 +119,18 @@ describe("입금 확인 처리·조회(서비스)", () => {
     expect((await updateDepositState(store, { id, confirmed: "yes" }, NOW)).status).toBe(400);
     expect((await updateDepositState(store, { confirmed: true }, NOW)).status).toBe(400);
   });
+
+  it("현금영수증 필요 → 발행 완료 → 필요 없음으로 표시를 바꾸고, 다른 항목은 건드리지 않는다", async () => {
+    await ingestDepositSms(store, SMS, NOW);
+    const id = (await store.listDeposits())[0].id;
+    expect((await store.listDeposits())[0]).not.toHaveProperty("receipt");
+    expect((await updateDepositState(store, { id, confirmed: true, receipt: "needed" }, NOW)).body.deposit).toMatchObject({ confirmedAt: NOW.toISOString(), receipt: "needed" });
+    expect((await updateDepositState(store, { id, memo: "5번" }, NOW)).body.deposit).toMatchObject({ receipt: "needed", memo: "5번" }); // 메모만 바꿔도 표시는 그대로
+    expect((await updateDepositState(store, { id, receipt: "done" }, NOW)).body.deposit).toMatchObject({ receipt: "done", confirmedAt: NOW.toISOString() });
+    const cleared = (await updateDepositState(store, { id, receipt: null }, NOW)).body.deposit;
+    expect(cleared).not.toHaveProperty("receipt");
+    expect((await updateDepositState(store, { id, receipt: "maybe" }, NOW)).status).toBe(400);
+  });
 });
 
 describe("입금 문자 접수 API (폰 → 서버)", () => {

@@ -25,8 +25,9 @@ function MenuRow({ item, index, fallbackLabel }: { item: MenuItem; index: number
   return (
     <div className="flex items-center gap-4 px-5 py-4">
       {item.image && (
-        <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-lg bg-secondary/40">
-          <Image src={item.image} alt={label} fill sizes="96px" className="object-cover" />
+        <div className="relative h-28 w-28 shrink-0 overflow-hidden rounded-lg bg-secondary/40 sm:h-36 sm:w-36">
+          {/* 원본(가로 800~1000px)을 화면 크기에 맞춰 선명하게 보여 준다. sizes는 위 칸 크기(112px, 640px 이상에서 144px)와 같아야 한다. */}
+          <Image src={item.image} alt={label} fill sizes="(min-width: 640px) 144px, 112px" quality={90} className="object-cover" />
         </div>
       )}
       <div className="min-w-0 flex-1">

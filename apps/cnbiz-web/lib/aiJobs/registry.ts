@@ -81,22 +81,23 @@ export async function updateAiJobStatus(
   patch: AiJobStatusPatch = {},
   store: CollectionStore = getDefaultStore()
 ): Promise<AiJobRecord | undefined> {
-  const records = await store.list<AiJobRecord>(COLLECTION);
-  const index = records.findIndex((job) => job.id === id);
-  if (index === -1) return undefined;
+  // createAiJob()과 같은 이유(위 주석 참고)로 list()+replaceAll() 전체 재쓰기 대신 단건
+  // getDoc()+setDoc()으로 교체 — 이 함수는 접수 경로가 아니라 관리자 승인/재시도에서만
+  // 호출되지만, 같은 ai-jobs 컬렉션이 커질수록 똑같이 느려지다 실패할 수 있는 동일 결함이었다.
+  const current = await store.getDoc<AiJobRecord>(COLLECTION, id);
+  if (!current) return undefined;
 
-  const current = records[index];
   const isStarting = status === "Running";
   const isTerminal = status === "Success" || status === "Failed" || status === "Cancelled";
 
-  records[index] = {
+  const updated: AiJobRecord = {
     ...current,
     ...patch,
     status,
     startedAt: isStarting ? new Date().toISOString() : current.startedAt,
     finishedAt: isStarting ? null : isTerminal ? new Date().toISOString() : current.finishedAt,
   };
-  await store.replaceAll(COLLECTION, records);
+  await store.setDoc(COLLECTION, id, updated);
 
-  return records[index];
+  return updated;
 }

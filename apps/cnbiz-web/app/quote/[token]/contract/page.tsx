@@ -49,6 +49,14 @@ export default function PublicContractPage() {
   const [agreeRead, setAgreeRead] = useState(false);
   const [agreeESign, setAgreeESign] = useState(false);
   const contractEndRef = useRef<HTMLDivElement>(null);
+  // 휴대폰 본인확인(OTP) — SOLAPI가 설정된 환경에서만 서버가 실제로 요구한다("skipped"는
+  // contract-otp/send가 설정 없음을 알려온 경우, 그때는 본인확인 없이 바로 서명 가능).
+  const [signerPhone, setSignerPhone] = useState("");
+  const [otpCode, setOtpCode] = useState("");
+  const [otpPhase, setOtpPhase] = useState<"idle" | "sent" | "verified" | "skipped">("idle");
+  const [otpError, setOtpError] = useState<string | null>(null);
+  const [isSendingOtp, setIsSendingOtp] = useState(false);
+  const [isVerifyingOtp, setIsVerifyingOtp] = useState(false);
 
   useEffect(() => {
     // data가 로드되기 전에는 아래 sentinel(contractEndRef)이 아직 DOM에 없으므로, data가
@@ -85,8 +93,60 @@ export default function PublicContractPage() {
   // 견적서의 accept/reject(POST /api/quote/public/[token]/decision)와 동일한 원칙 — 로그인 없이
   // 토큰만으로 최신 계약서 1건에 서명을 제출한다. 성공 시 data.contract를 새로 받은 값으로
   // 교체해 화면에 즉시 서명 완료 상태(재서명 폼 대신 제출된 서명 이미지)가 반영되게 한다.
+  async function handleSendOtp() {
+    if (!signerPhone.trim() || isSendingOtp) return;
+    setIsSendingOtp(true);
+    setOtpError(null);
+
+    try {
+      const res = await fetch(`/api/quote/public/${params.token}/contract-otp/send`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone: signerPhone.trim() }),
+      });
+      const json: { success: boolean; configured?: boolean; error?: string } = await res.json();
+
+      if (!json.success) {
+        setOtpError(json.error ?? "인증번호 발송에 실패했습니다.");
+        return;
+      }
+      // configured === false면 SOLAPI 미설정 환경 — 본인확인 없이 바로 서명으로 넘어간다.
+      setOtpPhase(json.configured === false ? "skipped" : "sent");
+    } catch {
+      setOtpError("인증번호 발송 중 오류가 발생했습니다.");
+    } finally {
+      setIsSendingOtp(false);
+    }
+  }
+
+  async function handleVerifyOtp() {
+    if (!otpCode.trim() || isVerifyingOtp) return;
+    setIsVerifyingOtp(true);
+    setOtpError(null);
+
+    try {
+      const res = await fetch(`/api/quote/public/${params.token}/contract-otp/verify`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone: signerPhone.trim(), code: otpCode.trim() }),
+      });
+      const json: { success: boolean; error?: string } = await res.json();
+
+      if (!json.success) {
+        setOtpError(json.error ?? "인증번호가 일치하지 않습니다.");
+        return;
+      }
+      setOtpPhase("verified");
+    } catch {
+      setOtpError("본인확인 중 오류가 발생했습니다.");
+    } finally {
+      setIsVerifyingOtp(false);
+    }
+  }
+
   async function handleSubmitSignature() {
-    if (!signatureDataUrl || !signerName.trim() || !agreeRead || !agreeESign) return;
+    const otpSatisfied = otpPhase === "verified" || otpPhase === "skipped";
+    if (!signatureDataUrl || !signerName.trim() || !agreeRead || !agreeESign || !otpSatisfied) return;
     setIsSubmittingSignature(true);
     setSignatureError(null);
 
@@ -94,7 +154,11 @@ export default function PublicContractPage() {
       const res = await fetch(`/api/quote/public/${params.token}/contract-signature`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ imageDataUrl: signatureDataUrl, signerName: signerName.trim() }),
+        body: JSON.stringify({
+          imageDataUrl: signatureDataUrl,
+          signerName: signerName.trim(),
+          phone: signerPhone.trim(),
+        }),
       });
       const json: { success: boolean; contract?: ContractRecord; error?: string } = await res.json();
 
@@ -146,6 +210,10 @@ export default function PublicContractPage() {
     setSignatureError(null);
     setAgreeRead(false);
     setAgreeESign(false);
+    setSignerPhone("");
+    setOtpCode("");
+    setOtpPhase("idle");
+    setOtpError(null);
     if (contract.clientSignature) {
       setSignerName(contract.clientSignature.signerName);
     }
@@ -158,17 +226,32 @@ export default function PublicContractPage() {
       {...componentMarker("PublicContractPage", "app/quote/[token]/contract/page.tsx", "의뢰자 공개 계약서")}
     >
       <Container className="max-w-3xl">
-        <p className="text-sm font-semibold tracking-widest uppercase text-primary">PROJECT DOCUMENTS</p>
-        <h1 className="mt-2 text-3xl font-bold text-slate-900 sm:text-4xl">{companyName} 프로젝트 문서</h1>
+        <div className="flex items-start justify-between gap-4 print:block">
+          <div>
+            <p className="text-sm font-semibold tracking-widest uppercase text-primary">PROJECT DOCUMENTS</p>
+            <h1 className="mt-2 text-3xl font-bold text-slate-900 sm:text-4xl">{companyName} 프로젝트 문서</h1>
+          </div>
+          {/* 인쇄 시에는 버튼 자체가 숨겨지므로(print:hidden), 이 버튼을 다시 누를 필요 없이 바로
+              브라우저의 저장(PDF)/인쇄로 이어진다. */}
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="print:hidden mt-1 shrink-0 rounded border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-600 transition-colors hover:border-slate-400 hover:text-slate-900"
+          >
+            인쇄 / PDF 저장
+          </button>
+        </div>
 
-        <QuoteDocumentTabs
-          token={params.token}
-          hasEstimate={Boolean(data.estimate)}
-          hasSpecification={Boolean(data.specification)}
-          hasTimeline={Boolean(data.timeline)}
-          hasContract={Boolean(data.contract)}
-          hasProposal={Boolean(data.proposal)}
-        />
+        <div className="print:hidden">
+          <QuoteDocumentTabs
+            token={params.token}
+            hasEstimate={Boolean(data.estimate)}
+            hasSpecification={Boolean(data.specification)}
+            hasTimeline={Boolean(data.timeline)}
+            hasContract={Boolean(data.contract)}
+            hasProposal={Boolean(data.proposal)}
+          />
+        </div>
 
         <Card className="relative isolate mt-8 overflow-hidden">
           <DocumentWatermark />
@@ -325,7 +408,7 @@ export default function PublicContractPage() {
                   <button
                     type="button"
                     onClick={openSignatureModal}
-                    className="rounded bg-primary px-2 py-1 text-xs font-semibold text-white transition-colors hover:bg-primary-dark"
+                    className="print:hidden rounded bg-primary px-2 py-1 text-xs font-semibold text-white transition-colors hover:bg-primary-dark"
                   >
                     서명하기
                   </button>
@@ -347,13 +430,13 @@ export default function PublicContractPage() {
                   <button
                     type="button"
                     onClick={openSignatureModal}
-                    className="self-start text-xs text-primary underline hover:text-primary-dark"
+                    className="print:hidden self-start text-xs text-primary underline hover:text-primary-dark"
                   >
                     서명 다시 하기
                   </button>
                 </div>
               ) : (
-                <p className="mt-2 rounded bg-amber-50 px-2 py-1.5 text-xs font-medium text-amber-700">
+                <p className="print:hidden mt-2 rounded bg-amber-50 px-2 py-1.5 text-xs font-medium text-amber-700">
                   ⚠ 아직 서명이 완료되지 않았습니다. 계약을 확정하려면 서명해주세요.
                 </p>
               )}
@@ -379,6 +462,56 @@ export default function PublicContractPage() {
             placeholder="이름을 입력하세요"
             className="mb-4 w-full rounded border border-slate-300 px-3 py-2 text-sm outline-none focus:border-primary"
           />
+
+          {otpPhase !== "skipped" && otpPhase !== "verified" && (
+            <div className="mb-4 rounded border border-slate-200 p-3">
+              <label className="block text-xs text-slate-500 mb-1">휴대폰 본인확인</label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={signerPhone}
+                  onChange={(e) => setSignerPhone(e.target.value)}
+                  placeholder="010-1234-5678"
+                  disabled={otpPhase === "sent"}
+                  className="w-full rounded border border-slate-300 px-3 py-2 text-sm outline-none focus:border-primary disabled:bg-slate-50 disabled:text-slate-400"
+                />
+                <button
+                  type="button"
+                  onClick={handleSendOtp}
+                  disabled={!signerPhone.trim() || isSendingOtp}
+                  className="shrink-0 whitespace-nowrap rounded border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-600 transition-colors hover:border-slate-400 disabled:opacity-50"
+                >
+                  {isSendingOtp ? "발송 중..." : otpPhase === "sent" ? "재발송" : "인증번호 받기"}
+                </button>
+              </div>
+
+              {otpPhase === "sent" && (
+                <div className="mt-2 flex gap-2">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={otpCode}
+                    onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    placeholder="인증번호 6자리"
+                    className="w-full rounded border border-slate-300 px-3 py-2 text-sm tracking-widest outline-none focus:border-primary"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleVerifyOtp}
+                    disabled={!otpCode.trim() || isVerifyingOtp}
+                    className="shrink-0 rounded bg-primary px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-primary-dark disabled:opacity-50"
+                  >
+                    {isVerifyingOtp ? "확인 중..." : "인증하기"}
+                  </button>
+                </div>
+              )}
+              {otpError && <p className="mt-2 text-xs text-red-600">{otpError}</p>}
+            </div>
+          )}
+          {otpPhase === "verified" && (
+            <p className="mb-4 text-xs font-medium text-emerald-600">✓ 휴대폰 본인확인이 완료되었습니다.</p>
+          )}
 
           <SignaturePad onChange={setSignatureDataUrl} width={440} />
 
@@ -412,7 +545,12 @@ export default function PublicContractPage() {
             type="button"
             onClick={handleSubmitSignature}
             disabled={
-              !signatureDataUrl || !signerName.trim() || !agreeRead || !agreeESign || isSubmittingSignature
+              !signatureDataUrl ||
+              !signerName.trim() ||
+              !agreeRead ||
+              !agreeESign ||
+              !(otpPhase === "verified" || otpPhase === "skipped") ||
+              isSubmittingSignature
             }
             className="mt-4 rounded bg-primary px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-primary-dark disabled:opacity-50"
           >

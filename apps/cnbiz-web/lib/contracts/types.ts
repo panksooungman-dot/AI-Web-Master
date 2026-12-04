@@ -85,6 +85,10 @@ export interface ContractSignature {
   imageDataUrl: string;
   signerName: string;
   signedAt: string;
+  /** 서명 제출 요청의 클라이언트 IP(lib/contracts/spam.ts의 getClientIp와 동일한 값) — 서명이
+   *  실제로 어디서 제출됐는지 관리자가 확인할 수 있도록 기록(의뢰자 공개 화면에는 노출하지
+   *  않음, 관리자 전용). x-forwarded-for가 없으면 "unknown". */
+  ip?: string;
 }
 
 export interface ContractRecord {

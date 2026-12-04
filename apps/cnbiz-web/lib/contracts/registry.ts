@@ -110,6 +110,26 @@ export async function recordContractClientSignature(
   return updated;
 }
 
+/**
+ * 서명된 계약서의 `result`를 관리자가 수정하면 호출된다(app/api/contracts/[id]/route.ts) —
+ * 이미 서명된 내용과 다른 조항이 조용히 적용되는 것을 막기 위해 기존 서명을 무효화한다.
+ * `document`(계약 당사자 정보)만 바뀐 경우는 호출되지 않는다 — 주소·연락처 오타 수정 정도는
+ * 합의된 조항 자체를 바꾸는 것이 아니라 서명을 무효화할 이유가 없다.
+ */
+export async function clearContractClientSignature(
+  id: string,
+  store: CollectionStore = getDefaultStore()
+): Promise<ContractRecord | undefined> {
+  const record = await store.getDoc<ContractRecord>(COLLECTION, id);
+  if (!record || !record.clientSignature) return record ?? undefined;
+
+  const updated: ContractRecord = { ...record };
+  delete updated.clientSignature;
+  await store.setDoc(COLLECTION, id, updated);
+
+  return updated;
+}
+
 export async function deleteContract(id: string, store: CollectionStore = getDefaultStore()): Promise<boolean> {
   const records = await store.list<ContractRecord>(COLLECTION);
   const next = records.filter((record) => record.id !== id);

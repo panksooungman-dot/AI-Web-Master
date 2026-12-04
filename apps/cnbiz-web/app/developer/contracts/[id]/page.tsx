@@ -9,11 +9,18 @@ import { PageHeader } from "@/components/developer/PageHeader";
 import { LoadingText, StatusMessage } from "@/components/developer/StatusMessage";
 import type { ContractDocumentDetails, ContractPartyInfo, ContractRecord, ContractResult } from "@/lib/contracts/types";
 import { buildDefaultContractDocument, type ContractClientDefaults } from "@/lib/contracts/document";
+import { isValidBusinessNumber } from "@/lib/contracts/businessNumber";
 import { DocumentWatermark } from "@/components/DocumentWatermark";
+
+interface ConsistencyInfo {
+  estimate: { priceRangeMin: number; priceRangeMax: number } | null;
+  specification: { featureCount: number } | null;
+}
 
 interface ContractResponse {
   contract?: ContractRecord;
   clientContact?: ContractClientDefaults | null;
+  consistency?: ConsistencyInfo;
   error?: string;
 }
 
@@ -156,7 +163,9 @@ const PARTY_FIELDS: ReadonlyArray<{ key: keyof ContractPartyInfo; label: string 
   { key: "address", label: "주소" },
 ];
 
-/** 공급자·의뢰자 정보 6개 필드를 동일한 레이아웃으로 편집한다(견적서 공급자 정보 UI와 동일 패턴). */
+/** 공급자·의뢰자 정보 6개 필드를 동일한 레이아웃으로 편집한다(견적서 공급자 정보 UI와 동일 패턴).
+ *  사업자번호는 저장을 막지는 않되(해외 사업자 등 특이 형식도 있을 수 있어), 체크섬 검증
+ *  결과를 입력 옆에 실시간으로 보여줘 오타를 바로 알아챌 수 있게 한다. */
 function PartyInfoFields({
   value,
   onChange,
@@ -166,18 +175,102 @@ function PartyInfoFields({
 }) {
   return (
     <div className="grid grid-cols-1 gap-3">
-      {PARTY_FIELDS.map(({ key, label }) => (
-        <label key={key} className="flex items-center gap-2 text-xs text-gray-400">
-          <span className="w-20 shrink-0">{label}</span>
-          <input
-            type="text"
-            value={value[key] ?? ""}
-            onChange={(e) => onChange({ ...value, [key]: e.target.value })}
-            className={inputClass}
-          />
-        </label>
-      ))}
+      {PARTY_FIELDS.map(({ key, label }) => {
+        const businessNumberValue = value.businessNumber ?? "";
+        const isBusinessNumberField = key === "businessNumber";
+        const showHint = isBusinessNumberField && businessNumberValue.trim().length > 0;
+        const isValid = showHint && isValidBusinessNumber(businessNumberValue);
+
+        return (
+          <div key={key}>
+            <label className="flex items-center gap-2 text-xs text-gray-400">
+              <span className="w-20 shrink-0">{label}</span>
+              <input
+                type="text"
+                value={value[key] ?? ""}
+                onChange={(e) => onChange({ ...value, [key]: e.target.value })}
+                className={inputClass}
+              />
+            </label>
+            {showHint && (
+              <p className={`mt-1 ml-[5.5rem] text-xs ${isValid ? "text-emerald-500" : "text-amber-500"}`}>
+                {isValid ? "✓ 유효한 사업자번호 형식입니다." : "⚠ 사업자번호 형식을 다시 확인해주세요."}
+              </p>
+            )}
+          </div>
+        );
+      })}
     </div>
+  );
+}
+
+/** 견적서·기능명세서·당사자 정보·서명 상태가 서로 어긋나지 않는지 보여주는 점검 패널 —
+ *  관리자가 계약 금액만 고쳐서 견적서와 달라지거나, 당사자 정보가 비어 있는 채로 공유 링크를
+ *  보내는 실수를 저장 전에 알아챌 수 있게 한다. 저장을 막지는 않고 안내만 한다. */
+function ConsistencyPanel({
+  result,
+  document,
+  contract,
+  consistency,
+}: {
+  result: ContractResult;
+  document: Required<ContractDocumentDetails>;
+  contract: ContractRecord;
+  consistency: ConsistencyInfo | undefined;
+}) {
+  const estimate = consistency?.estimate;
+  const amountWithinEstimate =
+    !estimate || (result.contractAmount.amount >= estimate.priceRangeMin && result.contractAmount.amount <= estimate.priceRangeMax);
+
+  const specification = consistency?.specification;
+  const scopeCount = result.developmentScope.length;
+  const scopeRoughlyMatchesSpec = !specification || specification.featureCount === 0 || scopeCount > 0;
+
+  const partyInfoFilled = Boolean(document.supplier.companyName?.trim()) && Boolean(document.client.companyName?.trim());
+
+  const items: { ok: boolean; label: string; detail: string }[] = [
+    {
+      ok: amountWithinEstimate,
+      label: "견적 ↔ 계약 금액",
+      detail: estimate
+        ? `계약 금액 ${result.contractAmount.amount.toLocaleString()} — 견적 범위 ${estimate.priceRangeMin.toLocaleString()}~${estimate.priceRangeMax.toLocaleString()}`
+        : "견적서를 찾을 수 없어 비교하지 못했습니다.",
+    },
+    {
+      ok: scopeRoughlyMatchesSpec,
+      label: "명세서 ↔ 개발 범위",
+      detail: specification
+        ? `개발 범위 ${scopeCount}개 항목 — 기능명세서 ${specification.featureCount}개 기능`
+        : "기능명세서를 찾을 수 없어 비교하지 못했습니다.",
+    },
+    {
+      ok: partyInfoFilled,
+      label: "계약 당사자 정보",
+      detail: partyInfoFilled ? "공급자·의뢰자 회사명이 모두 입력되어 있습니다." : "공급자 또는 의뢰자 회사명이 비어 있습니다.",
+    },
+    {
+      ok: Boolean(contract.clientSignature),
+      label: "서명 상태",
+      detail: contract.clientSignature
+        ? `${contract.clientSignature.signerName} · ${new Date(contract.clientSignature.signedAt).toLocaleString()} 서명 완료`
+        : "아직 서명되지 않았습니다.",
+    },
+  ];
+
+  return (
+    <Card title="정합성 점검" className="mb-6">
+      <div className="flex flex-col gap-2">
+        {items.map((item) => (
+          <div key={item.label} className="flex items-start gap-2 text-sm">
+            <span className={item.ok ? "text-emerald-500" : "text-amber-500"}>{item.ok ? "✓" : "⚠"}</span>
+            <div>
+              <span className="font-semibold text-gray-200">{item.label}</span>
+              <span className="ml-2 text-gray-400">{item.detail}</span>
+            </div>
+          </div>
+        ))}
+      </div>
+    </Card>
   );
 }
 
@@ -188,6 +281,7 @@ export default function ContractDetailPage() {
   const [result, setResult] = useState<ContractResult | null>(null);
   const [document, setDocument] = useState<Required<ContractDocumentDetails> | null>(null);
   const [clientContact, setClientContact] = useState<ContractClientDefaults | null>(null);
+  const [consistency, setConsistency] = useState<ConsistencyInfo | undefined>(undefined);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -212,6 +306,7 @@ export default function ContractDetailPage() {
         setResult(data.contract.result);
         setClientContact(data.clientContact ?? null);
         setDocument(buildDefaultContractDocument(data.contract, data.clientContact ?? undefined));
+        setConsistency(data.consistency);
       })
       .catch(() => setLoadError("계약서를 불러오지 못했습니다."))
       .finally(() => setIsLoading(false));
@@ -229,7 +324,12 @@ export default function ContractDetailPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ result: sanitized, document }),
       });
-      const data: { success: boolean; contract?: ContractRecord; error?: string } = await res.json();
+      const data: {
+        success: boolean;
+        contract?: ContractRecord;
+        signatureInvalidated?: boolean;
+        error?: string;
+      } = await res.json();
 
       if (!data.success || !data.contract) {
         setSaveMessage({ tone: "error", text: data.error ?? "저장에 실패했습니다." });
@@ -238,7 +338,14 @@ export default function ContractDetailPage() {
       setContract(data.contract);
       setResult(data.contract.result);
       setDocument(buildDefaultContractDocument(data.contract, clientContact ?? undefined));
-      setSaveMessage({ tone: "success", text: "저장되었습니다." });
+      setSaveMessage(
+        data.signatureInvalidated
+          ? {
+              tone: "error",
+              text: "저장되었습니다. 계약 조항이 바뀌어 기존 서명이 무효화되었습니다 — 의뢰자가 다시 서명해야 합니다.",
+            }
+          : { tone: "success", text: "저장되었습니다." },
+      );
     } catch {
       setSaveMessage({ tone: "error", text: "저장 중 오류가 발생했습니다." });
     } finally {
@@ -330,6 +437,16 @@ export default function ContractDetailPage() {
         </button>
         {saveMessage && <StatusMessage tone={saveMessage.tone}>{saveMessage.text}</StatusMessage>}
       </div>
+
+      {contract.clientSignature && (
+        <StatusMessage tone="error" className="mb-6">
+          ⚠ 이미 의뢰자가 서명한 계약서입니다. 계약 조항(위 문서 본문)을 수정하고 저장하면 기존
+          서명이 자동으로 무효화되며, 의뢰자가 다시 서명해야 합니다. 당사자 정보(아래 &ldquo;계약
+          당사자&rdquo; 카드)만 수정하는 것은 서명에 영향을 주지 않습니다.
+        </StatusMessage>
+      )}
+
+      <ConsistencyPanel result={result} document={document} contract={contract} consistency={consistency} />
 
       {/* 계약서 문서 본문 — 의뢰자 공개 페이지(/quote/[token]/contract)가 그대로 읽는 result를
           직접 수정한다. 별도 미리보기/편집 모드 구분 없이 저장 전까지는 이 화면에서만 보인다. */}
@@ -578,6 +695,7 @@ export default function ContractDetailPage() {
                   />
                   <p className="text-xs text-gray-500">
                     {contract.clientSignature.signerName} · {new Date(contract.clientSignature.signedAt).toLocaleString()}
+                    {contract.clientSignature.ip && ` · IP ${contract.clientSignature.ip}`}
                   </p>
                 </div>
               ) : (

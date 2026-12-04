@@ -4,6 +4,7 @@ import path from "path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createFsStore } from "../../lib/db/fsStore";
 import {
+  clearContractClientSignature,
   createContract,
   getContract,
   listContracts,
@@ -282,5 +283,51 @@ describe("Contract Registry — lib/contracts/registry.ts", () => {
         store
       )
     ).toBeUndefined();
+  });
+
+  it("clearContractClientSignature() removes an existing signature without touching other fields", async () => {
+    const record = await createContract(
+      {
+        inquiryId: "inquiry-1",
+        websiteOrderId: "order-1",
+        estimateId: "estimate-1",
+        specificationId: "specification-1",
+        timelineId: "timeline-1",
+        input: INPUT,
+        result: RESULT,
+        simulated: true,
+      },
+      store
+    );
+    await recordContractClientSignature(
+      record.id,
+      { imageDataUrl: "data:image/png;base64,AAA", signerName: "홍길동", signedAt: "2026-09-13T00:00:00.000Z" },
+      store
+    );
+
+    const cleared = await clearContractClientSignature(record.id, store);
+    expect(cleared?.clientSignature).toBeUndefined();
+    expect(cleared?.result).toEqual(RESULT);
+    expect((await getContract(record.id, store))?.clientSignature).toBeUndefined();
+  });
+
+  it("clearContractClientSignature() is a no-op when there is no signature, and returns undefined for an unknown id", async () => {
+    const record = await createContract(
+      {
+        inquiryId: "inquiry-1",
+        websiteOrderId: "order-1",
+        estimateId: "estimate-1",
+        specificationId: "specification-1",
+        timelineId: "timeline-1",
+        input: INPUT,
+        result: RESULT,
+        simulated: true,
+      },
+      store
+    );
+
+    const result = await clearContractClientSignature(record.id, store);
+    expect(result?.clientSignature).toBeUndefined();
+    expect(await clearContractClientSignature("does-not-exist", store)).toBeUndefined();
   });
 });

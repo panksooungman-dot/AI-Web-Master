@@ -4,6 +4,7 @@ import { getClient } from "@/lib/clients/registry";
 import { listContractsByInquiry, recordContractClientSignature } from "@/lib/contracts/registry";
 import { notifyAdminOfContractSignature } from "@/lib/contracts/notify";
 import { getClientIp, isRateLimited } from "@/lib/contracts/spam";
+import { clearOtp, isPhoneVerified } from "@/lib/contracts/otp";
 
 interface RouteParams {
   params: Promise<{ token: string }>;
@@ -61,11 +62,25 @@ export async function POST(request: Request, { params }: RouteParams) {
     return NextResponse.json({ success: false, error: "계약서를 찾을 수 없습니다." }, { status: 404 });
   }
 
+  // SOLAPI(contract-otp/send·verify가 쓰는 것과 동일한 설정)가 되어 있을 때만 본인확인을
+  // 강제한다 — 설정이 없는 환경에서는 애초에 OTP를 발송할 방법이 없으므로, 여기서 요구해버리면
+  // 모든 서명이 영구히 막히는 장애가 된다(오늘 겪은 Supabase 일시정지와 같은 종류의 외부 설정
+  // 의존 장애를 새 기능에서 만들지 않기 위함).
+  const otpAvailable = Boolean(process.env.SOLAPI_API_KEY && process.env.SOLAPI_API_SECRET && process.env.SOLAPI_FROM);
+  if (otpAvailable) {
+    const phone = obj.phone;
+    if (typeof phone !== "string" || phone.trim().length === 0 || !isPhoneVerified(contract.id, phone.trim())) {
+      return NextResponse.json({ success: false, error: "휴대폰 본인확인을 먼저 완료해주세요." }, { status: 403 });
+    }
+  }
+
   const updated = await recordContractClientSignature(contract.id, {
     imageDataUrl,
     signerName: signerName.trim(),
     signedAt: new Date().toISOString(),
+    ip: getClientIp(request),
   });
+  clearOtp(contract.id);
 
   const client = await getClient(order.clientId);
   const companyName = client?.companyName || order.name;

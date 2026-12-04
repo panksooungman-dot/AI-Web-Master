@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { Card } from "@cnbiz/ui";
 import { Container, Section } from "@cnbiz/layout-primitives";
@@ -43,6 +43,30 @@ export default function PublicContractPage() {
   const [isSubmittingSignature, setIsSubmittingSignature] = useState(false);
   const [signatureError, setSignatureError] = useState<string | null>(null);
   const [isSignatureModalOpen, setIsSignatureModalOpen] = useState(false);
+  // 계약서 조항(개요~기타 특약)을 "계약 당사자" 섹션까지 실제로 스크롤해 지나쳤는지 추적한다 —
+  // 서명 전에 전문을 끝까지 읽었다는 최소한의 증거 없이 이름만 입력하면 바로 서명되던 것을 보강.
+  const [hasReadFullContract, setHasReadFullContract] = useState(false);
+  const [agreeRead, setAgreeRead] = useState(false);
+  const [agreeESign, setAgreeESign] = useState(false);
+  const contractEndRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    // data가 로드되기 전에는 아래 sentinel(contractEndRef)이 아직 DOM에 없으므로, data가
+    // 채워진 뒤(계약서 본문이 실제로 렌더링된 뒤) 다시 시도한다.
+    const el = contractEndRef.current;
+    if (!el || hasReadFullContract) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          setHasReadFullContract(true);
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.1 },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [hasReadFullContract, data]);
 
   useEffect(() => {
     fetch(`/api/quote/public/${params.token}`)
@@ -62,7 +86,7 @@ export default function PublicContractPage() {
   // 토큰만으로 최신 계약서 1건에 서명을 제출한다. 성공 시 data.contract를 새로 받은 값으로
   // 교체해 화면에 즉시 서명 완료 상태(재서명 폼 대신 제출된 서명 이미지)가 반영되게 한다.
   async function handleSubmitSignature() {
-    if (!signatureDataUrl || !signerName.trim()) return;
+    if (!signatureDataUrl || !signerName.trim() || !agreeRead || !agreeESign) return;
     setIsSubmittingSignature(true);
     setSignatureError(null);
 
@@ -120,6 +144,8 @@ export default function PublicContractPage() {
   function openSignatureModal() {
     setSignatureDataUrl(null);
     setSignatureError(null);
+    setAgreeRead(false);
+    setAgreeESign(false);
     if (contract.clientSignature) {
       setSignerName(contract.clientSignature.signerName);
     }
@@ -253,6 +279,11 @@ export default function PublicContractPage() {
             </ul>
           )}
 
+          {/* 계약서 전문(개요~기타 특약)을 실제로 스크롤해 지나쳐야 도달하는 지점 — 여기가 뷰포트에
+              들어오면 hasReadFullContract를 true로 바꿔, 서명 모달의 "내용을 확인했다" 체크박스를
+              푼다. 전문을 안 읽고 이름만 입력해 서명하는 것을 막기 위함. */}
+          <div ref={contractEndRef} aria-hidden className="h-px" />
+
           <div className="mt-8 border-t border-slate-200 pt-6 grid grid-cols-1 sm:grid-cols-2 gap-6">
             <div>
               <p className="text-sm font-semibold text-slate-700 mb-2">공급자 (갑)</p>
@@ -351,10 +382,38 @@ export default function PublicContractPage() {
 
           <SignaturePad onChange={setSignatureDataUrl} width={440} />
 
+          <label
+            className={`mt-4 flex items-start gap-2 text-xs ${hasReadFullContract ? "text-slate-600" : "text-slate-400"}`}
+          >
+            <input
+              type="checkbox"
+              checked={agreeRead}
+              disabled={!hasReadFullContract}
+              onChange={(e) => setAgreeRead(e.target.checked)}
+              className="mt-0.5"
+            />
+            계약서 전문을 확인하였으며, 기재된 정보가 정확함을 확인합니다.
+          </label>
+          {!hasReadFullContract && (
+            <p className="mt-1 text-xs text-amber-600">↑ 계약서 내용을 끝까지 스크롤해주세요.</p>
+          )}
+
+          <label className="mt-2 flex items-start gap-2 text-xs text-slate-600">
+            <input
+              type="checkbox"
+              checked={agreeESign}
+              onChange={(e) => setAgreeESign(e.target.checked)}
+              className="mt-0.5"
+            />
+            전자서명에 동의합니다. 본 전자서명은 자필 서명과 동일한 효력을 가집니다.
+          </label>
+
           <button
             type="button"
             onClick={handleSubmitSignature}
-            disabled={!signatureDataUrl || !signerName.trim() || isSubmittingSignature}
+            disabled={
+              !signatureDataUrl || !signerName.trim() || !agreeRead || !agreeESign || isSubmittingSignature
+            }
             className="mt-4 rounded bg-primary px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-primary-dark disabled:opacity-50"
           >
             {isSubmittingSignature ? "제출 중..." : "서명 제출"}

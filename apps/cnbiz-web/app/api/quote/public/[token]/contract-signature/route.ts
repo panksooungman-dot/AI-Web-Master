@@ -3,6 +3,7 @@ import { getWebsiteOrderByShareToken } from "@/lib/websiteOrders/registry";
 import { getClient } from "@/lib/clients/registry";
 import { listContractsByInquiry, recordContractClientSignature } from "@/lib/contracts/registry";
 import { notifyAdminOfContractSignature } from "@/lib/contracts/notify";
+import { getClientIp, isRateLimited } from "@/lib/contracts/spam";
 
 interface RouteParams {
   params: Promise<{ token: string }>;
@@ -18,6 +19,13 @@ const MAX_IMAGE_DATA_URL_LENGTH = 2_000_000; // ~1.4MB 디코딩 기준 — 손 
  * 별도 제한 없이 허용한다.
  */
 export async function POST(request: Request, { params }: RouteParams) {
+  if (isRateLimited(getClientIp(request))) {
+    return NextResponse.json(
+      { success: false, error: "요청이 너무 많습니다. 잠시 후 다시 시도해주세요." },
+      { status: 429 },
+    );
+  }
+
   const { token } = await params;
 
   let body: unknown;

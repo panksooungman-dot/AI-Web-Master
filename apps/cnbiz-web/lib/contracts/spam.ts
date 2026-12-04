@@ -27,3 +27,23 @@ export function getClientIp(request: Request): string {
   if (forwarded) return forwarded.split(",")[0].trim();
   return "unknown";
 }
+
+/**
+ * OTP 발송(app/api/quote/public/[token]/contract-otp/send/route.ts)은 실제 SOLAPI 문자
+ * 발송 비용이 매번 드는 호출이라, 서명 제출보다도 더 엄격하게 제한한다 — 정상적인 사용자는
+ * 재발송을 포함해도 10분에 몇 건이면 충분하다.
+ */
+const OTP_SEND_WINDOW_MS = 10 * 60 * 1000;
+const OTP_SEND_MAX_REQUESTS = 3;
+
+const otpSendTimestamps = new Map<string, number[]>();
+
+export function isOtpSendRateLimited(key: string): boolean {
+  const now = Date.now();
+  const recent = (otpSendTimestamps.get(key) ?? []).filter(
+    (timestamp) => now - timestamp < OTP_SEND_WINDOW_MS,
+  );
+  recent.push(now);
+  otpSendTimestamps.set(key, recent);
+  return recent.length > OTP_SEND_MAX_REQUESTS;
+}

@@ -57,6 +57,7 @@ export type AuditAction =
   | "specification.generate"
   | "timeline.generate"
   | "contract.generate"
+  | "contract.signature_invalidated"
   | "proposal.generate"
   | "launchRequest.generate"
   | "inquiry.notify_admin"

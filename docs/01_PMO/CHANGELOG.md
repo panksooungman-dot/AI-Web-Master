@@ -4,6 +4,66 @@
 
 ---
 
+## 2026-12-05
+
+### 추가 (Added)
+
+- **`apps/lecture-editor-web` — 렌더링 전 구간별 시각적 검토 화면 추가(Vrew 참고)**: 지금까지는
+  `analyze`가 끝나면 사람이 확인할 틈 없이 바로 `render`까지 자동 진행되고, 검토 수단은
+  `review.txt`(순수 텍스트) 하나뿐이었다. 사용자가 Vrew(vrew.ai)의 "발화 구간마다 썸네일+
+  텍스트+타임스탬프를 나란히 보여주는" 체험판 화면을 참고 자료로 제시한 뒤, "수백 개 지문을
+  렌더링 전에 빠르게 훑어보며 자동 컷이 잘못된 곳만 찾아 수정 지시"하는 용도로 같은 레이아웃을
+  적용하기로 확정(Vrew는 사람이 직접 자막을 편집하는 반자동 도구이고, 이 기능은 그 UI만 빌려와
+  "완전 자동 + 승인 전 빠른 확인"이라는 기존 설계 방향은 그대로 유지)
+  - `lib/jobs/types.ts` — `JobStatus`에 `"review"` 추가(analyzing과 rendering 사이, 사람의
+    승인을 기다리는 상태)
+  - `lib/jobs/runner.ts` — `processNewJob()`이 analyze 완료 후 바로 render하지 않고 `"review"`
+    상태에서 멈추도록 변경. 신규 `approveAndRender()`(검토 화면의 "승인하고 렌더링 시작"
+    버튼이 호출)가 실제 render를 수행. `processRevision()`은 아직 한 번도 렌더링한 적이 없는
+    (최초 검토 단계의) 수정 지시는 반영 후 다시 `"review"`로 돌아가고, 이미 완성 영상을 한 번
+    본 뒤의 수정 지시는 기존처럼 즉시 재렌더링한다 — 검토 단계에서 반복 수정마다 매번 전체
+    렌더링을 돌리면 수백 개 처리 시 비용이 커지기 때문
+  - `lib/jobs/edl.ts`(신규) — Python `lecture_editor/edl.py`가 저장하는 EDL JSON 스키마를
+    그대로 미러링하는 TypeScript 타입 + 읽기 함수. `app/api/jobs/[id]/edl/route.ts`(신규)로
+    구간 배열을 그대로 노출
+  - `lib/jobs/thumbnail.ts`(신규) — ffmpeg로 각 구간 시작 시각의 프레임 1장을 추출해 캐싱.
+    파일명에 시작 시각(ms)을 포함시켜, 수정 지시로 구간 경계가 바뀌면 과거 썸네일이 자동으로
+    무효화되고 새로 생성되도록 함. `app/api/jobs/[id]/thumbnail/[segmentId]/route.ts`(신규)로
+    서빙
+  - `app/api/jobs/[id]/approve/route.ts`(신규) — `"review"` 상태가 아니면 409, 맞으면
+    `approveAndRender()` 호출
+  - `app/api/jobs/[id]/revise/route.ts` — 수정 요청 게이팅 조건에 `"review"` 상태 추가(기존
+    `"done"`/`"error"`만 허용하던 것에서 확장)
+  - `components/SegmentReview.tsx`(신규) — 구간마다 썸네일·KEEP/CUT 배지·타임스탬프·사유
+    (설명/재촬영 감지/무음 등)·줌 정보·인식된 텍스트를 한 줄로 보여주는 Vrew 스타일 리스트.
+    상단에 "원본 N초 → 편집 후 예상 M초 (K/N개 구간 유지)" 요약 표시
+  - `components/JobStatusView.tsx` — `"review"` 상태일 때 `SegmentReview` + "승인하고
+    렌더링 시작" 버튼을 표시하도록 확장. 기존 자연어 수정 지시 입력창은 `"done"` 상태뿐
+    아니라 `"review"` 상태에서도 노출되도록 조건 일반화(동일한 API를 재사용, 새 입력 UI
+    없음)
+
+### 검증 (Verified)
+
+- `npx tsc --noEmit`(0 errors), `npx eslint .`(0 errors), `npm run build` 통과(신규
+  라우트 3개 — `approve`·`edl`·`thumbnail/[segmentId]` — 포함 전 라우트 정상 생성)
+- **실제 E2E**: `lecture-auto-editor` Python 패키지를 이 환경에 설치(`pip install -e .`,
+  네트워크가 필요한 Whisper 모델 다운로드·Anthropic API 호출 없이도 `render` 명령은 동작함을
+  활용)한 뒤, ffmpeg 합성 영상(12초, 색상 패턴)과 5개 구간(KEEP 3·CUT 2, 줌·얼굴 추적 정보
+  포함)짜리 수작업 EDL을 만들어 실제 job으로 구성 → 로그인 → `/jobs/:id` 접속 → 검토 화면에
+  5개 구간 전부 실제 ffmpeg 썸네일과 함께 정상 렌더링됨을 스크린샷으로 확인(콘솔 에러 0건)
+  → "승인하고 렌더링 시작" 클릭 → 실제 `render` CLI 실행 → 완성 영상 생성 확인, 길이가 KEEP
+  구간 합(3+4+1.5=8.5초)과 거의 정확히 일치(8.52초)함을 `ffprobe`로 확인해 CUT 구간이 실제로
+  제외되고 렌더링됐음을 검증 → 완료 화면(다운로드 버튼·기존 텍스트 검토표)과 실제 다운로드
+  (`video/mp4`, 유효한 MP4) 확인
+  - **이 세션에서 검증하지 못한 부분**: 검토 단계에서의 자연어 수정 지시(`processRevision`이
+    재렌더링 없이 `"review"`로 복귀하는 경로)는 `ANTHROPIC_API_KEY`가 이 환경에 없어 실제
+    Claude 호출까지는 확인하지 못함 — 코드 경로(가드 조건·상태 전이)는 리뷰로 확인했으나,
+    실제 키가 있는 환경에서 별도 확인 필요
+  - 검증에 사용한 스크래치 Python 설치(`pip install -e .`의 `.egg-info` 빌드 산출물 — 이미
+    `.gitignore` 대상)·테스트 서버·합성 영상·수작업 job 데이터는 검증 후 전부 삭제
+
+---
+
 ## 2026-09-13 (3)
 
 ### 추가 (Added)
@@ -284,6 +344,10 @@
 - 이 실행 환경에서는 실제 로그인 세션으로 재현 검증까지는 하지 못했다(개발 서버·로그인
   계정 구성 없이 코드 레벨로만 원인 규명·수정) — 사용자가 프로덕션(cnbiz.kr)에서 직접
   재확인 필요
+
+---
+
+## 2026-09-08 (5)
 
 ### 추가 (Added)
 

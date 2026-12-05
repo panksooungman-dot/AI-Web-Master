@@ -84,7 +84,9 @@ async function readTextIfExists(p: string): Promise<string | undefined> {
   }
 }
 
-/** 업로드 직후 자동으로 analyze -> render까지 실행한다. */
+/** 업로드 직후 자동으로 analyze까지 실행하고, 사람이 구간별 검토 화면에서 승인할 때까지
+ * 멈춘다(바로 render까지 가지 않음) — review.txt 하나만으로는 수백 개를 렌더링 전에
+ * 빠르게 훑어보기 어렵다는 점을 보완하기 위한 검토 단계(Vrew 참고). */
 export async function processNewJob(jobId: string): Promise<void> {
   const job = await getJob(jobId);
   if (!job) return;
@@ -108,10 +110,21 @@ export async function processNewJob(jobId: string): Promise<void> {
     current.edlPath = edl;
     current.reviewPath = review;
     current.reviewText = await readTextIfExists(review);
+    current.status = "review";
     await saveJob(current);
+  } catch (err) {
+    await setStatus(jobId, "error", err instanceof Error ? err.message : String(err));
+  }
+}
 
+/** 검토 화면에서 "승인하고 렌더링 시작"을 누르면 호출된다. */
+export async function approveAndRender(jobId: string): Promise<void> {
+  const job = await getJob(jobId);
+  if (!job || !job.edlPath) return;
+
+  try {
     await setStatus(jobId, "rendering");
-    const renderResult = await runCli(["render", edl, "--out", finalPath(jobId)], jobId);
+    const renderResult = await runCli(["render", job.edlPath, "--out", finalPath(jobId)], jobId);
     if (renderResult.code !== 0) {
       throw new Error(`렌더링 실패:\n${renderResult.stderr || renderResult.stdout}`);
     }
@@ -126,10 +139,14 @@ export async function processNewJob(jobId: string): Promise<void> {
   }
 }
 
-/** 자연어 수정 지시를 반영하고 다시 렌더링한다. */
+/** 자연어 수정 지시를 반영한다. 아직 한 번도 렌더링한 적이 없는(최초 검토 단계) 수정이면
+ * 바로 재렌더링하지 않고 검토 화면으로 돌아가 다시 확인할 수 있게 한다 — 이미 완성 영상을
+ * 본 뒤의 수정(재렌더링 1회뿐이라 비용이 작음)과 달리, 검토 단계의 반복 수정마다 매번
+ * 전체 렌더링을 돌리면 수백 개 처리 시 비용이 커지기 때문이다. */
 export async function processRevision(jobId: string, instruction: string): Promise<void> {
   const job = await getJob(jobId);
   if (!job || !job.edlPath) return;
+  const hadFinalAlready = Boolean(job.finalPath);
 
   try {
     await setStatus(jobId, "revising");
@@ -149,6 +166,11 @@ export async function processRevision(jobId: string, instruction: string): Promi
       summary: reviseResult.stdout.trim(),
     });
     await saveJob(afterRevise);
+
+    if (!hadFinalAlready) {
+      await setStatus(jobId, "review");
+      return;
+    }
 
     await setStatus(jobId, "rendering");
     const renderResult = await runCli(["render", job.edlPath, "--out", finalPath(jobId)], jobId);

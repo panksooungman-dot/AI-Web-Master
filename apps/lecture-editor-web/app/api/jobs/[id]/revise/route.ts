@@ -10,8 +10,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!job) {
     return NextResponse.json({ success: false, error: "작업을 찾을 수 없습니다." }, { status: 404 });
   }
-  if (job.status !== "done" && job.status !== "error") {
-    return NextResponse.json({ success: false, error: "아직 처리 중입니다. 완료 후 수정 요청이 가능합니다." }, { status: 409 });
+  if (job.status !== "done" && job.status !== "error" && job.status !== "review") {
+    return NextResponse.json({ success: false, error: "아직 처리 중입니다. 검토 또는 완료 후 수정 요청이 가능합니다." }, { status: 409 });
   }
 
   let body: unknown;

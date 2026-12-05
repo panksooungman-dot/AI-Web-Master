@@ -2,10 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import SegmentReview from "./SegmentReview";
+
 interface JobRecord {
   id: string;
   originalFilename: string;
-  status: "queued" | "analyzing" | "rendering" | "revising" | "done" | "error";
+  status: "queued" | "analyzing" | "review" | "rendering" | "revising" | "done" | "error";
   reviewText?: string;
   finalPath?: string;
   error?: string;
@@ -16,6 +18,7 @@ interface JobRecord {
 const STATUS_LABEL: Record<string, string> = {
   queued: "대기 중",
   analyzing: "음성 분석 중 (몇 분 걸릴 수 있습니다)",
+  review: "검토 대기 중 — 아래 구간을 확인하고 승인해주세요",
   rendering: "영상 렌더링 중",
   revising: "수정 사항 반영 중",
   done: "완료",
@@ -29,6 +32,8 @@ export default function JobStatusView({ jobId }: { jobId: string }) {
   const [instruction, setInstruction] = useState("");
   const [reviseError, setReviseError] = useState<string | null>(null);
   const [reviseSubmitting, setReviseSubmitting] = useState(false);
+  const [approveSubmitting, setApproveSubmitting] = useState(false);
+  const [approveError, setApproveError] = useState<string | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // 상태가 진행 중인 동안 3초마다 다시 조회한다. 완료/오류가 되면 스스로 멈춘다.
@@ -56,6 +61,27 @@ export default function JobStatusView({ jobId }: { jobId: string }) {
       if (timerRef.current) clearInterval(timerRef.current);
     };
   }, [fetchStatus]);
+
+  async function submitApprove() {
+    setApproveSubmitting(true);
+    setApproveError(null);
+    try {
+      const res = await fetch(`/api/jobs/${jobId}/approve`, { method: "POST" });
+      const data = await res.json();
+      if (!data.success) {
+        setApproveError(data.error || "승인 요청에 실패했습니다.");
+        return;
+      }
+      if (!timerRef.current) {
+        timerRef.current = setInterval(fetchStatus, 3000);
+      }
+      fetchStatus();
+    } catch {
+      setApproveError("서버에 연결할 수 없습니다.");
+    } finally {
+      setApproveSubmitting(false);
+    }
+  }
 
   async function submitRevision() {
     if (!instruction.trim()) return;
@@ -107,6 +133,29 @@ export default function JobStatusView({ jobId }: { jobId: string }) {
         </div>
       )}
 
+      {job.status === "review" && (
+        <div style={{ marginBottom: 24 }}>
+          <SegmentReview jobId={job.id} />
+          <button
+            onClick={submitApprove}
+            disabled={approveSubmitting}
+            style={{
+              marginTop: 16,
+              padding: "10px 20px",
+              background: approveSubmitting ? "#94a3b8" : "#16a34a",
+              color: "white",
+              border: "none",
+              borderRadius: 6,
+              cursor: approveSubmitting ? "default" : "pointer",
+              fontSize: 14,
+            }}
+          >
+            {approveSubmitting ? "렌더링 시작 중..." : "승인하고 렌더링 시작"}
+          </button>
+          {approveError && <p style={{ color: "#dc2626", fontSize: 13, marginTop: 8 }}>{approveError}</p>}
+        </div>
+      )}
+
       {job.status === "done" && job.finalPath && (
         <a
           href={`/api/jobs/${job.id}/download`}
@@ -146,7 +195,7 @@ export default function JobStatusView({ jobId }: { jobId: string }) {
         </details>
       )}
 
-      {job.status === "done" && (
+      {(job.status === "done" || job.status === "review") && (
         <div style={{ background: "white", border: "1px solid #e2e8f0", borderRadius: 8, padding: 16, marginBottom: 20 }}>
           <p style={{ fontSize: 14, marginBottom: 8 }}>수정하고 싶은 부분이 있으면 말씀해주세요</p>
           <textarea

@@ -1,6 +1,7 @@
 export type JobStatus =
   | "queued"
   | "analyzing"
+  | "review"
   | "rendering"
   | "revising"
   | "done"

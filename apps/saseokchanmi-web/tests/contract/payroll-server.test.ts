@@ -139,7 +139,7 @@ describe("급여 확정", () => {
     const r = await confirmPayslip(store, { id: "a", month: "2026-10", gross: 99999999, statement: { gross: 1 }, input: { payDate: "2026-11-10", extraEarnings: [{ label: "식대", amount: 30000 }] } }, NOW);
     expect(r.status).toBe(201);
     const rec = r.body.payslip as { statement: { gross: number; net: number }; revision: number; employeeName: string; employeeNo: string; payDate: string };
-    expect(rec).toMatchObject({ revision: 1, employeeName: "홍길동", payDate: "2026-11-10", statement: { gross: 230000, net: 230000 } });
+    expect(rec).toMatchObject({ revision: 1, employeeName: "홍길동", payDate: "2026-11-10", statement: { gross: 230000, net: 222410 } }); // 소득세 기본 3%(6,900원) + 지방소득세 690원
     expect(rec.employeeNo).toContain("관리번호");
     expect(await store.getPayslip("a", "2026-10")).toMatchObject({ statement: { gross: 230000 } });
   });
@@ -150,7 +150,7 @@ describe("급여 확정", () => {
     expect((await store.getPayslip("a", "2026-10"))?.statement.gross).toBe(200000);
     const r = await confirmPayslip(store, { id: "a", month: "2026-10", input: { payDate: "2026-11-12" } }, new Date("2026-11-21T03:00:00.000Z"));
     expect(r.status).toBe(200);
-    expect(r.body.payslip).toMatchObject({ revision: 2, payDate: "2026-11-12", statement: { gross: 240000 }, history: [{ revision: 1, gross: 200000, net: 200000 }] });
+    expect(r.body.payslip).toMatchObject({ revision: 2, payDate: "2026-11-12", statement: { gross: 240000 }, history: [{ revision: 1, gross: 200000, net: 193400 }] }); // 소득세 6,000원 + 지방소득세 600원
     expect((await store.listPayslips({ month: "2026-10" })).length).toBe(1);
   });
 
@@ -258,13 +258,22 @@ describe("직원별 소득세율", () => {
   const put = (body: unknown, o: { cookie?: string | null; origin?: string | null } = {}) => taxRatePut(req("/api/admin/payroll/tax-rate", { method: "PUT", body, ...o }));
   const bundle = async (id: string) => data(await employeeGet(req(`/api/admin/payroll/employee?id=${id}&month=2026-10`)));
 
-  it("세율을 저장하면 직원·급여 개요에 내려가고, 0으로 저장하면 지워진다", async () => {
-    expect((await put({ id: "a", rate: 3 })).status).toBe(200);
+  it("따로 정하지 않으면 기본 3%(지방소득세 포함 3.3%)이고, 직원별로 바꾸거나 0으로 면제하거나 null로 되돌릴 수 있다", async () => {
     expect((await bundle("a")).incomeTaxRate).toBe(3);
-    expect((await bundle("c")).incomeTaxRate).toBe(0);
+    expect((await put({ id: "a", rate: 2 })).status).toBe(200);
+    expect((await bundle("a")).incomeTaxRate).toBe(2);
+    expect((await bundle("c")).incomeTaxRate).toBe(3);
     const over = await data(await overviewGet(req("/api/admin/payroll/overview?month=2026-10")));
-    expect(over.taxRates).toMatchObject({ a: 3, c: 0 });
+    expect(over.taxRates).toMatchObject({ a: 2, c: 3 });
     expect((await put({ id: "a", rate: 0 })).status).toBe(200);
+    expect((await bundle("a")).incomeTaxRate).toBe(0);
+    expect((await put({ id: "a", rate: null })).status).toBe(200);
+    expect((await bundle("a")).incomeTaxRate).toBe(3);
+  });
+  it("기본 세율이 급여 계산에 그대로 들어가고, 0으로 면제하면 소득세가 없다", async () => {
+    const withTax = await bundle("a");
+    expect(withTax.incomeTaxRate).toBe(3);
+    await put({ id: "a", rate: 0 });
     expect((await bundle("a")).incomeTaxRate).toBe(0);
   });
   it("소수 둘째 자리까지 저장하고, 급여 설정을 저장해도 세율은 지워지지 않는다", async () => {
@@ -280,7 +289,7 @@ describe("직원별 소득세율", () => {
     expect((await put({ ...ok, id: "zzz" })).status).toBe(404);
     expect((await put({ ...ok, rate: -1 })).status).toBe(400);
     expect((await put({ ...ok, rate: 51 })).status).toBe(400);
-    expect((await put({ id: "a" })).status).toBe(400);
+    expect((await put({ id: "a" })).status).toBe(400); // rate 없음(되돌리려면 null)
     expect((await put({ id: "a", rate: "3" })).status).toBe(400);
   });
 });

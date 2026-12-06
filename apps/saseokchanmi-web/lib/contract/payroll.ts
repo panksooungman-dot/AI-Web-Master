@@ -31,6 +31,9 @@ export interface PayrollRates {
   localTax: number;
 }
 
+/** 직원별로 따로 정하지 않았을 때 쓰는 소득세율(%). 지방소득세(소득세의 10%)가 따로 붙어 합계 3.3%가 된다. */
+export const DEFAULT_INCOME_TAX_RATE = 3;
+
 export const emptyRates = (): PayrollRates => ({ pension: 0, health: 0, ltc: 0, employment: 0, localTax: 10 });
 
 export type OverrideKey = "pension" | "health" | "ltc" | "employment" | "incomeTax" | "localTax";
@@ -450,7 +453,7 @@ export function computePayroll(a: ComputeArgs): PayStatement {
   const taxAuto = taxRate > 0 ? floor10((gross * taxRate) / 100) : 0;
   const tax = pick("incomeTax", taxAuto);
   if (tax > 0) deductions.push({ key: "incomeTax", label: "소득세", amount: tax, basis: typeof ov.incomeTax === "number" || taxRate <= 0 ? "사업주가 직접 입력한 금액" : `총지급액 ${won(gross)} × 소득세율 ${pct(taxRate)} (10원 미만 절사)` });
-  if (taxRate > 0 && typeof ov.incomeTax !== "number" && tax > 0) notes.push(`소득세는 이 직원에게 지정한 소득세율 ${pct(taxRate)}로 자동 계산했습니다(지방소득세 ${pct(rates.localTax)} 별도). 실제 원천징수 금액과 다르면 아래에서 직접 입력해 고치세요.`);
+  if (taxRate > 0 && typeof ov.incomeTax !== "number" && tax > 0) notes.push(`소득세는 소득세율 ${pct(taxRate)}로 자동 계산했습니다(지방소득세 ${pct(rates.localTax)} 별도, 합계 ${pct(Math.round(taxRate * (100 + rates.localTax)) / 100)}). 실제 원천징수 금액과 다르면 아래에서 직접 입력해 고치세요.`);
   const localAuto = floor10((tax * rates.localTax) / 100);
   const local = pick("localTax", tax > 0 ? localAuto : 0);
   if (local > 0) deductions.push({ key: "localTax", label: "지방소득세", amount: local, basis: typeof ov.localTax === "number" ? "사업주가 직접 입력한 금액" : `소득세 ${won(tax)} × ${pct(rates.localTax)} (10원 미만 절사)` });

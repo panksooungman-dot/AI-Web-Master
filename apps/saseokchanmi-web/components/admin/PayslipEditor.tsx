@@ -429,7 +429,7 @@ export function PayslipEditor({ id, month }: { id: string; month: string }) {
               </div>
               <div className="space-y-2">
                 <p className="text-sm font-semibold text-foreground">공제 금액 직접 입력</p>
-                <p className="text-xs text-muted">공단 고지 금액이나 원천징수 금액을 알면 입력하세요. 비워 두면 설정한 공제율로 자동 계산합니다(소득세는 급여 화면에서 이 직원의 소득세율을 정해 두었으면 그 비율로 자동 계산하고, 아니면 비워 두면 0원).</p>
+                <p className="text-xs text-muted">공단 고지 금액이나 원천징수 금액을 알면 입력하세요. 비워 두면 설정한 공제율로 자동 계산합니다(소득세는 급여 화면에서 정한 소득세율, 기본 3%로 자동 계산하고 지방소득세가 따로 붙어 합계 3.3%입니다. 비워 두면 자동 계산값을 씁니다).</p>
                 <div className="grid gap-3 sm:grid-cols-3">
                   {OVERRIDES.map((o) => (
                     <Field key={o.key} id={`ov-${o.key}`} label={`${o.label} (원)`}>

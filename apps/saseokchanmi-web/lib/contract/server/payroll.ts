@@ -1,4 +1,4 @@
-import { computePayroll, canConfirm, DEFAULT_PREMIUM_RATE, emptyInput, emptyRates, isPremiumRate, payrollWindow, type MoneyLine, type OverrideKey, type PayrollConfig, type PayrollInput, type PayrollRates, type PayStatement, type PremiumRate } from "../payroll";
+import { computePayroll, canConfirm, DEFAULT_INCOME_TAX_RATE, DEFAULT_PREMIUM_RATE, emptyInput, emptyRates, isPremiumRate, payrollWindow, type MoneyLine, type OverrideKey, type PayrollConfig, type PayrollInput, type PayrollRates, type PayStatement, type PremiumRate } from "../payroll";
 import { isMonth, toKstLocal } from "../clock-sheet";
 import { loadSettings, newId } from "./service";
 import { statutoryRatesFor } from "../statutory-rates";
@@ -187,11 +187,16 @@ export async function payrollEmployee(store: ContractStore, id: string, month: s
       premiumRate: payroll.premiumRate ?? DEFAULT_PREMIUM_RATE,
       absenceDeduct: payroll.absenceDeduct === true,
       registeredLeave: registeredLeave(payroll, id, month),
-      incomeTaxRate: payroll.incomeTaxRates?.[id] ?? 0,
+      incomeTaxRate: incomeTaxRateOf(payroll, id),
       events: events.map(({ id: eid, kind, at, source, note }) => ({ id: eid, kind, at, source, note })),
       payslip,
     },
   };
+}
+
+/** 이 직원에게 적용하는 소득세율(%). 따로 정하지 않았으면 기본 3%(지방소득세 포함 3.3%), 0으로 정했으면 자동 계산하지 않는다. */
+export function incomeTaxRateOf(payroll: PayrollSettingsRecord, id: string): number {
+  return payroll.incomeTaxRates?.[id] ?? DEFAULT_INCOME_TAX_RATE;
 }
 
 /** 이 직원이 미리 지정한 휴무일 중 해당 달의 날짜. */
@@ -241,21 +246,21 @@ export async function updateLeaveDays(store: ContractStore, body: unknown, now: 
 
 const MAX_INCOME_TAX_RATE = 50;
 
-/** 직원의 소득세율(%)을 정한다. 0이면 지정을 지운다(자동 계산 없음, 직접 입력). 소수 둘째 자리까지. */
+/** 직원의 소득세율(%)을 정한다. 0이면 자동 계산하지 않고(면제), null이면 지정을 지워 기본값(3%)으로 되돌린다. 소수 둘째 자리까지. */
 export async function updateIncomeTaxRate(store: ContractStore, body: unknown, now: Date = new Date()): Promise<PayrollResult> {
   const b = typeof body === "object" && body !== null ? (body as Record<string, unknown>) : {};
   const id = typeof b.id === "string" ? b.id : "";
+  const reset = b.rate === null;
   const rate = typeof b.rate === "number" ? b.rate : NaN;
-  if (!Number.isFinite(rate) || rate < 0 || rate > MAX_INCOME_TAX_RATE) return { status: 400, body: { ok: false, error: `소득세율은 0~${MAX_INCOME_TAX_RATE}% 사이 숫자로 입력하세요. (0이면 자동 계산하지 않습니다)` } };
+  if (!reset && (!Number.isFinite(rate) || rate < 0 || rate > MAX_INCOME_TAX_RATE)) return { status: 400, body: { ok: false, error: `소득세율은 0~${MAX_INCOME_TAX_RATE}% 사이 숫자로 입력하세요. (0이면 소득세를 공제하지 않습니다)` } };
   const sub = await store.getSubmission(id);
   if (!sub || !isOwnerSigned(sub)) return { status: 404, body: { ok: false, error: "확정된 계약의 직원을 찾을 수 없습니다." } };
   const cur = await loadPayrollSettings(store);
-  const rounded = Math.round(rate * 100) / 100;
   const incomeTaxRates = { ...(cur.incomeTaxRates ?? {}) };
-  if (rounded > 0) incomeTaxRates[id] = rounded;
-  else delete incomeTaxRates[id];
+  if (reset) delete incomeTaxRates[id];
+  else incomeTaxRates[id] = Math.round(rate * 100) / 100;
   await store.putPayrollSettings({ ...cur, incomeTaxRates, updatedAt: now.toISOString() });
-  return { status: 200, body: { ok: true, id, rate: rounded } };
+  return { status: 200, body: { ok: true, id, rate: incomeTaxRateOf({ ...cur, incomeTaxRates }, id) } };
 }
 
 export interface OverviewRow {
@@ -282,11 +287,11 @@ export async function payrollOverview(store: ContractStore, month: string): Prom
     .map((s) => {
       const p = slip.get(s.id) ?? null;
       if (p) return { id: s.id, name: s.name, status: "confirmed" as const, gross: p.statement.gross, net: p.statement.net, blocking: 0, revision: p.revision, payDate: p.payDate, payslip: p };
-      const st = computePayroll({ month, events: bySub.get(s.id) ?? [], config: payrollConfigOf(s.configSnapshot), deductBreak: payroll.deductBreak, premiumPay: payroll.premiumPay === true, premiumRate: payroll.premiumRate, absenceDeduct: payroll.absenceDeduct === true, leaveDates: registeredLeave(payroll, s.id, month), incomeTaxRate: payroll.incomeTaxRates?.[s.id], today: todayKst(), minWage: settings.minWage, rates: eff.rates, input: emptyInput() });
+      const st = computePayroll({ month, events: bySub.get(s.id) ?? [], config: payrollConfigOf(s.configSnapshot), deductBreak: payroll.deductBreak, premiumPay: payroll.premiumPay === true, premiumRate: payroll.premiumRate, absenceDeduct: payroll.absenceDeduct === true, leaveDates: registeredLeave(payroll, s.id, month), incomeTaxRate: incomeTaxRateOf(payroll, s.id), today: todayKst(), minWage: settings.minWage, rates: eff.rates, input: emptyInput() });
       return { id: s.id, name: s.name, status: "draft" as const, gross: st.gross, net: st.net, blocking: st.blocking.length, revision: 0, payDate: "", payslip: null };
     })
     .sort((a, b) => a.name.localeCompare(b.name, "ko"));
-  return { status: 200, body: { ok: true, month, biz: settings.company.biz, rows, rates: payroll.rates, autoRates: payroll.autoRates !== false, statutory: statutoryRatesFor(month), deductBreak: payroll.deductBreak, premiumPay: payroll.premiumPay === true, premiumRate: payroll.premiumRate ?? DEFAULT_PREMIUM_RATE, absenceDeduct: payroll.absenceDeduct === true, leave: Object.fromEntries(rows.map((r) => [r.id, registeredLeave(payroll, r.id, month)])), taxRates: Object.fromEntries(rows.map((r) => [r.id, payroll.incomeTaxRates?.[r.id] ?? 0])) } };
+  return { status: 200, body: { ok: true, month, biz: settings.company.biz, rows, rates: payroll.rates, autoRates: payroll.autoRates !== false, statutory: statutoryRatesFor(month), deductBreak: payroll.deductBreak, premiumPay: payroll.premiumPay === true, premiumRate: payroll.premiumRate ?? DEFAULT_PREMIUM_RATE, absenceDeduct: payroll.absenceDeduct === true, leave: Object.fromEntries(rows.map((r) => [r.id, registeredLeave(payroll, r.id, month)])), taxRates: Object.fromEntries(rows.map((r) => [r.id, incomeTaxRateOf(payroll, r.id)])) } };
 }
 
 /** 급여를 확정해 저장한다. 서버가 다시 계산하고, 경고가 있으면 확인 표시(ack)가 있어야 한다. 다시 확정하면 차수가 올라간다. */
@@ -304,7 +309,7 @@ export async function confirmPayslip(store: ContractStore, body: unknown, now: D
   const sub = await store.getSubmission(id);
   if (!sub || !isOwnerSigned(sub)) return { status: 404, body: { ok: false, error: "확정된 계약의 직원을 찾을 수 없습니다." } };
   const [settings, payroll, events, existing] = await Promise.all([loadSettings(store), loadPayrollSettings(store), windowEvents(store, month, id), store.getPayslip(id, month)]);
-  const statement: PayStatement = computePayroll({ month, events, config: payrollConfigOf(sub.configSnapshot), deductBreak: payroll.deductBreak, premiumPay: payroll.premiumPay === true, premiumRate: payroll.premiumRate, absenceDeduct: payroll.absenceDeduct === true, leaveDates: registeredLeave(payroll, id, month), incomeTaxRate: payroll.incomeTaxRates?.[id], today: todayKst(), minWage: settings.minWage, rates: effectiveRates(payroll, month).rates, input });
+  const statement: PayStatement = computePayroll({ month, events, config: payrollConfigOf(sub.configSnapshot), deductBreak: payroll.deductBreak, premiumPay: payroll.premiumPay === true, premiumRate: payroll.premiumRate, absenceDeduct: payroll.absenceDeduct === true, leaveDates: registeredLeave(payroll, id, month), incomeTaxRate: incomeTaxRateOf(payroll, id), today: todayKst(), minWage: settings.minWage, rates: effectiveRates(payroll, month).rates, input });
   if (statement.errors.length) return { status: 400, body: { ok: false, error: statement.errors[0] } };
   if (!canConfirm(statement, input)) return { status: 409, body: { ok: false, code: "needs_ack", error: "확인이 필요한 항목이 있습니다. 내용을 확인한 뒤 '확인했습니다'에 체크하고 다시 확정해 주세요.", blocking: statement.blocking } };
 

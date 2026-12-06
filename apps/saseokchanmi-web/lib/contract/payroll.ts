@@ -8,12 +8,14 @@ import type { ContractConfig } from "./types";
  * 급여 계산·급여명세서 (순수 함수, 서버·클라이언트 공용).
  * 출퇴근 기록과 계약서 내용(시급·월급·고정수당·주휴수당·4대보험 적용 여부)으로 한 달 급여를 계산한다.
  *
- * 범위(사업주 확인): 상시 근로자 5인 미만 사업장이라 연장·야간·휴일 가산수당은 계산하지 않는다.
+ * 월급제는 근로 개시일·계약 종료일이 이 달 중간이면 달력일수로 일할 계산한다(결근은 자동으로 깎지 않는다).
+ * 연장·야간·휴일 가산수당은 사업주가 정한 가산율(1.5배, PREMIUM_RATE)로 계산한다. 상시 근로자 5인 미만 사업장은
+ * 법적 의무가 아니라 사업주 선택에 따른 지급이다. 연장 시간은 출퇴근 기록에서 자동으로 구하고, 야간·휴일 시간은 직접 입력한다.
  * 공제율은 사업주가 설정한 값만 쓴다(코드에 요율을 넣지 않는다). 모든 금액은 명세서에서 직접 조정할 수 있다.
  * 이 계산은 사업주가 급여를 정리하는 데 쓰는 도구이며, 확정 급여는 노무사·급여 프로그램으로 확인해야 한다.
  */
 
-export type PayrollConfig = SheetConfig & Pick<ContractConfig, "holiday" | "basePay" | "allow" | "ins" | "payDay">;
+export type PayrollConfig = SheetConfig & Pick<ContractConfig, "holiday" | "basePay" | "allow" | "ins" | "payDay"> & Partial<Pick<ContractConfig, "termType" | "end">>;
 
 /** 사업주가 설정하는 공제율(%). 0이면 그 항목은 계산하지 않는다. */
 export interface PayrollRates {
@@ -49,7 +51,17 @@ export interface PayrollInput {
   override: Partial<Record<OverrideKey, number>>;
   /** 퇴근 기록 누락 등 경고를 확인했다는 표시. 경고가 있으면 확정하려면 필요하다. */
   ack: boolean;
+  /**
+   * 가산수당 시간(시간 단위). 연장은 비워 두면 출퇴근 기록에서 자동 계산하고, 입력하면 그 값을 쓴다.
+   * 야간(밤 10시~아침 6시 근무)·휴일 근무 시간은 직접 입력한 값만 계산한다.
+   */
+  hours?: { overtime?: number; night?: number; holiday?: number };
+  /** 이 명세서에서 연장·야간·휴일 수당을 계산할지. 없으면 급여 설정의 기본값(premiumPay)을 따른다. */
+  premium?: boolean;
 }
+
+/** 연장·야간·휴일 근무 수당 배율(통상임금의 1.5배). */
+export const PREMIUM_RATE = 1.5;
 
 export const emptyInput = (): PayrollInput => ({ payDate: "", extraEarnings: [], extraDeductions: [], override: {}, ack: false });
 
@@ -131,7 +143,57 @@ function holidayPay(config: PayrollConfig, events: SheetEvent[], month: string, 
   return { amount: paid * perWeek, paid, total, weekHours, missed };
 }
 
+interface Proration {
+  /** 이 달에 근로관계가 있던 날 수 */
+  days: number;
+  /** 이 달의 날 수 */
+  total: number;
+  from: string;
+  to: string;
+}
+
+const isYmd = (s: string | undefined): s is string => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s);
+
+/** 월급 일할 계산 대상인지: 근로 개시일·계약 종료일(기간 정함)이 이 달 중간이면 그 사이의 달력일수를 돌려준다. 온달이면 null. */
+function prorationOf(config: PayrollConfig, month: string): Proration | null {
+  const total = monthRange(month).days;
+  const first = `${month}-01`;
+  const last = `${month}-${p2(total)}`;
+  let from = first;
+  let to = last;
+  if (isYmd(config.start) && config.start > from) from = config.start;
+  if (config.termType === "fixed" && isYmd(config.end) && config.end < to) to = config.end;
+  const days = from > last || to < first || to < from ? 0 : Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS) + 1;
+  if (days >= total) return null;
+  return { days, total, from, to };
+}
+
+/** 한 달 평균 소정근로시간(주휴시간 포함): (주 소정시간 + 주휴시간) × 365 ÷ 7 ÷ 12. 주 40시간이면 약 209시간. */
+function monthlyPaidHours(weekHours: number): number {
+  const holidayHours = weekHours >= 15 ? (Math.min(weekHours, 40) / 40) * 8 : 0;
+  return ((weekHours + holidayHours) * 365) / 7 / 12;
+}
+
+/** 연장 근무 시간(분): 약정한 하루 소정근로시간을 넘겨 일한 부분. 근무표에 없는 날의 근무는 따로 센다. */
+function overtimeFromSheet(rows: { workedMin: number; scheduledMin: number }[], config: PayrollConfig): { overtimeMin: number; offDayMin: number } {
+  const perDay = Math.round(calc(config).perDay);
+  let overtimeMin = 0;
+  let offDayMin = 0;
+  for (const r of rows) {
+    if (!r.workedMin) continue;
+    const limit = config.useSched ? r.scheduledMin : perDay;
+    if (limit <= 0) {
+      offDayMin += r.workedMin;
+      continue;
+    }
+    overtimeMin += Math.max(0, r.workedMin - limit);
+  }
+  return { overtimeMin, offDayMin };
+}
+
 export interface ComputeArgs {
+  /** 급여 설정의 "연장·야간·휴일 수당 계산" 기본값. 명세서 입력(input.premium)이 있으면 그쪽이 우선한다. */
+  premiumPay?: boolean;
   month: string;
   events: SheetEvent[];
   config: PayrollConfig;
@@ -155,16 +217,24 @@ export function computePayroll(a: ComputeArgs): PayStatement {
   const monthly = config.wageType === "월급";
   if (monthly) {
     const base = num(config.basePay);
-    if (base) earnings.push({ key: "base", label: "기본급", amount: base, basis: "계약서의 월 기본급" });
+    const pr = prorationOf(config, month);
+    // 일할 계산: 월급 × 근로관계가 있던 날 수 ÷ 이 달의 날 수 (원 단위 반올림)
+    const part = (full: number): number => (pr ? Math.round((full * pr.days) / pr.total) : full);
+    const prBasis = pr ? ` × ${pr.days}/${pr.total}일 일할(근로 기간 ${pr.from.slice(5).replace("-", "/")}~${pr.to.slice(5).replace("-", "/")}, 달력일수 기준)` : "";
+    if (base) earnings.push({ key: "base", label: "기본급", amount: part(base), basis: `계약서의 월 기본급 ${won(base)}${prBasis}` });
     for (const al of Array.isArray(config.allow) ? config.allow : []) {
       const amt = num(al?.a);
-      if (al?.n && amt) earnings.push({ key: `allow:${al.n}`, label: String(al.n).slice(0, 20), amount: amt, basis: "계약서의 고정수당" });
+      if (al?.n && amt) earnings.push({ key: `allow:${al.n}`, label: String(al.n).slice(0, 20), amount: part(amt), basis: `계약서의 고정수당 ${won(amt)}${prBasis}` });
     }
     notes.push("월급제: 근무 기록과 관계없이 계약서의 월급을 지급하는 것으로 계산했습니다. 월급에는 주휴수당이 포함되어 있습니다.");
-    notes.push("계약서에 상여금이 있거나 결근·중도 입퇴사로 일할 계산이 필요하면 '기타 지급·공제'에 직접 넣어 주세요.");
-    if (/^\d{4}-\d{2}-\d{2}$/.test(config.start) && config.start.slice(0, 7) === month && config.start > `${month}-01`) {
-      notes.push(`근로 개시일(${config.start})이 이 달 중간입니다. 월급을 일할 계산해야 하는지 확인하세요.`);
+    if (pr) {
+      notes.push(
+        pr.days === 0
+          ? "이 달은 계약서상 근로 기간이 아니어서 월급을 0원으로 계산했습니다."
+          : `근로 기간이 이 달 일부(${pr.from}~${pr.to}, ${pr.days}/${pr.total}일)라 월급을 달력일수로 일할 계산했습니다. 근로 개시일·계약 종료일은 계약서 값을 따르며, 계약 종료일이 없는 계약의 퇴사는 반영되지 않으니 '기타 지급·공제'에서 조정하세요.`,
+      );
     }
+    notes.push("계약서에 상여금이 있거나 결근 공제가 필요하면 '기타 지급·공제'에 직접 넣어 주세요(결근은 자동으로 깎지 않습니다).");
     if (!earnings.length) notes.push("계약서에 월 기본급이 입력되어 있지 않습니다.");
   } else {
     const wage = num(config.wage);
@@ -193,6 +263,54 @@ export function computePayroll(a: ComputeArgs): PayStatement {
       }
     } else if (config.holiday === "none") {
       notes.push("계약서에서 주휴수당을 별도로 지급하지 않는 것으로 되어 있어 계산하지 않았습니다.");
+    }
+  }
+
+  // 연장·야간·휴일 근무 수당(사업주가 켠 경우만). 시급제는 근무한 시간이 기본급에 1.0배로 이미 들어 있어 가산분만 더하고, 월급제는 월급 밖의 시간이라 전체 배율로 계산한다.
+  const premiumOn = input.premium ?? a.premiumPay ?? false;
+  if (!premiumOn) {
+    const detected = overtimeFromSheet(sheet.rows, config).overtimeMin;
+    if (detected > 0) notes.push(`계약서의 하루 소정근로시간을 넘긴 근무가 ${fmtMin(detected)} 있지만 연장·야간·휴일 수당 계산이 꺼져 있어 더하지 않았습니다. 지급하려면 '연장·야간·휴일 수당 계산'을 켜세요.`);
+  } else {
+    const weekHours = calc(config).weekMin / 60;
+    let ordinary = 0; // 통상시급
+    let ordinaryBasis = "";
+    if (monthly) {
+      const fixedMonthly = num(config.basePay) + (Array.isArray(config.allow) ? config.allow : []).reduce((t, al) => t + (al?.n ? num(al?.a) : 0), 0);
+      const paidHours = monthlyPaidHours(weekHours);
+      if (fixedMonthly > 0 && paidHours > 0) {
+        ordinary = Math.round(fixedMonthly / paidHours);
+        ordinaryBasis = `통상시급 ${won(ordinary)}(= (기본급+고정수당) ${won(fixedMonthly)} ÷ 월 소정근로시간 ${nh(Math.round(paidHours * 10) / 10)}시간)`;
+      }
+    } else {
+      ordinary = num(config.wage);
+      ordinaryBasis = `통상시급 ${won(ordinary)}`;
+    }
+    const hrs = input.hours ?? {};
+    const auto = overtimeFromSheet(sheet.rows, config);
+    const overtimeMin = hrs.overtime !== undefined ? Math.round(hrs.overtime * 60) : auto.overtimeMin;
+    const nightMin = Math.round((hrs.night ?? 0) * 60);
+    const holidayMin = Math.round((hrs.holiday ?? 0) * 60);
+    // 시급제: 가산분(배율-1)만, 월급제: 연장·휴일은 전체 배율, 야간은 가산분만(야간 시간 자체는 월급·연장수당에 포함)
+    const premium = PREMIUM_RATE - 1;
+    const rateOf = (kind: "overtime" | "night" | "holiday"): number => (monthly && kind !== "night" ? PREMIUM_RATE : premium);
+    const rateText = (kind: "overtime" | "night" | "holiday"): string =>
+      rateOf(kind) === PREMIUM_RATE ? `${PREMIUM_RATE}배` : `가산분 ${premium}배(근무한 ${kind === "night" ? "야간 " : ""}시간의 1.0배는 ${monthly ? "월급·연장수당" : "기본급"}에 포함)`;
+    const add = (kind: "overtime" | "night" | "holiday", key: string, label: string, min: number, source: string) => {
+      if (min <= 0) return;
+      if (ordinary <= 0) {
+        notes.push(`${label}: 통상시급을 계산할 수 없어(시급 또는 월 기본급·근무시간이 계약서에 없음) 자동 계산하지 못했습니다. '기타 지급'에 직접 넣어 주세요.`);
+        return;
+      }
+      earnings.push({ key, label, amount: Math.round(ordinary * rateOf(kind) * (min / 60)), basis: `${ordinaryBasis} × ${rateText(kind)} × ${fmtMin(min)} (${source})` });
+    };
+    add("overtime", "overtime", "연장근무수당", overtimeMin, hrs.overtime !== undefined ? "사업주가 입력한 시간" : "출퇴근 기록 중 하루 소정근로시간을 넘긴 부분");
+    add("night", "night", "야간근무수당", nightMin, "사업주가 입력한 시간");
+    add("holiday", "holidaywork", "휴일근무수당", holidayMin, "사업주가 입력한 시간");
+    if (hrs.overtime === undefined && overtimeMin > 0) notes.push("연장 시간은 출퇴근 기록에서 약정한 하루 소정근로시간을 넘겨 일한 부분을 자동으로 센 값입니다. 실제와 다르면 '가산수당 시간'에 직접 입력하세요.");
+    if (hrs.overtime === undefined && auto.offDayMin > 0) notes.push(`근무표에 없는 날의 근무가 ${fmtMin(auto.offDayMin)} 있습니다. 휴일근무에 해당하면 '가산수당 시간'의 휴일 시간에 입력하세요(자동으로 가산하지 않습니다).`);
+    if (earnings.some((l) => l.key === "overtime" || l.key === "night" || l.key === "holidaywork")) {
+      notes.push(`연장·야간·휴일 근무 수당은 통상임금의 ${PREMIUM_RATE}배로 계산했습니다. 상시 근로자 5인 미만 사업장은 법적 의무가 아니라 사업주 설정에 따른 지급입니다.`);
     }
   }
 
@@ -294,7 +412,7 @@ export function payslipHTML(s: PayStatement, m: PayslipMeta): string {
 export function payrollCsv(list: { name: string; month: string; payDate: string; revision: number; statement: PayStatement }[]): string {
   const E = (s: PayStatement, pred: (k: string) => boolean) => s.earnings.filter((l) => pred(l.key)).reduce((t, l) => t + l.amount, 0);
   const D = (s: PayStatement, pred: (k: string) => boolean) => s.deductions.filter((l) => pred(l.key)).reduce((t, l) => t + l.amount, 0);
-  const header = ["직원", "귀속 월", "지급일", "확정 차수", "기본급·고정수당", "주휴수당", "기타 지급", "총지급액", "국민연금", "건강보험", "장기요양보험", "고용보험", "소득세", "지방소득세", "기타 공제", "공제 총액", "실수령액"];
+  const header = ["직원", "귀속 월", "지급일", "확정 차수", "기본급·고정수당", "주휴수당", "연장·야간·휴일수당", "기타 지급", "총지급액", "국민연금", "건강보험", "장기요양보험", "고용보험", "소득세", "지방소득세", "기타 공제", "공제 총액", "실수령액"];
   const rows = list.map((r) => {
     const s = r.statement;
     return [
@@ -304,6 +422,7 @@ export function payrollCsv(list: { name: string; month: string; payDate: string;
       r.revision,
       E(s, (k) => k === "base" || k.startsWith("allow:")),
       E(s, (k) => k === "holiday"),
+      E(s, (k) => k === "overtime" || k === "night" || k === "holidaywork"),
       E(s, (k) => k.startsWith("extra-e")),
       s.gross,
       D(s, (k) => k === "pension"),
@@ -317,6 +436,6 @@ export function payrollCsv(list: { name: string; month: string; payDate: string;
       s.net,
     ];
   });
-  const total = ["합계", "", "", "", ...[4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16].map((i) => rows.reduce((t, r) => t + (r[i] as number), 0))];
+  const total = ["합계", "", "", "", ...[4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17].map((i) => rows.reduce((t, r) => t + (r[i] as number), 0))];
   return [header, ...rows, ...(rows.length ? [total] : [])].map((row) => row.map(csvCell).join(",")).join("\r\n") + "\r\n";
 }

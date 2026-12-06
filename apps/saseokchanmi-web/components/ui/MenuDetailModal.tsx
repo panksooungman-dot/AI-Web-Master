@@ -43,7 +43,7 @@ export function MenuDetailModal({ item, onClose }: { item: MenuItem; onClose: ()
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="relative max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl bg-background shadow-2xl"
+        className="relative max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl bg-background shadow-2xl md:flex md:max-w-4xl md:overflow-hidden lg:max-w-6xl"
         onClick={(e) => e.stopPropagation()}
       >
         <button
@@ -59,25 +59,25 @@ export function MenuDetailModal({ item, onClose }: { item: MenuItem; onClose: ()
         </button>
 
         {item.image && (
-          <div className="relative aspect-[3/2] w-full overflow-hidden rounded-t-2xl bg-secondary/40">
-            <Image src={item.image} alt={name} fill sizes="(min-width: 640px) 448px, 100vw" quality={90} className="object-cover" priority />
+          <div className="relative aspect-[3/2] w-full shrink-0 overflow-hidden rounded-t-2xl bg-secondary/40 md:w-[60%] md:rounded-l-2xl md:rounded-tr-none">
+            <Image src={item.image} alt={name} fill sizes="(min-width: 1024px) 700px, (min-width: 768px) 55vw, (min-width: 640px) 448px, 100vw" quality={90} className="object-cover" priority />
           </div>
         )}
 
-        <div className="space-y-3 p-6">
-          <h2 id={titleId} className="pr-10 text-xl font-bold text-foreground">
+        <div className="space-y-3 p-6 md:flex md:flex-1 md:flex-col md:justify-center md:space-y-5 md:overflow-y-auto md:p-10">
+          <h2 id={titleId} className="pr-10 text-xl font-bold text-foreground md:pr-0 md:text-3xl md:leading-snug">
             {name}
           </h2>
           {item.price && (
-            <p className="text-base font-semibold text-primary">
+            <p className="text-base font-semibold text-primary md:text-2xl">
               {item.price}
-              {item.minPeople && <span className="ml-2 text-sm font-medium text-muted">{item.minPeople === 1 ? "1인 주문 가능" : "2인 이상"}</span>}
+              {item.minPeople && <span className="ml-2 text-sm font-medium text-muted md:text-base">{item.minPeople === 1 ? "1인 주문 가능" : "2인 이상"}</span>}
             </p>
           )}
-          {item.description && <p className="text-base leading-relaxed text-foreground">{item.description}</p>}
+          {item.description && <p className="text-base leading-relaxed text-foreground md:text-lg md:leading-8">{item.description}</p>}
 
           {/* 메뉴를 보다가 바로 예약할 수 있도록 네이버 예약(새 탭)으로 곧장 연결한다. 네이버 예약 주소가 없을 때만 예약 안내 페이지로 보낸다. */}
-          <div className="border-t border-secondary pt-4">
+          <div className="border-t border-secondary pt-4 md:pt-6">
             {booking ? (
               <LinkButton href={booking} target="_blank" rel="noreferrer" className="w-full">
                 네이버 예약하기

@@ -35,3 +35,24 @@ describe("연장·야간·휴일 수당 선택 입력", () => {
     expect(parsePayrollSettings({ premiumPay: "x" }, cur).ok).toBe(false);
   });
 });
+
+describe("수당 배율 선택 입력", () => {
+  it("명세서 입력의 premiumRate는 1 또는 1.5만 받는다", () => {
+    const ok = parsePayrollInput({ premiumRate: 1 });
+    expect(ok.ok && ok.value.premiumRate).toBe(1);
+    const legal = parsePayrollInput({ premiumRate: 1.5 });
+    expect(legal.ok && legal.value.premiumRate).toBe(1.5);
+    const bad = parsePayrollInput({ premiumRate: 2 });
+    expect(bad.ok && "premiumRate" in bad.value).toBe(false);
+  });
+  it("급여 설정의 기본 배율은 1.5배이고, 1.0배·1.5배만 저장하며 보내지 않으면 유지한다", () => {
+    const cur = defaultPayrollSettings();
+    expect(cur.premiumRate).toBe(1.5);
+    const one = parsePayrollSettings({ premiumRate: 1 }, cur);
+    expect(one.ok && one.value.premiumRate).toBe(1);
+    const keep = parsePayrollSettings({ premiumPay: true }, { ...cur, premiumRate: 1 });
+    expect(keep.ok && keep.value.premiumRate).toBe(1);
+    expect(parsePayrollSettings({ premiumRate: 2 }, cur).ok).toBe(false);
+    expect(parsePayrollSettings({ premiumRate: "1.5" }, cur).ok).toBe(false);
+  });
+});

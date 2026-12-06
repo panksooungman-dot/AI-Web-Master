@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { TYPE_NAME, fmtKST, type EmploymentType } from "@/lib/contract";
 import { adminApi } from "@/lib/contract/client/api";
+import { matchesQuery } from "@/lib/contract/list-filter";
+import { ListFilter } from "./ListFilter";
 import { Badge, Notice, btnOutline } from "./ui";
 
 interface Item {
@@ -22,6 +24,8 @@ interface Item {
 export function SubmissionList() {
   const [items, setItems] = useState<Item[] | null>(null);
   const [error, setError] = useState("");
+  const [query, setQuery] = useState("");
+  const [onlyWaiting, setOnlyWaiting] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -36,6 +40,10 @@ export function SubmissionList() {
   }, []);
 
   const waiting = items?.filter((i) => !i.ownerSigned).length ?? 0;
+  const shown = useMemo(
+    () => (items ?? []).filter((i) => (!onlyWaiting || !i.ownerSigned) && matchesQuery(query, i.name, i.label, i.phone)),
+    [items, query, onlyWaiting],
+  );
 
   return (
     <div className="space-y-5">
@@ -50,8 +58,14 @@ export function SubmissionList() {
         <div className="rounded-xl border border-dashed border-primary/40 bg-white p-8 text-center text-sm text-muted">아직 제출된 계약서가 없습니다.</div>
       ) : null}
       {items && items.length > 0 ? (
+        <ListFilter id="sub" query={query} onQuery={setQuery} onlyLabel="서명 대기만 보기" only={onlyWaiting} onOnly={setOnlyWaiting} shown={shown.length} total={items.length} />
+      ) : null}
+      {items && items.length > 0 && shown.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-primary/40 bg-white p-8 text-center text-sm text-muted">조건에 맞는 계약서가 없습니다.</div>
+      ) : null}
+      {shown.length > 0 ? (
         <ul className="divide-y divide-secondary overflow-hidden rounded-xl border border-secondary bg-white">
-          {items.map((it) => (
+          {shown.map((it) => (
             <li key={it.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-5">
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">

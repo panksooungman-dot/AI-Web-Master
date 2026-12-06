@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { adminApi } from "@/lib/contract/client/api";
+import { MonthStepper } from "./MonthStepper";
 import { isMonth, monthLabel, toKstLocal } from "@/lib/contract/clock-sheet";
 import { won } from "@/lib/contract/format";
 import { payrollCsv, type PayrollRates } from "@/lib/contract/payroll";
@@ -101,7 +102,7 @@ export function PayrollOverview({ initialMonth }: { initialMonth?: string }) {
       <Panel title="귀속 월">
         <div className="flex flex-wrap items-end gap-3">
           <Field id="pay-month" label="월">
-            <input id="pay-month" type="month" className={inputCls} value={month} onChange={(e) => isMonth(e.target.value) && setMonth(e.target.value)} />
+            <MonthStepper id="pay-month" value={month} onChange={setMonth} />
           </Field>
           <p className="pb-2.5 text-sm text-muted">{monthLabel(month)} 급여 · 확정 {confirmed.length}/{rows.length}명</p>
         </div>

@@ -66,6 +66,24 @@ function lines(v: unknown, what: string): { ok: true; value: MoneyLine[] } | { o
 
 const isDate = (s: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(s) && new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) === s;
 
+const HOUR_KEYS = ["overtime", "night", "holiday"] as const;
+const MAX_HOURS = 300;
+
+/** 가산수당 시간(시간 단위, 0.5시간 단위로 입력). 비어 있는 항목은 넣지 않는다. */
+function parseHours(v: unknown): { ok: true; value: PayrollInput["hours"] } | { ok: false; error: string } {
+  if (v === undefined || v === null) return { ok: true, value: undefined };
+  if (typeof v !== "object") return { ok: false, error: "가산수당 시간이 올바르지 않습니다." };
+  const out: NonNullable<PayrollInput["hours"]> = {};
+  for (const k of HOUR_KEYS) {
+    const x = (v as Record<string, unknown>)[k];
+    if (x === undefined || x === null || x === "") continue;
+    const n = typeof x === "number" ? x : Number(x);
+    if (!Number.isFinite(n) || n < 0 || n > MAX_HOURS) return { ok: false, error: `가산수당 시간은 0 이상 ${MAX_HOURS} 이하의 숫자(시간)여야 합니다.` };
+    out[k] = Math.round(n * 60) / 60; // 분 단위까지만 의미가 있다
+  }
+  return { ok: true, value: Object.keys(out).length ? out : undefined };
+}
+
 /** 명세서 입력값 검증·정리. 모르는 항목은 버린다. */
 export function parsePayrollInput(body: unknown): { ok: true; value: PayrollInput } | { ok: false; error: string } {
   const b = typeof body === "object" && body !== null ? (body as Record<string, unknown>) : {};
@@ -86,7 +104,9 @@ export function parsePayrollInput(body: unknown): { ok: true; value: PayrollInpu
   }
   const payDate = typeof b.payDate === "string" ? b.payDate.trim() : "";
   if (payDate && !isDate(payDate)) return { ok: false, error: "임금 지급일 형식이 올바르지 않습니다." };
-  return { ok: true, value: { payDate, extraEarnings: e.value, extraDeductions: d.value, override, ack: b.ack === true } };
+  const hours = parseHours(b.hours);
+  if (!hours.ok) return hours;
+  return { ok: true, value: { payDate, extraEarnings: e.value, extraDeductions: d.value, override, ack: b.ack === true, ...(hours.value ? { hours: hours.value } : {}) } };
 }
 
 /** 계약서에서 급여 계산에 필요한 항목만 추린다(서명·연락처·주소는 내보내지 않는다). */
@@ -95,6 +115,7 @@ export function payrollConfigOf(c: ContractConfig): PayrollConfig {
     type: c.type, wageType: c.wageType, wage: c.wage, start: c.start, useSched: c.useSched, sched: c.sched,
     workS: c.workS, workE: c.workE, brkS: c.brkS, brkE: c.brkE, days: c.days,
     holiday: c.holiday, basePay: c.basePay, allow: c.allow, ins: c.ins, payDay: c.payDay,
+    termType: c.termType, end: c.end,
   };
 }
 

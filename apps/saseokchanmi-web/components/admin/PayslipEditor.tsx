@@ -30,8 +30,18 @@ interface Draft {
   earnings: { label: string; amount: string }[];
   deductions: { label: string; amount: string }[];
   override: Record<OverrideKey, string>;
+  /** 가산수당 시간(시간 단위 글자). 연장은 비워 두면 출퇴근 기록에서 자동 계산한다. */
+  hours: Record<HourKey, string>;
   ack: boolean;
 }
+
+type HourKey = "overtime" | "night" | "holiday";
+const HOUR_FIELDS: { key: HourKey; label: string; hint: string }[] = [
+  { key: "overtime", label: "연장 근무 시간", hint: "비워 두면 출퇴근 기록(하루 소정근로시간 초과분)으로 자동 계산, 0을 넣으면 계산하지 않습니다." },
+  { key: "night", label: "야간 근무 시간", hint: "밤 10시~아침 6시에 일한 시간. 입력한 시간만 계산합니다." },
+  { key: "holiday", label: "휴일 근무 시간", hint: "근무표에 없는 휴일에 일한 시간. 입력한 시간만 계산합니다." },
+];
+const emptyHours = (): Record<HourKey, string> => ({ overtime: "", night: "", holiday: "" });
 
 const OVERRIDES: { key: OverrideKey; label: string }[] = [
   { key: "pension", label: "국민연금" },
@@ -52,15 +62,22 @@ const draftOf = (input: PayrollInput | null, defaultPayDate: string): Draft =>
         earnings: input.extraEarnings.map((x) => ({ label: x.label, amount: String(x.amount) })),
         deductions: input.extraDeductions.map((x) => ({ label: x.label, amount: String(x.amount) })),
         override: { ...emptyOverride(), ...Object.fromEntries(Object.entries(input.override).map(([k, v]) => [k, String(v)])) },
+        hours: { ...emptyHours(), ...Object.fromEntries(Object.entries(input.hours ?? {}).map(([k, v]) => [k, String(v)])) },
         ack: false,
       }
-    : { payDate: defaultPayDate, earnings: [], deductions: [], override: emptyOverride(), ack: false };
+    : { payDate: defaultPayDate, earnings: [], deductions: [], override: emptyOverride(), hours: emptyHours(), ack: false };
 
 const inputOf = (d: Draft): PayrollInput => {
   const lines = (rows: Draft["earnings"]): MoneyLine[] => rows.map((r) => ({ label: r.label.trim(), amount: digits(r.amount) })).filter((r) => r.amount > 0);
   const override: Partial<Record<OverrideKey, number>> = {};
   for (const { key } of OVERRIDES) if (d.override[key].trim() !== "") override[key] = digits(d.override[key]);
-  return { payDate: d.payDate, extraEarnings: lines(d.earnings), extraDeductions: lines(d.deductions), override, ack: d.ack };
+  const hours: NonNullable<PayrollInput["hours"]> = {};
+  for (const { key } of HOUR_FIELDS) {
+    const raw = d.hours[key].trim();
+    const n = raw === "" ? NaN : Number(raw);
+    if (Number.isFinite(n) && n >= 0) hours[key] = Math.round(Math.min(n, 300) * 60) / 60;
+  }
+  return { payDate: d.payDate, extraEarnings: lines(d.earnings), extraDeductions: lines(d.deductions), override, ack: d.ack, ...(Object.keys(hours).length ? { hours } : {}) };
 };
 
 function MoneyRows({ id, rows, onChange, addLabel }: { id: string; rows: Draft["earnings"]; onChange: (r: Draft["earnings"]) => void; addLabel: string }) {
@@ -317,6 +334,17 @@ export function PayslipEditor({ id, month }: { id: string; month: string }) {
               <Field id="pay-date" label="임금 지급일" hint={bundle.defaultPayDate ? "계약서의 급여일로 채웠습니다. 명세서에 꼭 들어가는 항목입니다." : "명세서에 꼭 들어가는 항목입니다."}>
                 <input id="pay-date" type="date" className={`${inputCls} max-w-52`} value={draft.payDate} onChange={(e) => set({ payDate: e.target.value })} />
               </Field>
+              <div className="space-y-2">
+                <p className="text-sm font-semibold text-foreground">가산수당 시간 (연장·야간·휴일)</p>
+                <p className="text-xs text-muted">시간을 넣으면 통상임금의 1.5배 기준으로 금액을 자동 계산해 위 지급 내역에 더합니다. 1시간 30분은 1.5로 입력하세요.</p>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  {HOUR_FIELDS.map((h) => (
+                    <Field key={h.key} id={`hr-${h.key}`} label={`${h.label} (시간)`} hint={h.hint}>
+                      <input id={`hr-${h.key}`} className={inputCls} inputMode="decimal" placeholder={h.key === "overtime" ? "자동" : "0"} value={draft.hours[h.key]} onChange={(e) => set({ hours: { ...draft.hours, [h.key]: e.target.value.replace(/[^\d.]/g, "") } })} />
+                    </Field>
+                  ))}
+                </div>
+              </div>
               <div className="space-y-2">
                 <p className="text-sm font-semibold text-foreground">기타 지급 (식대, 정정분 등)</p>
                 <MoneyRows id="earn" rows={draft.earnings} onChange={(earnings) => set({ earnings })} addLabel="+ 지급 항목 추가" />

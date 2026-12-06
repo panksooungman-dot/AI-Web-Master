@@ -28,7 +28,7 @@ export default function MenuPage() {
       />
       <section className="bg-background py-20">
         <Container>
-          <div className="mx-auto max-w-3xl">
+          <div className="mx-auto max-w-3xl lg:max-w-5xl">
             <MenuTabs signatureMenu={SIGNATURE_MENU} additionalMenu={ADDITIONAL_MENU} />
 
           </div>

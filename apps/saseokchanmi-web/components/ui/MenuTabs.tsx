@@ -28,20 +28,20 @@ function MenuRow({ item, index, fallbackLabel, onOpen }: { item: MenuItem; index
   const content = (
     <>
       {image && (
-        <div className="relative h-28 w-28 shrink-0 overflow-hidden rounded-lg bg-secondary/40 sm:h-36 sm:w-36">
-          {/* 원본(가로 800~1000px)을 화면 크기에 맞춰 선명하게 보여 준다. sizes는 위 칸 크기(112px, 640px 이상에서 144px)와 같아야 한다. */}
-          <Image src={image} alt="" fill sizes="(min-width: 640px) 144px, 112px" quality={90} className="object-cover" />
+        <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-lg bg-secondary/40 sm:h-44 sm:w-44">
+          {/* 원본(가로 800~1000px)을 화면 크기에 맞춰 선명하게 보여 준다. sizes는 위 칸 크기(80px, 640px 이상에서 176px)와 같아야 한다. */}
+          <Image src={image} alt="" fill sizes="(min-width: 640px) 176px, 80px" quality={90} className="object-cover" />
         </div>
       )}
       <div className="min-w-0 flex-1">
         {item.name ? (
           <>
-            <p className="font-semibold text-foreground">{item.name}</p>
+            <p className="break-keep text-[15px] font-semibold leading-snug text-foreground sm:text-xl">{item.name}</p>
             {item.price && (
-              <p className="mt-0.5 text-sm font-semibold text-primary">
-                {item.price}
+              <p className="mt-1 flex flex-wrap items-baseline gap-x-2 text-sm font-semibold text-primary sm:mt-1.5 sm:text-base">
+                <span className="whitespace-nowrap">{item.price}</span>
                 {item.minPeople && (
-                  <span className="ml-2 text-xs font-medium text-muted">{item.minPeople === 1 ? "1인 주문 가능" : "2인 이상"}</span>
+                  <span className="whitespace-nowrap text-xs font-medium text-muted sm:text-sm">{item.minPeople === 1 ? "1인 주문 가능" : "2인 이상"}</span>
                 )}
               </p>
             )}
@@ -49,13 +49,13 @@ function MenuRow({ item, index, fallbackLabel, onOpen }: { item: MenuItem; index
         ) : (
           <TodoBadge label={item.todo ?? "확인 필요"} />
         )}
-        {item.description && <p className="mt-1 line-clamp-2 text-sm text-muted">{item.description}</p>}
+        {item.description && <p className="mt-1 line-clamp-2 break-keep text-[13px] leading-snug text-muted sm:mt-1.5 sm:line-clamp-none sm:truncate sm:text-[15px]">{item.description}</p>}
       </div>
     </>
   );
 
   // 이름이 아직 정해지지 않은 항목은 눌러서 볼 내용이 없으므로 그냥 보여 준다.
-  if (!item.name) return <div className="flex items-center gap-4 px-5 py-4">{content}</div>;
+  if (!item.name) return <div className="flex items-center gap-3 px-3 py-3 sm:gap-6 sm:px-6 sm:py-5">{content}</div>;
 
   return (
     <button
@@ -63,10 +63,10 @@ function MenuRow({ item, index, fallbackLabel, onOpen }: { item: MenuItem; index
       onClick={(e) => onOpen(item, e.currentTarget)}
       aria-label={`${label} 자세히 보기`}
       aria-haspopup="dialog"
-      className="group flex w-full items-center gap-4 px-5 py-4 text-left transition-colors hover:bg-secondary/30 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+      className="group flex w-full items-center gap-3 px-3 py-3 text-left sm:gap-6 sm:px-6 sm:py-5 transition-colors hover:bg-secondary/30 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
     >
       {content}
-      <svg aria-hidden viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-muted transition-transform group-hover:translate-x-0.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <svg aria-hidden viewBox="0 0 24 24" className="h-4 w-4 shrink-0 text-muted sm:h-5 sm:w-5 transition-transform group-hover:translate-x-0.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M9 6l6 6-6 6" />
       </svg>
     </button>

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import "@/lib/contract/paper.css";
 import { adminApi } from "@/lib/contract/client/api";
 import { downloadImage, downloadPdf, safeFileName } from "@/lib/contract/client/export";
-import { fmtMin, isMonth, monthLabel, type SheetEvent } from "@/lib/contract/clock-sheet";
+import { fmtMin, isMonth, monthLabel, toKstLocal, type SheetEvent } from "@/lib/contract/clock-sheet";
 import { won } from "@/lib/contract/format";
 import { canConfirm, computePayroll, payslipHTML, type MoneyLine, type OverrideKey, type PayrollConfig, type PayrollInput, type PayrollRates, type PremiumRate } from "@/lib/contract/payroll";
 import type { PayslipRecord } from "@/lib/contract/server/store";
@@ -23,6 +23,7 @@ type Bundle = {
   deductBreak: boolean;
   premiumPay: boolean;
   premiumRate: PremiumRate;
+  absenceDeduct: boolean;
   events: SheetEvent[];
   payslip: PayslipRecord | null;
 };
@@ -38,6 +39,8 @@ interface Draft {
   premium: boolean;
   /** 이 명세서의 수당 배율 */
   premiumRate: PremiumRate;
+  /** 월급제 결근 공제 */
+  absence: { enabled: boolean; weeklyHoliday: boolean; leaveDates: string[] };
   ack: boolean;
 }
 
@@ -61,7 +64,7 @@ const OVERRIDES: { key: OverrideKey; label: string }[] = [
 const digits = (s: string) => Number(s.replace(/\D/g, "")) || 0;
 const emptyOverride = (): Record<OverrideKey, string> => ({ pension: "", health: "", ltc: "", employment: "", incomeTax: "", localTax: "" });
 
-const draftOf = (input: PayrollInput | null, defaultPayDate: string, premiumPay: boolean, premiumRate: PremiumRate): Draft =>
+const draftOf = (input: PayrollInput | null, defaultPayDate: string, premiumPay: boolean, premiumRate: PremiumRate, absenceDeduct: boolean): Draft =>
   input
     ? {
         payDate: input.payDate,
@@ -71,9 +74,10 @@ const draftOf = (input: PayrollInput | null, defaultPayDate: string, premiumPay:
         hours: { ...emptyHours(), ...Object.fromEntries(Object.entries(input.hours ?? {}).map(([k, v]) => [k, String(v)])) },
         premium: input.premium ?? premiumPay,
         premiumRate: input.premiumRate ?? premiumRate,
+        absence: { enabled: input.absence?.enabled ?? absenceDeduct, weeklyHoliday: input.absence?.weeklyHoliday ?? true, leaveDates: input.absence?.leaveDates ?? [] },
         ack: false,
       }
-    : { payDate: defaultPayDate, earnings: [], deductions: [], override: emptyOverride(), hours: emptyHours(), premium: premiumPay, premiumRate, ack: false };
+    : { payDate: defaultPayDate, earnings: [], deductions: [], override: emptyOverride(), hours: emptyHours(), premium: premiumPay, premiumRate, absence: { enabled: absenceDeduct, weeklyHoliday: true, leaveDates: [] }, ack: false };
 
 const inputOf = (d: Draft): PayrollInput => {
   const lines = (rows: Draft["earnings"]): MoneyLine[] => rows.map((r) => ({ label: r.label.trim(), amount: digits(r.amount) })).filter((r) => r.amount > 0);
@@ -85,7 +89,7 @@ const inputOf = (d: Draft): PayrollInput => {
     const n = raw === "" ? NaN : Number(raw);
     if (Number.isFinite(n) && n >= 0) hours[key] = Math.round(Math.min(n, 300) * 60) / 60;
   }
-  return { payDate: d.payDate, extraEarnings: lines(d.earnings), extraDeductions: lines(d.deductions), override, ack: d.ack, premium: d.premium, premiumRate: d.premiumRate, ...(Object.keys(hours).length ? { hours } : {}) };
+  return { payDate: d.payDate, extraEarnings: lines(d.earnings), extraDeductions: lines(d.deductions), override, ack: d.ack, premium: d.premium, premiumRate: d.premiumRate, absence: d.absence, ...(Object.keys(hours).length ? { hours } : {}) };
 };
 
 function MoneyRows({ id, rows, onChange, addLabel }: { id: string; rows: Draft["earnings"]; onChange: (r: Draft["earnings"]) => void; addLabel: string }) {
@@ -123,7 +127,7 @@ export function PayslipEditor({ id, month }: { id: string; month: string }) {
     const r = await adminApi<Bundle>(`/api/admin/payroll/employee?id=${encodeURIComponent(id)}&month=${month}`);
     if (!r.ok) return setError(r.error);
     setBundle(r);
-    setDraft(draftOf(r.payslip?.input ?? null, r.defaultPayDate, r.premiumPay, r.premiumRate));
+    setDraft(draftOf(r.payslip?.input ?? null, r.defaultPayDate, r.premiumPay, r.premiumRate, r.absenceDeduct));
     setMode(r.payslip ? "view" : "edit");
   }, [id, month]);
 
@@ -133,7 +137,7 @@ export function PayslipEditor({ id, month }: { id: string; month: string }) {
 
   const input = useMemo(() => (draft ? inputOf(draft) : null), [draft]);
   const statement = useMemo(
-    () => (bundle && input ? computePayroll({ month, events: bundle.events, config: bundle.config, deductBreak: bundle.deductBreak, premiumPay: bundle.premiumPay, premiumRate: bundle.premiumRate, minWage: bundle.minWage, rates: bundle.rates, input }) : null),
+    () => (bundle && input ? computePayroll({ month, events: bundle.events, config: bundle.config, deductBreak: bundle.deductBreak, premiumPay: bundle.premiumPay, premiumRate: bundle.premiumRate, absenceDeduct: bundle.absenceDeduct, today: toKstLocal(new Date().toISOString()).slice(0, 10), minWage: bundle.minWage, rates: bundle.rates, input }) : null),
     [bundle, input, month],
   );
   const stored = bundle?.payslip ?? null;
@@ -169,7 +173,7 @@ export function PayslipEditor({ id, month }: { id: string; month: string }) {
     setBusy(false);
     if (!r.ok) return setNotice({ tone: "error", text: r.error });
     setBundle((b) => (b ? { ...b, payslip: r.payslip } : b));
-    setDraft(draftOf(r.payslip.input, bundle?.defaultPayDate ?? "", bundle?.premiumPay ?? false, bundle?.premiumRate ?? 1.5));
+    setDraft(draftOf(r.payslip.input, bundle?.defaultPayDate ?? "", bundle?.premiumPay ?? false, bundle?.premiumRate ?? 1.5, bundle?.absenceDeduct ?? false));
     setMode("view");
     setNotice({ tone: "ok", text: `${r.payslip.revision}차로 확정했습니다. 아래에서 PDF로 저장해 직원에게 전달하세요.` });
   }
@@ -369,6 +373,47 @@ export function PayslipEditor({ id, month }: { id: string; month: string }) {
                   ))}
                 </div>
               </div>
+              {statement.absence ? (
+                <div className="space-y-2">
+                  <p className="text-sm font-semibold text-foreground">결근 공제 (월급제)</p>
+                  <label htmlFor="absence-on" className="flex items-center gap-2 text-sm text-foreground">
+                    <input id="absence-on" type="checkbox" checked={draft.absence.enabled} onChange={(e) => set({ absence: { ...draft.absence, enabled: e.target.checked } })} className="h-4 w-4 accent-[var(--primary)]" />
+                    이 명세서에 결근 공제를 적용합니다
+                  </label>
+                  <p className="text-xs text-muted">근무표상 출근일인데 출퇴근 기록이 없는 날을 결근으로 보고, 합의된 휴무·병가로 체크한 날을 뺀 나머지를 무노동 무임금으로 공제합니다. 기본값은 급여 화면의 설정을 따릅니다. 가게 휴무일이나 연차였다면 꼭 체크하세요.</p>
+                  {statement.absence.days.length === 0 ? (
+                    <p className="text-xs text-muted">{bundle.config.useSched ? "결근으로 보이는 날이 없습니다." : "계약서에 요일별 근무표가 없어 결근을 자동으로 찾을 수 없습니다. 필요하면 '기타 공제'에 직접 넣어 주세요."}</p>
+                  ) : draft.absence.enabled ? (
+                    <div className="space-y-2">
+                      <label htmlFor="absence-weekly" className="flex items-center gap-2 text-sm text-foreground">
+                        <input id="absence-weekly" type="checkbox" checked={draft.absence.weeklyHoliday} onChange={(e) => set({ absence: { ...draft.absence, weeklyHoliday: e.target.checked } })} className="h-4 w-4 accent-[var(--primary)]" />
+                        결근한 주의 주휴수당도 함께 공제합니다 (월급에 포함된 주휴수당)
+                      </label>
+                      <ul className="divide-y divide-secondary rounded-lg border border-secondary bg-white">
+                        {statement.absence.days.map((d) => (
+                          <li key={d.date} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
+                            <span className="text-foreground">
+                              {d.date.slice(5).replace("-", "/")} ({new Date(`${d.date}T12:00:00+09:00`).toLocaleDateString("ko-KR", { weekday: "short" })}) · 소정 {fmtMin(d.min)}
+                            </span>
+                            <label htmlFor={`leave-${d.date}`} className="flex items-center gap-2 text-foreground">
+                              <input
+                                id={`leave-${d.date}`}
+                                type="checkbox"
+                                checked={d.leave}
+                                onChange={(e) => set({ absence: { ...draft.absence, leaveDates: e.target.checked ? [...new Set([...draft.absence.leaveDates, d.date])].sort() : draft.absence.leaveDates.filter((x) => x !== d.date) } })}
+                                className="h-4 w-4 accent-[var(--primary)]"
+                              />
+                              합의된 휴무·병가 (공제 안 함)
+                            </label>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-muted">결근으로 보이는 날이 {statement.absence.days.length}일 있습니다. 공제하려면 위 항목을 켜세요.</p>
+                  )}
+                </div>
+              ) : null}
               <div className="space-y-2">
                 <p className="text-sm font-semibold text-foreground">기타 지급 (식대, 정정분 등)</p>
                 <MoneyRows id="earn" rows={draft.earnings} onChange={(earnings) => set({ earnings })} addLabel="+ 지급 항목 추가" />

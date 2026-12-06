@@ -11,7 +11,7 @@ import type { PayslipRecord } from "@/lib/contract/server/store";
 import { Badge, btnOutline, btnPrimary, Field, inputCls, Notice, Panel } from "./ui";
 
 type Row = { id: string; name: string; status: "confirmed" | "draft"; gross: number; net: number; blocking: number; revision: number; payDate: string; payslip: PayslipRecord | null };
-type Data = { month: string; rows: Row[]; rates: PayrollRates; autoRates: boolean; statutory: PayrollRates | null; deductBreak: boolean; premiumPay: boolean; premiumRate: PremiumRate };
+type Data = { month: string; rows: Row[]; rates: PayrollRates; autoRates: boolean; statutory: PayrollRates | null; deductBreak: boolean; premiumPay: boolean; premiumRate: PremiumRate; absenceDeduct: boolean };
 const nowKstMonth = () => toKstLocal(new Date().toISOString()).slice(0, 7);
 
 const RATE_FIELDS: { key: keyof PayrollRates; label: string; hint: string }[] = [
@@ -31,6 +31,7 @@ export function PayrollOverview({ initialMonth }: { initialMonth?: string }) {
   const [deductBreak, setDeductBreak] = useState(true);
   const [premiumPay, setPremiumPay] = useState(false);
   const [premiumRate, setPremiumRate] = useState<PremiumRate>(1.5);
+  const [absenceDeduct, setAbsenceDeduct] = useState(false);
   const [autoRates, setAutoRates] = useState(true);
   const [notice, setNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -45,6 +46,7 @@ export function PayrollOverview({ initialMonth }: { initialMonth?: string }) {
       setDeductBreak(r.deductBreak);
       setPremiumPay(r.premiumPay);
       setPremiumRate(r.premiumRate === 1 ? 1 : 1.5);
+      setAbsenceDeduct(r.absenceDeduct);
       setAutoRates(r.autoRates);
     } else {
       setData(null);
@@ -70,7 +72,7 @@ export function PayrollOverview({ initialMonth }: { initialMonth?: string }) {
       parsed[f.key] = v;
     }
     setSaving(true);
-    const r = await adminApi("/api/admin/payroll/settings", { method: "PUT", body: { ...(locked ? {} : { rates: parsed }), autoRates, deductBreak, premiumPay, premiumRate } });
+    const r = await adminApi("/api/admin/payroll/settings", { method: "PUT", body: { ...(locked ? {} : { rates: parsed }), autoRates, deductBreak, premiumPay, premiumRate, absenceDeduct } });
     setSaving(false);
     if (!r.ok) return setNotice({ tone: "error", text: r.error });
     setNotice({ tone: "ok", text: "급여 설정을 저장했습니다. 이미 확정된 명세서는 바뀌지 않고, 앞으로 계산하는 급여부터 적용됩니다." });
@@ -218,6 +220,13 @@ export function PayrollOverview({ initialMonth }: { initialMonth?: string }) {
               </select>
             </div>
             <p className="pl-6 text-xs text-muted">상시 근로자 5인 미만 사업장은 법적 의무가 아니라서 기본은 꺼져 있습니다. 켜면 명세서마다 연장(출퇴근 기록으로 자동)·야간·휴일 시간을 계산하며, 명세서에서 직원·달별로 따로 켜고 끌 수도 있습니다.</p>
+          </div>
+          <div className="space-y-1">
+            <label htmlFor="absence-deduct" className="flex items-center gap-2 text-sm text-foreground">
+              <input id="absence-deduct" type="checkbox" checked={absenceDeduct} onChange={(e) => setAbsenceDeduct(e.target.checked)} className="h-4 w-4 accent-[var(--primary)]" />
+              월급제 결근을 공제합니다 (합의된 휴무·병가는 제외)
+            </label>
+            <p className="pl-6 text-xs text-muted">근무표상 출근해야 하는 날 출퇴근 기록이 없으면 결근으로 보고, 명세서에서 합의된 휴무·병가로 체크한 날을 뺀 나머지를 무노동 무임금으로 공제합니다. 요일별 근무표가 있는 월급제 계약에만 적용되며, 기본은 꺼져 있습니다.</p>
           </div>
           <button type="button" className={btnPrimary} disabled={saving} onClick={saveSettings}>
             {saving ? "저장 중..." : "설정 저장"}

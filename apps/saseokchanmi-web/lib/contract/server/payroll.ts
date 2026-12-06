@@ -17,7 +17,7 @@ const OVERRIDE_KEYS: readonly OverrideKey[] = ["pension", "health", "ltc", "empl
 const MAX_MONEY = 1_000_000_000;
 const MAX_LINES = 10;
 
-export const defaultPayrollSettings = (): PayrollSettingsRecord => ({ rates: emptyRates(), autoRates: true, deductBreak: true, premiumPay: false, premiumRate: DEFAULT_PREMIUM_RATE, updatedAt: "" });
+export const defaultPayrollSettings = (): PayrollSettingsRecord => ({ rates: emptyRates(), autoRates: true, deductBreak: true, premiumPay: false, premiumRate: DEFAULT_PREMIUM_RATE, absenceDeduct: false, updatedAt: "" });
 
 /** 이 달 급여 계산에 쓰는 공제율. 자동 적용이 켜져 있고 그 해의 법정 요율이 있으면 그것을, 아니면 사업주가 입력한 값을 쓴다. */
 export function effectiveRates(p: PayrollSettingsRecord, month: string): { rates: PayrollRates; auto: boolean } {
@@ -34,7 +34,7 @@ const isRate = (v: unknown): v is number => typeof v === "number" && Number.isFi
 const round3 = (n: number) => Math.round(n * 1000) / 1000;
 
 /** 공제율 설정 검증. 보낸 값만 바꾼다. */
-export function parsePayrollSettings(body: unknown, cur: PayrollSettingsRecord): { ok: true; value: Pick<PayrollSettingsRecord, "rates" | "deductBreak"> & { autoRates: boolean; premiumPay: boolean; premiumRate: PremiumRate } } | { ok: false; error: string } {
+export function parsePayrollSettings(body: unknown, cur: PayrollSettingsRecord): { ok: true; value: Pick<PayrollSettingsRecord, "rates" | "deductBreak"> & { autoRates: boolean; premiumPay: boolean; premiumRate: PremiumRate; absenceDeduct: boolean } } | { ok: false; error: string } {
   const b = typeof body === "object" && body !== null ? (body as Record<string, unknown>) : {};
   const rates: PayrollRates = { ...cur.rates };
   const given = typeof b.rates === "object" && b.rates !== null ? (b.rates as Record<string, unknown>) : {};
@@ -45,9 +45,10 @@ export function parsePayrollSettings(body: unknown, cur: PayrollSettingsRecord):
   }
   if (b.deductBreak !== undefined && typeof b.deductBreak !== "boolean") return { ok: false, error: "휴게시간 차감 설정이 올바르지 않습니다." };
   if (b.premiumPay !== undefined && typeof b.premiumPay !== "boolean") return { ok: false, error: "연장·야간·휴일 수당 계산 설정이 올바르지 않습니다." };
+  if (b.absenceDeduct !== undefined && typeof b.absenceDeduct !== "boolean") return { ok: false, error: "결근 공제 설정이 올바르지 않습니다." };
   if (b.premiumRate !== undefined && !isPremiumRate(b.premiumRate)) return { ok: false, error: "수당 배율은 1.0배 또는 1.5배만 선택할 수 있습니다." };
   if (b.autoRates !== undefined && typeof b.autoRates !== "boolean") return { ok: false, error: "법정 요율 자동 적용 설정이 올바르지 않습니다." };
-  return { ok: true, value: { rates, autoRates: typeof b.autoRates === "boolean" ? b.autoRates : cur.autoRates !== false, deductBreak: typeof b.deductBreak === "boolean" ? b.deductBreak : cur.deductBreak, premiumPay: typeof b.premiumPay === "boolean" ? b.premiumPay : cur.premiumPay === true, premiumRate: isPremiumRate(b.premiumRate) ? b.premiumRate : cur.premiumRate ?? DEFAULT_PREMIUM_RATE } };
+  return { ok: true, value: { rates, autoRates: typeof b.autoRates === "boolean" ? b.autoRates : cur.autoRates !== false, deductBreak: typeof b.deductBreak === "boolean" ? b.deductBreak : cur.deductBreak, premiumPay: typeof b.premiumPay === "boolean" ? b.premiumPay : cur.premiumPay === true, premiumRate: isPremiumRate(b.premiumRate) ? b.premiumRate : cur.premiumRate ?? DEFAULT_PREMIUM_RATE, absenceDeduct: typeof b.absenceDeduct === "boolean" ? b.absenceDeduct : cur.absenceDeduct === true } };
 }
 
 const money = (v: unknown): number | null => (typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= MAX_MONEY ? v : null);
@@ -66,7 +67,7 @@ function lines(v: unknown, what: string): { ok: true; value: MoneyLine[] } | { o
   return { ok: true, value: out };
 }
 
-const isDate = (s: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(s) && new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) === s;
+const isDate = (s: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) === s;
 
 const HOUR_KEYS = ["overtime", "night", "holiday"] as const;
 const MAX_HOURS = 300;
@@ -82,6 +83,25 @@ function parseHours(v: unknown): { ok: true; value: PayrollInput["hours"] } | { 
     const n = typeof x === "number" ? x : Number(x);
     if (!Number.isFinite(n) || n < 0 || n > MAX_HOURS) return { ok: false, error: `가산수당 시간은 0 이상 ${MAX_HOURS} 이하의 숫자(시간)여야 합니다.` };
     out[k] = Math.round(n * 60) / 60; // 분 단위까지만 의미가 있다
+  }
+  return { ok: true, value: Object.keys(out).length ? out : undefined };
+}
+
+const MAX_LEAVE_DATES = 40;
+
+/** 결근 공제 입력: 켜짐 여부, 합의된 휴무·병가 날짜 목록, 결근한 주 주휴수당 공제 여부. */
+function parseAbsence(v: unknown): { ok: true; value: PayrollInput["absence"] } | { ok: false; error: string } {
+  if (v === undefined || v === null) return { ok: true, value: undefined };
+  if (typeof v !== "object") return { ok: false, error: "결근 공제 입력이 올바르지 않습니다." };
+  const o = v as Record<string, unknown>;
+  const out: NonNullable<PayrollInput["absence"]> = {};
+  if (typeof o.enabled === "boolean") out.enabled = o.enabled;
+  if (typeof o.weeklyHoliday === "boolean") out.weeklyHoliday = o.weeklyHoliday;
+  if (o.leaveDates !== undefined) {
+    if (!Array.isArray(o.leaveDates) || o.leaveDates.length > MAX_LEAVE_DATES) return { ok: false, error: `합의된 휴무·병가 날짜는 ${MAX_LEAVE_DATES}개까지 입력할 수 있습니다.` };
+    const dates = o.leaveDates.map((d) => (typeof d === "string" ? d.trim() : ""));
+    if (dates.some((d) => !isDate(d))) return { ok: false, error: "합의된 휴무·병가 날짜 형식이 올바르지 않습니다." };
+    out.leaveDates = [...new Set(dates)].sort();
   }
   return { ok: true, value: Object.keys(out).length ? out : undefined };
 }
@@ -108,7 +128,9 @@ export function parsePayrollInput(body: unknown): { ok: true; value: PayrollInpu
   if (payDate && !isDate(payDate)) return { ok: false, error: "임금 지급일 형식이 올바르지 않습니다." };
   const hours = parseHours(b.hours);
   if (!hours.ok) return hours;
-  return { ok: true, value: { payDate, extraEarnings: e.value, extraDeductions: d.value, override, ack: b.ack === true, ...(typeof b.premium === "boolean" ? { premium: b.premium } : {}), ...(isPremiumRate(b.premiumRate) ? { premiumRate: b.premiumRate } : {}), ...(hours.value ? { hours: hours.value } : {}) } };
+  const absence = parseAbsence(b.absence);
+  if (!absence.ok) return absence;
+  return { ok: true, value: { payDate, extraEarnings: e.value, extraDeductions: d.value, override, ack: b.ack === true, ...(typeof b.premium === "boolean" ? { premium: b.premium } : {}), ...(isPremiumRate(b.premiumRate) ? { premiumRate: b.premiumRate } : {}), ...(hours.value ? { hours: hours.value } : {}), ...(absence.value ? { absence: absence.value } : {}) } };
 }
 
 /** 계약서에서 급여 계산에 필요한 항목만 추린다(서명·연락처·주소는 내보내지 않는다). */
@@ -122,6 +144,8 @@ export function payrollConfigOf(c: ContractConfig): PayrollConfig {
 }
 
 const p2 = (n: number) => String(n).padStart(2, "0");
+/** 오늘(한국 날짜, YYYY-MM-DD). 결근 계산에서 아직 오지 않은 날을 빼는 데 쓴다. */
+const todayKst = (): string => toKstLocal(new Date().toISOString()).slice(0, 10);
 const confirmedSubs = (subs: SubmissionRecord[]) => subs.filter(isOwnerSigned);
 const nowMonth = (now: Date) => toKstLocal(now.toISOString()).slice(0, 7);
 
@@ -161,6 +185,7 @@ export async function payrollEmployee(store: ContractStore, id: string, month: s
       deductBreak: payroll.deductBreak,
       premiumPay: payroll.premiumPay === true,
       premiumRate: payroll.premiumRate ?? DEFAULT_PREMIUM_RATE,
+      absenceDeduct: payroll.absenceDeduct === true,
       events: events.map(({ id: eid, kind, at, source, note }) => ({ id: eid, kind, at, source, note })),
       payslip,
     },
@@ -191,11 +216,11 @@ export async function payrollOverview(store: ContractStore, month: string): Prom
     .map((s) => {
       const p = slip.get(s.id) ?? null;
       if (p) return { id: s.id, name: s.name, status: "confirmed" as const, gross: p.statement.gross, net: p.statement.net, blocking: 0, revision: p.revision, payDate: p.payDate, payslip: p };
-      const st = computePayroll({ month, events: bySub.get(s.id) ?? [], config: payrollConfigOf(s.configSnapshot), deductBreak: payroll.deductBreak, premiumPay: payroll.premiumPay === true, premiumRate: payroll.premiumRate, minWage: settings.minWage, rates: eff.rates, input: emptyInput() });
+      const st = computePayroll({ month, events: bySub.get(s.id) ?? [], config: payrollConfigOf(s.configSnapshot), deductBreak: payroll.deductBreak, premiumPay: payroll.premiumPay === true, premiumRate: payroll.premiumRate, absenceDeduct: payroll.absenceDeduct === true, today: todayKst(), minWage: settings.minWage, rates: eff.rates, input: emptyInput() });
       return { id: s.id, name: s.name, status: "draft" as const, gross: st.gross, net: st.net, blocking: st.blocking.length, revision: 0, payDate: "", payslip: null };
     })
     .sort((a, b) => a.name.localeCompare(b.name, "ko"));
-  return { status: 200, body: { ok: true, month, biz: settings.company.biz, rows, rates: payroll.rates, autoRates: payroll.autoRates !== false, statutory: statutoryRatesFor(month), deductBreak: payroll.deductBreak, premiumPay: payroll.premiumPay === true, premiumRate: payroll.premiumRate ?? DEFAULT_PREMIUM_RATE } };
+  return { status: 200, body: { ok: true, month, biz: settings.company.biz, rows, rates: payroll.rates, autoRates: payroll.autoRates !== false, statutory: statutoryRatesFor(month), deductBreak: payroll.deductBreak, premiumPay: payroll.premiumPay === true, premiumRate: payroll.premiumRate ?? DEFAULT_PREMIUM_RATE, absenceDeduct: payroll.absenceDeduct === true } };
 }
 
 /** 급여를 확정해 저장한다. 서버가 다시 계산하고, 경고가 있으면 확인 표시(ack)가 있어야 한다. 다시 확정하면 차수가 올라간다. */
@@ -213,7 +238,7 @@ export async function confirmPayslip(store: ContractStore, body: unknown, now: D
   const sub = await store.getSubmission(id);
   if (!sub || !isOwnerSigned(sub)) return { status: 404, body: { ok: false, error: "확정된 계약의 직원을 찾을 수 없습니다." } };
   const [settings, payroll, events, existing] = await Promise.all([loadSettings(store), loadPayrollSettings(store), windowEvents(store, month, id), store.getPayslip(id, month)]);
-  const statement: PayStatement = computePayroll({ month, events, config: payrollConfigOf(sub.configSnapshot), deductBreak: payroll.deductBreak, premiumPay: payroll.premiumPay === true, premiumRate: payroll.premiumRate, minWage: settings.minWage, rates: effectiveRates(payroll, month).rates, input });
+  const statement: PayStatement = computePayroll({ month, events, config: payrollConfigOf(sub.configSnapshot), deductBreak: payroll.deductBreak, premiumPay: payroll.premiumPay === true, premiumRate: payroll.premiumRate, absenceDeduct: payroll.absenceDeduct === true, today: todayKst(), minWage: settings.minWage, rates: effectiveRates(payroll, month).rates, input });
   if (statement.errors.length) return { status: 400, body: { ok: false, error: statement.errors[0] } };
   if (!canConfirm(statement, input)) return { status: 409, body: { ok: false, code: "needs_ack", error: "확인이 필요한 항목이 있습니다. 내용을 확인한 뒤 '확인했습니다'에 체크하고 다시 확정해 주세요.", blocking: statement.blocking } };
 

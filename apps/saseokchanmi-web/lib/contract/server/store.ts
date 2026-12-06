@@ -45,6 +45,8 @@ export interface PayrollSettingsRecord {
   premiumPay?: boolean;
   /** 수당 배율(1.0배 또는 법정 가산 1.5배). 없으면 1.5배. */
   premiumRate?: 1 | 1.5;
+  /** 월급제 결근 공제를 기본으로 켤지. 없으면 끈 것으로 본다. */
+  absenceDeduct?: boolean;
   updatedAt: string;
 }
 

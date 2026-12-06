@@ -141,9 +141,9 @@ export const ADDITIONAL_MENU: MenuItem[] = [
     image: "/images/menu/add-deodeok.jpg",
   },
   {
-    name: "곤드레 솥밥",
+    name: "솥밥",
     price: "3,000원",
-    description: "3,000원으로 곤드레 솥밥 한 그릇 더, 마지막까지 든든하게.",
+    description: "3,000원으로 솥밥 한 그릇 더, 마지막까지 든든하게.",
     image: "/images/menu/add-sotbap-chuga.jpg",
   },
 ];

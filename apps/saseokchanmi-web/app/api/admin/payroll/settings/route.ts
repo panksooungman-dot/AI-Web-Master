@@ -25,7 +25,7 @@ export async function PUT(request: Request) {
     const cur = await loadPayrollSettings(store);
     const parsed = parsePayrollSettings(body.body, cur);
     if (!parsed.ok) return fail(400, parsed.error);
-    await store.putPayrollSettings({ ...parsed.value, updatedAt: new Date().toISOString() });
+    await store.putPayrollSettings({ ...cur, ...parsed.value, updatedAt: new Date().toISOString() }); // 미리 지정한 휴무일(leaveDays)은 그대로 둔다
     return json({ ok: true, rates: parsed.value.rates, autoRates: parsed.value.autoRates, deductBreak: parsed.value.deductBreak, premiumPay: parsed.value.premiumPay, premiumRate: parsed.value.premiumRate, absenceDeduct: parsed.value.absenceDeduct });
   });
 }

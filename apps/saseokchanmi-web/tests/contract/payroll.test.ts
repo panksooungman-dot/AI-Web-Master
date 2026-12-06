@@ -357,6 +357,12 @@ describe("월급제 결근 공제", () => {
     expect(s.absence?.days[0].leave).toBe(true);
     expect(s.notes.join(" ")).toContain("합의된 휴무·병가로 표시해 공제하지 않은 날: 11/05");
   });
+  it("미리 지정한 휴무일은 명세서에서 체크하지 않아도 공제에서 빠지고 표시된다", () => {
+    const s = computePayroll({ month: "2026-11", events: week, config: monthlyCfg(), deductBreak: false, minWage: 10320, rates: emptyRates(), input: { ...emptyInput(), absence: { enabled: true } }, today: "2026-11-06", leaveDates: ["2026-11-05"] });
+    expect(line(s)).toBeUndefined();
+    expect(s.gross).toBe(3300000);
+    expect(s.absence?.days[0]).toMatchObject({ date: "2026-11-05", leave: true, registered: true });
+  });
   it("명세서 선택이 급여 설정의 기본값보다 우선한다", () => {
     expect(line(run(monthlyCfg(), week, { ...T, absenceDeduct: true, input: { ...emptyInput(), absence: { enabled: false } } }))).toBeUndefined();
     expect(line(run(monthlyCfg(), week, { ...T, absenceDeduct: false, input: { ...emptyInput(), absence: { enabled: true } } }))?.amount).toBe(-2 * day);

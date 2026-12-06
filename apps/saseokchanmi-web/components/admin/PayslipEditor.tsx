@@ -24,6 +24,8 @@ type Bundle = {
   premiumPay: boolean;
   premiumRate: PremiumRate;
   absenceDeduct: boolean;
+  /** 사업주가 급여 화면에서 미리 지정한 이 직원의 이번 달 휴무일 */
+  registeredLeave: string[];
   events: SheetEvent[];
   payslip: PayslipRecord | null;
 };
@@ -137,7 +139,7 @@ export function PayslipEditor({ id, month }: { id: string; month: string }) {
 
   const input = useMemo(() => (draft ? inputOf(draft) : null), [draft]);
   const statement = useMemo(
-    () => (bundle && input ? computePayroll({ month, events: bundle.events, config: bundle.config, deductBreak: bundle.deductBreak, premiumPay: bundle.premiumPay, premiumRate: bundle.premiumRate, absenceDeduct: bundle.absenceDeduct, today: toKstLocal(new Date().toISOString()).slice(0, 10), minWage: bundle.minWage, rates: bundle.rates, input }) : null),
+    () => (bundle && input ? computePayroll({ month, events: bundle.events, config: bundle.config, deductBreak: bundle.deductBreak, premiumPay: bundle.premiumPay, premiumRate: bundle.premiumRate, absenceDeduct: bundle.absenceDeduct, leaveDates: bundle.registeredLeave, today: toKstLocal(new Date().toISOString()).slice(0, 10), minWage: bundle.minWage, rates: bundle.rates, input }) : null),
     [bundle, input, month],
   );
   const stored = bundle?.payslip ?? null;
@@ -400,10 +402,11 @@ export function PayslipEditor({ id, month }: { id: string; month: string }) {
                                 id={`leave-${d.date}`}
                                 type="checkbox"
                                 checked={d.leave}
+                                disabled={d.registered}
                                 onChange={(e) => set({ absence: { ...draft.absence, leaveDates: e.target.checked ? [...new Set([...draft.absence.leaveDates, d.date])].sort() : draft.absence.leaveDates.filter((x) => x !== d.date) } })}
                                 className="h-4 w-4 accent-[var(--primary)]"
                               />
-                              합의된 휴무·병가 (공제 안 함)
+                              {d.registered ? "미리 지정한 휴무일 (공제 안 함)" : "합의된 휴무·병가 (공제 안 함)"}
                             </label>
                           </li>
                         ))}

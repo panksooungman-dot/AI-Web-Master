@@ -10,6 +10,7 @@ import { GET as settingsGet, PUT as settingsPut } from "@/app/api/admin/payroll/
 import { GET as overviewGet } from "@/app/api/admin/payroll/overview/route";
 import { GET as employeeGet } from "@/app/api/admin/payroll/employee/route";
 import { POST as confirmPost } from "@/app/api/admin/payroll/confirm/route";
+import { PUT as leavePut } from "@/app/api/admin/payroll/leave/route";
 
 const ORIGIN = "http://localhost:4100";
 const PNG = "data:image/png;base64," + "iVBORw0KGgo".repeat(30);
@@ -210,5 +211,44 @@ describe("급여 확정", () => {
     expect((await data(await employeeGet(req("/api/admin/payroll/employee?id=a&month=2026-10")))).payslip).toMatchObject({ revision: 1 });
     expect((await overviewGet(req("/api/admin/payroll/overview?month=2026-10", { cookie: null }))).status).toBe(401);
     expect((await overviewGet(req("/api/admin/payroll/overview?month=bad"))).status).toBe(400);
+  });
+});
+
+describe("직원 휴무일 지정", () => {
+  const put = (body: unknown, o: { cookie?: string | null; origin?: string | null } = {}) => leavePut(req("/api/admin/payroll/leave", { method: "PUT", body, ...o }));
+  const leaveOf = async (id: string, month = "2026-10") => (await data(await employeeGet(req(`/api/admin/payroll/employee?id=${id}&month=${month}`)))).registeredLeave as string[];
+
+  it("하루 또는 기간을 지정하고 지울 수 있으며, 중복 없이 날짜순으로 저장한다", async () => {
+    expect((await put({ id: "a", from: "2026-10-12", on: true })).status).toBe(200);
+    expect((await put({ id: "a", from: "2026-10-05", to: "2026-10-07", on: true })).status).toBe(200);
+    expect((await put({ id: "a", from: "2026-10-06", on: true })).status).toBe(200); // 이미 있는 날
+    expect(await leaveOf("a")).toEqual(["2026-10-05", "2026-10-06", "2026-10-07", "2026-10-12"]);
+    expect((await put({ id: "a", from: "2026-10-06", on: false })).status).toBe(200);
+    expect(await leaveOf("a")).toEqual(["2026-10-05", "2026-10-07", "2026-10-12"]);
+    expect(await leaveOf("c")).toEqual([]);
+  });
+  it("다른 달 날짜는 그 달 화면에만 보이고, 급여 개요에도 달·직원별로 내려간다", async () => {
+    await put({ id: "a", from: "2026-11-02", on: true });
+    await put({ id: "a", from: "2026-10-02", on: true });
+    expect(await leaveOf("a", "2026-11")).toEqual(["2026-11-02"]);
+    const over = await data(await overviewGet(req("/api/admin/payroll/overview?month=2026-10")));
+    expect(over.leave).toMatchObject({ a: ["2026-10-02"], c: [] });
+  });
+  it("급여 설정을 저장해도 지정한 휴무일은 지워지지 않는다", async () => {
+    await put({ id: "a", from: "2026-10-12", on: true });
+    await settingsPut(req("/api/admin/payroll/settings", { method: "PUT", body: { premiumPay: true, absenceDeduct: true } }));
+    expect(await leaveOf("a")).toEqual(["2026-10-12"]);
+    expect(await data(await settingsGet(req("/api/admin/payroll/settings")))).toMatchObject({ premiumPay: true, absenceDeduct: true });
+  });
+  it("검증: 로그인·같은 출처·확정된 직원·날짜 형식·기간 길이", async () => {
+    const ok = { id: "a", from: "2026-10-12", on: true };
+    expect((await put(ok, { cookie: null })).status).toBe(401);
+    expect((await put(ok, { origin: "http://evil.example" })).status).toBe(403);
+    expect((await put({ ...ok, id: "b" })).status).toBe(404); // 서명 대기 직원
+    expect((await put({ ...ok, id: "zzz" })).status).toBe(404);
+    expect((await put({ ...ok, from: "2026-13-40" })).status).toBe(400);
+    expect((await put({ ...ok, from: "2026-10-12", to: "2026-10-01" })).status).toBe(400);
+    expect((await put({ ...ok, from: "2026-10-01", to: "2026-11-15" })).status).toBe(400); // 31일 초과
+    expect((await put({ id: "a", from: "2026-10-12" })).status).toBe(400); // on 없음
   });
 });

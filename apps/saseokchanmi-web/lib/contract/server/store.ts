@@ -47,6 +47,8 @@ export interface PayrollSettingsRecord {
   premiumRate?: 1 | 1.5;
   /** 월급제 결근 공제를 기본으로 켤지. 없으면 끈 것으로 본다. */
   absenceDeduct?: boolean;
+  /** 사업주가 미리 지정한 직원별 휴무일(제출 id → YYYY-MM-DD 목록). 결근 공제에서 자동으로 제외된다. */
+  leaveDays?: Record<string, string[]>;
   updatedAt: string;
 }
 

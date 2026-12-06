@@ -110,6 +110,8 @@ export interface AbsenceDay {
   min: number;
   /** 합의된 휴무·병가로 표시해 공제에서 뺀 날 */
   leave: boolean;
+  /** 사업주가 급여 화면에서 미리 지정해 둔 휴무일(명세서에서는 바꾸지 않는다) */
+  registered?: boolean;
 }
 
 const DAY_MS = 86_400_000;
@@ -249,6 +251,8 @@ export interface ComputeArgs {
   premiumRate?: PremiumRate;
   /** 급여 설정의 "결근 공제" 기본값. 명세서 입력(input.absence.enabled)이 있으면 그쪽이 우선한다. */
   absenceDeduct?: boolean;
+  /** 사업주가 미리 지정한 이 직원의 휴무일(YYYY-MM-DD). 명세서에서 고른 휴무·병가와 합쳐 결근에서 뺀다. */
+  leaveDates?: string[];
   /** 오늘(한국 날짜 YYYY-MM-DD). 아직 오지 않은 날은 결근으로 세지 않는다. 없으면 이 달 전체를 지난 것으로 본다. */
   today?: string;
   month: string;
@@ -375,8 +379,9 @@ export function computePayroll(a: ComputeArgs): PayStatement {
   if (monthly) {
     const cands = absenceCandidates(sheet.rows, config, a.today);
     const abs = input.absence ?? {};
-    const leave = new Set((abs.leaveDates ?? []).filter(isYmd));
-    const days: AbsenceDay[] = cands.map((c) => ({ ...c, leave: leave.has(c.date) }));
+    const registered = new Set((a.leaveDates ?? []).filter(isYmd));
+    const leave = new Set([...(abs.leaveDates ?? []).filter(isYmd), ...registered]);
+    const days: AbsenceDay[] = cands.map((c) => ({ ...c, leave: leave.has(c.date), ...(registered.has(c.date) ? { registered: true } : {}) }));
     const on = abs.enabled ?? a.absenceDeduct ?? false;
     const weeklyHoliday = abs.weeklyHoliday ?? true;
     absenceInfo = { on, weeklyHoliday, days };

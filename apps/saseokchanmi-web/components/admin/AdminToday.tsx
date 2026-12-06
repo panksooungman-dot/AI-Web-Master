@@ -56,9 +56,9 @@ export function AdminToday() {
   return (
     <section aria-labelledby="admin-today-title" className="mb-8">
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="admin-today-title" className="text-lg font-bold text-foreground">
+        <h1 id="admin-today-title" className="text-2xl font-bold text-foreground">
           오늘 할 일
-        </h2>
+        </h1>
         {items ? <p className="text-sm text-muted">{todo === 0 ? "지금 확인할 일이 없습니다." : `확인할 일 ${todo}가지`}</p> : null}
       </div>
       {error ? <Notice tone="error">{error}</Notice> : null}

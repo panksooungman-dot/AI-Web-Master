@@ -159,7 +159,7 @@ export function ContractEditor({ token: initialToken }: { token?: string }) {
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <Link href="/admin" className="text-xs font-semibold text-primary hover:underline">
+          <Link href="/admin/contracts" className="text-xs font-semibold text-primary hover:underline">
             ← 직원 계약 목록
           </Link>
           <h1 className="mt-1 text-2xl font-bold text-foreground">{token ? "직원 계약 수정" : "직원 계약 만들기"}</h1>
@@ -495,7 +495,7 @@ export function ContractEditor({ token: initialToken }: { token?: string }) {
           </div>
         ) : null}
         <div className="flex flex-wrap justify-end gap-2">
-          <Link href="/admin" className={btnOutline}>
+          <Link href="/admin/contracts" className={btnOutline}>
             목록으로
           </Link>
           <button type="button" className={btnPrimary} onClick={save} disabled={busy}>

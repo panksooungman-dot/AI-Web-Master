@@ -2,41 +2,62 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
+import { ADMIN_NAV_LINKS, activeAdminNav } from "@/lib/contract/admin-nav";
+import { adminApi } from "@/lib/contract/client/api";
 import { LogoutButton } from "./LogoutButton";
 
-const LINKS = [
-  { href: "/admin", label: "직원 계약", match: (p: string) => p === "/admin" || p.startsWith("/admin/contracts") },
-  { href: "/admin/submissions", label: "제출 현황", match: (p: string) => p.startsWith("/admin/submissions") },
-  { href: "/admin/clock", label: "출퇴근", match: (p: string) => p.startsWith("/admin/clock") },
-  { href: "/admin/deposits", label: "입금", match: (p: string) => p.startsWith("/admin/deposits") },
-  { href: "/admin/payroll", label: "급여", match: (p: string) => p.startsWith("/admin/payroll") },
-  { href: "/admin/settings", label: "공통 설정", match: (p: string) => p.startsWith("/admin/settings") },
-];
+/** 사업주 서명이 필요한 제출 건수. 화면을 옮길 때마다 새로 확인해 "제출 현황" 메뉴 옆에 붙인다. */
+function useWaitingCount(pathname: string): number {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    void adminApi<{ items: { ownerSigned: boolean }[] }>("/api/admin/submissions").then((r) => {
+      if (alive && r.ok) setCount(r.items.filter((i) => !i.ownerSigned).length);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [pathname]);
+  return count;
+}
 
 export function AdminNav() {
   const pathname = usePathname() ?? "";
+  const active = activeAdminNav(pathname);
+  const waiting = useWaitingCount(pathname);
   return (
     <header className="border-b border-secondary bg-white print:hidden">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-          <p className="text-sm font-bold text-foreground">사색찬미 관리</p>
-          <nav aria-label="관리자 메뉴" className="flex flex-wrap gap-1">
-            {LINKS.map((l) => {
-              const on = l.match(pathname);
-              return (
-                <Link
-                  key={l.href}
-                  href={l.href}
-                  aria-current={on ? "page" : undefined}
-                  className={`rounded-md px-3 py-1.5 text-sm font-semibold transition ${on ? "bg-primary text-white" : "text-primary hover:bg-secondary/50"}`}
-                >
-                  {l.label}
-                </Link>
-              );
-            })}
-          </nav>
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-1 px-4 py-3 sm:px-6">
+        <p className="text-sm font-bold text-foreground">사색찬미 관리</p>
+        <div className="ml-auto md:order-3">
+          <LogoutButton />
         </div>
-        <LogoutButton />
+        {/* 좁은 화면에서는 메뉴가 줄바꿈되지 않고 한 줄로 옆으로 밀어 넘긴다. */}
+        <nav aria-label="관리자 메뉴" className="-mx-4 order-last flex w-[calc(100%+2rem)] gap-1 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:w-[calc(100%+3rem)] sm:px-6 md:order-2 md:mx-0 md:w-auto md:flex-1 md:px-0 md:pb-0">
+          {ADMIN_NAV_LINKS.map((l) => {
+            const on = active === l.href;
+            const badge = l.href === "/admin/submissions" && waiting > 0 ? waiting : 0;
+            return (
+              <Link
+                key={l.href}
+                href={l.href}
+                aria-current={on ? "page" : undefined}
+                className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-semibold transition ${on ? "bg-primary text-white" : "text-primary hover:bg-secondary/50"}`}
+              >
+                {l.label}
+                {badge > 0 ? (
+                  <span
+                    aria-label={`사업주 서명 대기 ${badge}건`}
+                    className={`inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-bold tabular-nums ${on ? "bg-white text-primary" : "bg-amber-500 text-white"}`}
+                  >
+                    {badge}
+                  </span>
+                ) : null}
+              </Link>
+            );
+          })}
+        </nav>
       </div>
     </header>
   );

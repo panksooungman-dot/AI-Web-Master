@@ -21,6 +21,7 @@ type Bundle = {
   defaultPayDate: string;
   rates: PayrollRates;
   deductBreak: boolean;
+  premiumPay: boolean;
   events: SheetEvent[];
   payslip: PayslipRecord | null;
 };
@@ -32,6 +33,8 @@ interface Draft {
   override: Record<OverrideKey, string>;
   /** 가산수당 시간(시간 단위 글자). 연장은 비워 두면 출퇴근 기록에서 자동 계산한다. */
   hours: Record<HourKey, string>;
+  /** 이 명세서에서 연장·야간·휴일 수당을 계산할지 */
+  premium: boolean;
   ack: boolean;
 }
 
@@ -55,7 +58,7 @@ const OVERRIDES: { key: OverrideKey; label: string }[] = [
 const digits = (s: string) => Number(s.replace(/\D/g, "")) || 0;
 const emptyOverride = (): Record<OverrideKey, string> => ({ pension: "", health: "", ltc: "", employment: "", incomeTax: "", localTax: "" });
 
-const draftOf = (input: PayrollInput | null, defaultPayDate: string): Draft =>
+const draftOf = (input: PayrollInput | null, defaultPayDate: string, premiumPay: boolean): Draft =>
   input
     ? {
         payDate: input.payDate,
@@ -63,9 +66,10 @@ const draftOf = (input: PayrollInput | null, defaultPayDate: string): Draft =>
         deductions: input.extraDeductions.map((x) => ({ label: x.label, amount: String(x.amount) })),
         override: { ...emptyOverride(), ...Object.fromEntries(Object.entries(input.override).map(([k, v]) => [k, String(v)])) },
         hours: { ...emptyHours(), ...Object.fromEntries(Object.entries(input.hours ?? {}).map(([k, v]) => [k, String(v)])) },
+        premium: input.premium ?? premiumPay,
         ack: false,
       }
-    : { payDate: defaultPayDate, earnings: [], deductions: [], override: emptyOverride(), hours: emptyHours(), ack: false };
+    : { payDate: defaultPayDate, earnings: [], deductions: [], override: emptyOverride(), hours: emptyHours(), premium: premiumPay, ack: false };
 
 const inputOf = (d: Draft): PayrollInput => {
   const lines = (rows: Draft["earnings"]): MoneyLine[] => rows.map((r) => ({ label: r.label.trim(), amount: digits(r.amount) })).filter((r) => r.amount > 0);
@@ -77,7 +81,7 @@ const inputOf = (d: Draft): PayrollInput => {
     const n = raw === "" ? NaN : Number(raw);
     if (Number.isFinite(n) && n >= 0) hours[key] = Math.round(Math.min(n, 300) * 60) / 60;
   }
-  return { payDate: d.payDate, extraEarnings: lines(d.earnings), extraDeductions: lines(d.deductions), override, ack: d.ack, ...(Object.keys(hours).length ? { hours } : {}) };
+  return { payDate: d.payDate, extraEarnings: lines(d.earnings), extraDeductions: lines(d.deductions), override, ack: d.ack, premium: d.premium, ...(Object.keys(hours).length ? { hours } : {}) };
 };
 
 function MoneyRows({ id, rows, onChange, addLabel }: { id: string; rows: Draft["earnings"]; onChange: (r: Draft["earnings"]) => void; addLabel: string }) {
@@ -115,7 +119,7 @@ export function PayslipEditor({ id, month }: { id: string; month: string }) {
     const r = await adminApi<Bundle>(`/api/admin/payroll/employee?id=${encodeURIComponent(id)}&month=${month}`);
     if (!r.ok) return setError(r.error);
     setBundle(r);
-    setDraft(draftOf(r.payslip?.input ?? null, r.defaultPayDate));
+    setDraft(draftOf(r.payslip?.input ?? null, r.defaultPayDate, r.premiumPay));
     setMode(r.payslip ? "view" : "edit");
   }, [id, month]);
 
@@ -125,7 +129,7 @@ export function PayslipEditor({ id, month }: { id: string; month: string }) {
 
   const input = useMemo(() => (draft ? inputOf(draft) : null), [draft]);
   const statement = useMemo(
-    () => (bundle && input ? computePayroll({ month, events: bundle.events, config: bundle.config, deductBreak: bundle.deductBreak, minWage: bundle.minWage, rates: bundle.rates, input }) : null),
+    () => (bundle && input ? computePayroll({ month, events: bundle.events, config: bundle.config, deductBreak: bundle.deductBreak, premiumPay: bundle.premiumPay, minWage: bundle.minWage, rates: bundle.rates, input }) : null),
     [bundle, input, month],
   );
   const stored = bundle?.payslip ?? null;
@@ -161,7 +165,7 @@ export function PayslipEditor({ id, month }: { id: string; month: string }) {
     setBusy(false);
     if (!r.ok) return setNotice({ tone: "error", text: r.error });
     setBundle((b) => (b ? { ...b, payslip: r.payslip } : b));
-    setDraft(draftOf(r.payslip.input, bundle?.defaultPayDate ?? ""));
+    setDraft(draftOf(r.payslip.input, bundle?.defaultPayDate ?? "", bundle?.premiumPay ?? false));
     setMode("view");
     setNotice({ tone: "ok", text: `${r.payslip.revision}차로 확정했습니다. 아래에서 PDF로 저장해 직원에게 전달하세요.` });
   }
@@ -335,12 +339,19 @@ export function PayslipEditor({ id, month }: { id: string; month: string }) {
                 <input id="pay-date" type="date" className={`${inputCls} max-w-52`} value={draft.payDate} onChange={(e) => set({ payDate: e.target.value })} />
               </Field>
               <div className="space-y-2">
-                <p className="text-sm font-semibold text-foreground">가산수당 시간 (연장·야간·휴일)</p>
-                <p className="text-xs text-muted">시간을 넣으면 통상임금의 1.5배 기준으로 금액을 자동 계산해 위 지급 내역에 더합니다. 1시간 30분은 1.5로 입력하세요.</p>
+                <p className="text-sm font-semibold text-foreground">연장·야간·휴일 근무 수당</p>
+                <label htmlFor="premium-on" className="flex items-center gap-2 text-sm text-foreground">
+                  <input id="premium-on" type="checkbox" checked={draft.premium} onChange={(e) => set({ premium: e.target.checked })} className="h-4 w-4 accent-[var(--primary)]" />
+                  이 명세서에 연장·야간·휴일 근무 수당을 계산합니다 (통상임금의 1.5배)
+                </label>
+                <p className="text-xs text-muted">
+                  상시 근로자 5인 미만 사업장은 법적 의무가 아니라서 선택입니다. 끄면 아래 시간은 계산하지 않습니다. 기본값은 급여 화면의 설정을 따릅니다.
+                  {draft.premium ? " 시간을 넣으면 금액을 자동 계산해 위 지급 내역에 더합니다. 1시간 30분은 1.5로 입력하세요." : ""}
+                </p>
                 <div className="grid gap-3 sm:grid-cols-3">
                   {HOUR_FIELDS.map((h) => (
                     <Field key={h.key} id={`hr-${h.key}`} label={`${h.label} (시간)`} hint={h.hint}>
-                      <input id={`hr-${h.key}`} className={inputCls} inputMode="decimal" placeholder={h.key === "overtime" ? "자동" : "0"} value={draft.hours[h.key]} onChange={(e) => set({ hours: { ...draft.hours, [h.key]: e.target.value.replace(/[^\d.]/g, "") } })} />
+                      <input id={`hr-${h.key}`} className={inputCls} inputMode="decimal" disabled={!draft.premium} placeholder={h.key === "overtime" ? "자동" : "0"} value={draft.hours[h.key]} onChange={(e) => set({ hours: { ...draft.hours, [h.key]: e.target.value.replace(/[^\d.]/g, "") } })} />
                     </Field>
                   ))}
                 </div>

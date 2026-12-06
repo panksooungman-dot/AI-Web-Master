@@ -18,8 +18,8 @@ const weekdays = (start: string, over: Parameters<typeof buildConfig>[1] = {}) =
   const sched = base.sched.map((d, i) => (i < 5 ? { ...d, t: "work" as const, s: "10:00", e: "14:00", bs: "", be: "" } : { ...d, t: i === 6 ? ("week" as const) : ("off" as const), s: "", e: "", bs: "", be: "" }));
   return cfg({ wage: "12000", useSched: true, start, sched, holiday: "separate", ...over });
 };
-const run = (config: PayrollConfig, events: SheetEvent[], over: Partial<{ rates: PayrollRates; input: PayrollInput; minWage: number; month: string }> = {}) =>
-  computePayroll({ month: over.month ?? "2026-11", events, config, deductBreak: false, minWage: over.minWage ?? 10320, rates: over.rates ?? emptyRates(), input: over.input ?? emptyInput() });
+const run = (config: PayrollConfig, events: SheetEvent[], over: Partial<{ rates: PayrollRates; input: PayrollInput; minWage: number; month: string; premiumPay: boolean }> = {}) =>
+  computePayroll({ month: over.month ?? "2026-11", events, config, deductBreak: false, premiumPay: over.premiumPay, minWage: over.minWage ?? 10320, rates: over.rates ?? emptyRates(), input: over.input ?? emptyInput() });
 const RATES: PayrollRates = { pension: 4.5, health: 3.5, ltc: 12.95, employment: 0.9, localTax: 10 };
 
 describe("시급제 기본급·주휴수당", () => {
@@ -203,6 +203,7 @@ describe("월급제 일할 계산", () => {
 });
 
 describe("연장·야간·휴일 근무 수당", () => {
+  const runP = (c: PayrollConfig, ev: SheetEvent[], over: Parameters<typeof run>[2] = {}) => run(c, ev, { premiumPay: true, ...over });
   // 월~금 10:00~14:00(4시간). 시급 12,000원.
   const hourly = () => weekdays("2026-11-02", { holiday: "none" });
   // 월~금 09:00~18:00 휴게 1시간(8시간, 주 40시간) 월급 3,000,000원 + 식대 300,000원.
@@ -215,7 +216,7 @@ describe("연장·야간·휴일 근무 수당", () => {
 
   it("시급제: 하루 소정근로시간을 넘긴 시간은 가산분(0.5배)만 더한다", () => {
     const events = [...shift("2026-11-02", "10:00", "16:00"), ...shift("2026-11-03", "10:00", "14:00")]; // 월요일 2시간 초과
-    const s = run(hourly(), events);
+    const s = runP(hourly(), events);
     expect(line(s, "base")?.amount).toBe(120000); // 10시간 × 12,000 (초과분 1.0배 포함)
     expect(line(s, "overtime")?.amount).toBe(12000); // 12,000 × 0.5 × 2시간
     expect(line(s, "overtime")?.basis).toContain("출퇴근 기록");
@@ -223,12 +224,12 @@ describe("연장·야간·휴일 근무 수당", () => {
     expect(s.notes.join(" ")).toContain("5인 미만");
   });
   it("소정근로시간 안에서 일하면 연장수당이 없다", () => {
-    const s = run(hourly(), shift("2026-11-02", "10:00", "14:00"));
+    const s = runP(hourly(), shift("2026-11-02", "10:00", "14:00"));
     expect(line(s, "overtime")).toBeUndefined();
   });
   it("월급제: 통상시급(월 소정근로시간 기준)의 1.5배로 계산한다", () => {
     const events = shift("2026-11-02", "09:00", "19:00"); // 10시간 근무(휴게 차감 없이 계산) → 하루 소정 8시간을 2시간 초과
-    const s = run(monthlyCfg(), events);
+    const s = runP(monthlyCfg(), events);
     const ordinary = Math.round(3300000 / (((40 + 8) * 365) / 7 / 12)); // 주 40시간 → 월 약 208.6시간
     expect(line(s, "overtime")?.amount).toBe(Math.round(ordinary * 1.5 * 2));
     expect(line(s, "overtime")?.basis).toContain(`통상시급 ${ordinary.toLocaleString("ko-KR")}원`);
@@ -236,32 +237,47 @@ describe("연장·야간·휴일 근무 수당", () => {
   });
   it("시간을 직접 입력하면 자동 감지 대신 그 값을 쓰고, 0을 넣으면 계산하지 않는다", () => {
     const events = shift("2026-11-02", "10:00", "16:00");
-    const manual = run(hourly(), events, { input: { ...emptyInput(), hours: { overtime: 3 } } });
+    const manual = runP(hourly(), events, { input: { ...emptyInput(), hours: { overtime: 3 } } });
     expect(line(manual, "overtime")?.amount).toBe(18000); // 12,000 × 0.5 × 3
     expect(line(manual, "overtime")?.basis).toContain("사업주가 입력한 시간");
-    const none = run(hourly(), events, { input: { ...emptyInput(), hours: { overtime: 0 } } });
+    const none = runP(hourly(), events, { input: { ...emptyInput(), hours: { overtime: 0 } } });
     expect(line(none, "overtime")).toBeUndefined();
   });
   it("야간·휴일 근무는 입력한 시간만 계산한다(시급제는 가산분, 월급제는 휴일만 전체 배율)", () => {
     const input = { ...emptyInput(), hours: { night: 4, holiday: 5 } };
-    const h = run(hourly(), [], { input });
+    const h = runP(hourly(), [], { input });
     expect(line(h, "night")?.amount).toBe(24000); // 12,000 × 0.5 × 4
     expect(line(h, "holidaywork")?.amount).toBe(30000); // 12,000 × 0.5 × 5
-    const m = run(monthlyCfg(), [], { input });
+    const m = runP(monthlyCfg(), [], { input });
     const ordinary = Math.round(3300000 / (((40 + 8) * 365) / 7 / 12));
     expect(line(m, "night")?.amount).toBe(Math.round(ordinary * 0.5 * 4));
     expect(line(m, "holidaywork")?.amount).toBe(Math.round(ordinary * 1.5 * 5));
   });
   it("근무표에 없는 날의 근무는 자동 가산하지 않고 안내한다", () => {
-    const s = run(hourly(), shift("2026-11-07", "10:00", "14:00")); // 토요일
+    const s = runP(hourly(), shift("2026-11-07", "10:00", "14:00")); // 토요일
     expect(line(s, "overtime")).toBeUndefined();
     expect(s.notes.join(" ")).toContain("근무표에 없는 날");
   });
   it("통상시급을 알 수 없으면 계산하지 않고 직접 입력하도록 안내한다", () => {
     const c = cfg({ type: "monthly", wageType: "월급", wage: "", basePay: "", useSched: false });
-    const s = run(c, [], { input: { ...emptyInput(), hours: { night: 2 } } });
+    const s = runP(c, [], { input: { ...emptyInput(), hours: { night: 2 } } });
     expect(line(s, "night")).toBeUndefined();
     expect(s.notes.join(" ")).toContain("통상시급을 계산할 수 없어");
+  });
+  it("설정이 꺼져 있으면(기본) 계산하지 않고, 넘긴 근무가 있었다고만 안내한다", () => {
+    const events = shift("2026-11-02", "10:00", "16:00");
+    const s = run(hourly(), events); // premiumPay 미지정 = 꺼짐
+    expect(line(s, "overtime")).toBeUndefined();
+    expect(s.gross).toBe(72000); // 6시간 × 12,000, 가산 없음
+    expect(s.notes.join(" ")).toContain("수당 계산이 꺼져 있어");
+  });
+  it("명세서별 선택이 급여 설정의 기본값보다 우선한다", () => {
+    const events = shift("2026-11-02", "10:00", "16:00");
+    const on = run(hourly(), events, { premiumPay: false, input: { ...emptyInput(), premium: true } });
+    expect(line(on, "overtime")?.amount).toBe(12000);
+    const off = run(hourly(), events, { premiumPay: true, input: { ...emptyInput(), premium: false, hours: { night: 3 } } });
+    expect(line(off, "overtime")).toBeUndefined();
+    expect(line(off, "night")).toBeUndefined(); // 꺼져 있으면 입력한 시간도 계산하지 않는다
   });
 });
 
@@ -269,7 +285,7 @@ describe("급여대장 CSV", () => {
   it("연장·야간·휴일수당 열이 있고 열 합계가 총지급액과 맞는다", () => {
     const base = buildConfig(null, { type: "hourly", wage: "12000", useSched: true, start: "2026-11-02" });
     const sched = base.sched.map((d, i) => (i < 5 ? { ...d, t: "work" as const, s: "10:00", e: "14:00", bs: "", be: "" } : { ...d, t: "off" as const, s: "", e: "", bs: "", be: "" }));
-    const st = run(cfg({ wage: "12000", useSched: true, start: "2026-11-02", sched, holiday: "none" }), shift("2026-11-02", "10:00", "16:00"));
+    const st = run(cfg({ wage: "12000", useSched: true, start: "2026-11-02", sched, holiday: "none" }), shift("2026-11-02", "10:00", "16:00"), { premiumPay: true });
     const csv = payrollCsv([{ name: "홍길동", month: "2026-11", payDate: "2026-12-05", revision: 1, statement: st }]);
     const [head, row] = csv.trim().split("\r\n").map((l) => l.split(","));
     expect(head).toContain("연장·야간·휴일수당");

@@ -56,6 +56,8 @@ export interface PayrollInput {
    * 야간(밤 10시~아침 6시 근무)·휴일 근무 시간은 직접 입력한 값만 계산한다.
    */
   hours?: { overtime?: number; night?: number; holiday?: number };
+  /** 이 명세서에서 연장·야간·휴일 수당을 계산할지. 없으면 급여 설정의 기본값(premiumPay)을 따른다. */
+  premium?: boolean;
 }
 
 /** 연장·야간·휴일 근무 수당 배율(통상임금의 1.5배). */
@@ -190,6 +192,8 @@ function overtimeFromSheet(rows: { workedMin: number; scheduledMin: number }[], 
 }
 
 export interface ComputeArgs {
+  /** 급여 설정의 "연장·야간·휴일 수당 계산" 기본값. 명세서 입력(input.premium)이 있으면 그쪽이 우선한다. */
+  premiumPay?: boolean;
   month: string;
   events: SheetEvent[];
   config: PayrollConfig;
@@ -262,8 +266,12 @@ export function computePayroll(a: ComputeArgs): PayStatement {
     }
   }
 
-  // 연장·야간·휴일 근무 수당. 시급제는 근무한 시간이 기본급에 1.0배로 이미 들어 있어 가산분만 더하고, 월급제는 월급 밖의 시간이라 전체 배율로 계산한다.
-  {
+  // 연장·야간·휴일 근무 수당(사업주가 켠 경우만). 시급제는 근무한 시간이 기본급에 1.0배로 이미 들어 있어 가산분만 더하고, 월급제는 월급 밖의 시간이라 전체 배율로 계산한다.
+  const premiumOn = input.premium ?? a.premiumPay ?? false;
+  if (!premiumOn) {
+    const detected = overtimeFromSheet(sheet.rows, config).overtimeMin;
+    if (detected > 0) notes.push(`계약서의 하루 소정근로시간을 넘긴 근무가 ${fmtMin(detected)} 있지만 연장·야간·휴일 수당 계산이 꺼져 있어 더하지 않았습니다. 지급하려면 '연장·야간·휴일 수당 계산'을 켜세요.`);
+  } else {
     const weekHours = calc(config).weekMin / 60;
     let ordinary = 0; // 통상시급
     let ordinaryBasis = "";

@@ -19,8 +19,8 @@ export function AdminNav() {
     <header className="border-b border-secondary bg-white print:hidden">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-          <p className="text-sm font-bold text-foreground">근로계약서 관리</p>
-          <nav aria-label="관리자 메뉴" className="flex gap-1">
+          <p className="text-sm font-bold text-foreground">사색찬미 관리</p>
+          <nav aria-label="관리자 메뉴" className="flex flex-wrap gap-1">
             {LINKS.map((l) => {
               const on = l.match(pathname);
               return (

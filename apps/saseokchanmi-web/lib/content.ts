@@ -12,7 +12,7 @@ export interface MenuItem {
   /** 확정 전에는 null — 가격을 지어내지 않는다. */
   price: string | null;
   description: string | null;
-  /** 최소 주문 인원. 1이면 1인도 주문 가능, 2면 2인 이상 주문. 생략하면 표시하지 않는다(추가메뉴·주류 등). */
+  /** 최소 주문 인원. 1이면 1인도 주문 가능, 2면 2인 이상 주문. 생략하면 표시하지 않는다(추가메뉴 등). */
   minPeople?: 1 | 2;
   /**
    * 2026-09-22 — 매장주가 네이버 스마트플레이스 "대표 메뉴" 탭에 이어 "전체 메뉴" 탭의
@@ -146,12 +146,6 @@ export const ADDITIONAL_MENU: MenuItem[] = [
     description: "3,000원으로 곤드레 솥밥 한 그릇 더, 마지막까지 든든하게.",
     image: "/images/menu/add-sotbap-chuga.jpg",
   },
-];
-
-/** 주류·음료 — 2026-11-25 새 메뉴판 사진 기준. 사진 없이 이름과 가격만 표시한다. */
-export const DRINK_MENU: MenuItem[] = [
-  { name: "소주·맥주·막걸리", price: "5,000원", description: null },
-  { name: "음료수", price: "2,000원", description: null },
 ];
 
 /** 정식 주문 안내(메뉴 페이지·홈·탭에서 같은 문구를 쓴다). */

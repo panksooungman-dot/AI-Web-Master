@@ -3,7 +3,7 @@ import { Container } from "@cnbiz/layout-primitives";
 import { LinkButton } from "@cnbiz/ui";
 import { MenuTabs } from "@/components/ui/MenuTabs";
 import { PageHero } from "@/components/ui/PageHero";
-import { ADDITIONAL_MENU, DRINK_MENU, MENU_ORDER_NOTE, SIGNATURE_MENU } from "@/lib/content";
+import { ADDITIONAL_MENU, MENU_ORDER_NOTE, SIGNATURE_MENU } from "@/lib/content";
 import { OG_DEFAULTS, OG_IMAGE, RESERVATION_HREF, seoKeywords } from "@/lib/site-config";
 
 const TITLE = "한정식 메뉴";
@@ -29,16 +29,8 @@ export default function MenuPage() {
       <section className="bg-background py-20">
         <Container>
           <div className="mx-auto max-w-3xl">
-            <MenuTabs signatureMenu={SIGNATURE_MENU} additionalMenu={ADDITIONAL_MENU} drinkMenu={DRINK_MENU} />
+            <MenuTabs signatureMenu={SIGNATURE_MENU} additionalMenu={ADDITIONAL_MENU} />
 
-            <div className="mt-10 rounded-xl border border-dashed border-primary/30 bg-secondary/30 p-6 text-sm leading-relaxed text-muted">
-              <p className="font-semibold text-foreground">안내</p>
-              <p className="mt-2">
-                보리굴비·간장게장·떡갈비·갈비찜·한우 등은 실제 판매 메뉴로 확인된 경우에만
-                표기합니다. 정확한 코스 구성과 가격은 전화 문의 또는 예약 문의를 통해 안내해
-                드립니다.
-              </p>
-            </div>
           </div>
 
           <div className="mt-8 text-center">

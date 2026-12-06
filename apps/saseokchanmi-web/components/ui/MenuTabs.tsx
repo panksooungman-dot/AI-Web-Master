@@ -12,13 +12,12 @@ import { MENU_ORDER_NOTE, type MenuItem } from "@/lib/content";
  * 다만 "추천 메뉴"는 매장이 실제로 지정한 적이 없는 항목이라 지어내지 않고, 우리가 실제로
  * 가진 두 카테고리(솥밥정식·추가메뉴)에 "전체" 탭을 더한 3탭 구성으로 만든다.
  */
-type TabKey = "all" | "signature" | "additional" | "drink";
+type TabKey = "all" | "signature" | "additional";
 
 const TABS: { key: TabKey; label: string }[] = [
   { key: "all", label: "전체" },
   { key: "signature", label: "솥밥정식" },
   { key: "additional", label: "추가메뉴" },
-  { key: "drink", label: "주류·음료" },
 ];
 
 type ZoomHandler = (src: string, label: string, trigger: HTMLElement) => void;
@@ -91,11 +90,9 @@ function MenuGroup({ title, note, items, fallbackLabel, onZoom }: {
 export function MenuTabs({
   signatureMenu,
   additionalMenu,
-  drinkMenu,
 }: {
   signatureMenu: MenuItem[];
   additionalMenu: MenuItem[];
-  drinkMenu: MenuItem[];
 }) {
   const [activeTab, setActiveTab] = useState<TabKey>("all");
   const [zoom, setZoom] = useState<{ src: string; label: string } | null>(null);
@@ -147,9 +144,6 @@ export function MenuTabs({
             fallbackLabel="메뉴"
             onZoom={openZoom}
           />
-        )}
-        {(activeTab === "all" || activeTab === "drink") && (
-          <MenuGroup title="주류·음료" items={drinkMenu} fallbackLabel="주류·음료" onZoom={openZoom} />
         )}
       </div>
 

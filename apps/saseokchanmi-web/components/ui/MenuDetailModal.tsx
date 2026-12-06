@@ -3,7 +3,9 @@
 import { useEffect, useId, useRef } from "react";
 import { createPortal } from "react-dom";
 import Image from "next/image";
+import { LinkButton } from "@cnbiz/ui";
 import type { MenuItem } from "@/lib/content";
+import { RESERVATION_HREF } from "@/lib/site-config";
 
 /**
  * 메뉴 한 가지의 사진·이름·가격·전체 설명을 팝업으로 보여 준다. 목록에서는 설명이 잘려 보이는 모바일에서 쓴다.
@@ -72,6 +74,13 @@ export function MenuDetailModal({ item, onClose }: { item: MenuItem; onClose: ()
             </p>
           )}
           {item.description && <p className="text-base leading-relaxed text-foreground">{item.description}</p>}
+
+          {/* 메뉴를 보다가 바로 예약으로 이어지도록 예약 안내 페이지(네이버 예약·전화)로 안내한다. */}
+          <div className="border-t border-secondary pt-4">
+            <LinkButton href={RESERVATION_HREF} className="w-full">
+              예약하기
+            </LinkButton>
+          </div>
         </div>
       </div>
     </div>,

@@ -1,4 +1,6 @@
-import type { ReactNode } from "react";
+"use client";
+
+import { useEffect, useRef, type ReactNode } from "react";
 
 /** 관리자 화면 공통 조각. 입력창·버튼·상태 배지의 모양을 한곳에서 맞춘다. */
 
@@ -53,8 +55,15 @@ export function Badge({ tone = "neutral", children }: { tone?: keyof typeof TONE
 
 export function Notice({ tone, children }: { tone: "error" | "ok" | "info"; children: ReactNode }) {
   const cls = tone === "error" ? "border-red-200 bg-red-50 text-red-800" : tone === "ok" ? "border-emerald-200 bg-emerald-50 text-emerald-900" : "border-secondary bg-secondary/30 text-foreground";
+  const ref = useRef<HTMLDivElement>(null);
+  // 저장·삭제처럼 사용자가 한 일의 결과("ok")는 긴 화면 아래쪽에서 눌러도 보이도록, 화면 밖이면 알림 위치로 살짝 이동한다.
+  useEffect(() => {
+    if (tone !== "ok") return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    ref.current?.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
+  }, [tone, children]);
   return (
-    <div role={tone === "error" ? "alert" : "status"} className={`rounded-lg border px-4 py-3 text-sm leading-relaxed ${cls}`}>
+    <div ref={ref} role={tone === "error" ? "alert" : "status"} className={`rounded-lg border px-4 py-3 text-sm leading-relaxed ${cls}`}>
       {children}
     </div>
   );

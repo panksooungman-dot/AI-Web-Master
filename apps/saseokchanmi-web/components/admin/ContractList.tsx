@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { TYPE_NAME, fmtKST, type EmploymentType } from "@/lib/contract";
 import { adminApi } from "@/lib/contract/client/api";
+import { matchesQuery } from "@/lib/contract/list-filter";
+import { ListFilter } from "./ListFilter";
 import { Badge, Notice, btnDanger, btnOutline, btnPrimary, statusTone } from "./ui";
 
 interface Item {
@@ -22,6 +24,8 @@ export function ContractList() {
   const [items, setItems] = useState<Item[] | null>(null);
   const [error, setError] = useState("");
   const [msg, setMsg] = useState("");
+  const [query, setQuery] = useState("");
+  const [onlyOpen, setOnlyOpen] = useState(false);
 
   const load = useCallback(async () => {
     const r = await adminApi<{ items: Item[] }>("/api/admin/configs");
@@ -60,6 +64,11 @@ export function ContractList() {
     }
   }
 
+  const shown = useMemo(
+    () => (items ?? []).filter((i) => (!onlyOpen || i.status !== "confirmed") && matchesQuery(query, i.label, TYPE_NAME[i.type])),
+    [items, query, onlyOpen],
+  );
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -83,8 +92,14 @@ export function ContractList() {
       ) : null}
 
       {items && items.length > 0 ? (
+        <ListFilter id="cfg" query={query} onQuery={setQuery} onlyLabel="확정 전 계약만 보기" only={onlyOpen} onOnly={setOnlyOpen} shown={shown.length} total={items.length} />
+      ) : null}
+      {items && items.length > 0 && shown.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-primary/40 bg-white p-8 text-center text-sm text-muted">조건에 맞는 계약이 없습니다.</div>
+      ) : null}
+      {shown.length > 0 ? (
         <ul className="divide-y divide-secondary overflow-hidden rounded-xl border border-secondary bg-white">
-          {items.map((it) => (
+          {shown.map((it) => (
             <li key={it.token} className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-5">
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">

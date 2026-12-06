@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import "@/lib/contract/paper.css";
 import { adminApi } from "@/lib/contract/client/api";
 import { downloadImage, downloadPdf, safeFileName } from "@/lib/contract/client/export";
+import { MonthStepper } from "./MonthStepper";
 import { buildSheet, clockSheetHTML, fmtMin, hhmm, isMonth, kst, monthLabel, toKstLocal, type SheetConfig, type SheetEvent } from "@/lib/contract/clock-sheet";
 import { Badge, btnDanger, btnOutline, btnPrimary, inputCls, Notice, Panel } from "./ui";
 
@@ -132,7 +133,7 @@ export function ClockSheet({ initialId, initialMonth }: { initialId: string; ini
             <label htmlFor="sheet-month" className="block text-sm font-semibold text-foreground">
               월
             </label>
-            <input id="sheet-month" type="month" className={inputCls} value={month} onChange={(e) => isMonth(e.target.value) && setMonth(e.target.value)} />
+            <MonthStepper id="sheet-month" value={month} onChange={setMonth} />
           </div>
           <label htmlFor="sheet-deduct" className="flex items-center gap-2 pb-2.5 text-sm text-foreground">
             <input id="sheet-deduct" type="checkbox" checked={deduct} onChange={(e) => setDeduct(e.target.checked)} className="h-4 w-4 accent-[var(--primary)]" />

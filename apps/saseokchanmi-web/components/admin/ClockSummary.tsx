@@ -6,8 +6,9 @@ import "@/lib/contract/paper.css";
 import { adminApi } from "@/lib/contract/client/api";
 import { downloadImage, downloadPdf } from "@/lib/contract/client/export";
 import { buildSummary, summaryCsv, summaryHTML, type SummaryInput } from "@/lib/contract/clock-summary";
+import { MonthStepper } from "./MonthStepper";
 import { fmtMin, isMonth, monthLabel, toKstLocal } from "@/lib/contract/clock-sheet";
-import { Badge, btnOutline, btnPrimary, inputCls, Notice, Panel } from "./ui";
+import { Badge, btnOutline, btnPrimary, Notice, Panel } from "./ui";
 
 type Data = { month: string; biz: string; employees: SummaryInput[] };
 const nowKstMonth = () => toKstLocal(new Date().toISOString()).slice(0, 7);
@@ -88,7 +89,7 @@ export function ClockSummary({ initialMonth }: { initialMonth?: string }) {
             <label htmlFor="sum-month" className="block text-sm font-semibold text-foreground">
               월
             </label>
-            <input id="sum-month" type="month" className={inputCls} value={month} onChange={(e) => isMonth(e.target.value) && setMonth(e.target.value)} />
+            <MonthStepper id="sum-month" value={month} onChange={setMonth} />
           </div>
           <label htmlFor="sum-deduct" className="flex items-center gap-2 pb-2.5 text-sm text-foreground">
             <input id="sum-deduct" type="checkbox" checked={deduct} onChange={(e) => setDeduct(e.target.checked)} className="h-4 w-4 accent-[var(--primary)]" />

@@ -41,6 +41,8 @@ export interface PayrollSettingsRecord {
   autoRates?: boolean;
   /** 약정 휴게시간을 근무시간에서 자동으로 뺄지 */
   deductBreak: boolean;
+  /** 연장·야간·휴일 근무 수당을 계산할지(통상임금의 1.5배). 없으면 계산하지 않는다(상시 5인 미만 사업장은 법적 의무가 아니다). */
+  premiumPay?: boolean;
   updatedAt: string;
 }
 

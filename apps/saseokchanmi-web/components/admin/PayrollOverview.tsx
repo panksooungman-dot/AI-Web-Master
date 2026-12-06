@@ -11,7 +11,7 @@ import type { PayslipRecord } from "@/lib/contract/server/store";
 import { Badge, btnOutline, btnPrimary, Field, inputCls, Notice, Panel } from "./ui";
 
 type Row = { id: string; name: string; status: "confirmed" | "draft"; gross: number; net: number; blocking: number; revision: number; payDate: string; payslip: PayslipRecord | null };
-type Data = { month: string; rows: Row[]; rates: PayrollRates; autoRates: boolean; statutory: PayrollRates | null; deductBreak: boolean };
+type Data = { month: string; rows: Row[]; rates: PayrollRates; autoRates: boolean; statutory: PayrollRates | null; deductBreak: boolean; premiumPay: boolean };
 const nowKstMonth = () => toKstLocal(new Date().toISOString()).slice(0, 7);
 
 const RATE_FIELDS: { key: keyof PayrollRates; label: string; hint: string }[] = [
@@ -29,6 +29,7 @@ export function PayrollOverview({ initialMonth }: { initialMonth?: string }) {
   const [error, setError] = useState("");
   const [rates, setRates] = useState<Record<keyof PayrollRates, string>>({ pension: "", health: "", ltc: "", employment: "", localTax: "" });
   const [deductBreak, setDeductBreak] = useState(true);
+  const [premiumPay, setPremiumPay] = useState(false);
   const [autoRates, setAutoRates] = useState(true);
   const [notice, setNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -41,6 +42,7 @@ export function PayrollOverview({ initialMonth }: { initialMonth?: string }) {
       setData(r);
       setRates(Object.fromEntries(Object.entries(r.rates).map(([k, v]) => [k, String(v)])) as Record<keyof PayrollRates, string>);
       setDeductBreak(r.deductBreak);
+      setPremiumPay(r.premiumPay);
       setAutoRates(r.autoRates);
     } else {
       setData(null);
@@ -66,7 +68,7 @@ export function PayrollOverview({ initialMonth }: { initialMonth?: string }) {
       parsed[f.key] = v;
     }
     setSaving(true);
-    const r = await adminApi("/api/admin/payroll/settings", { method: "PUT", body: { ...(locked ? {} : { rates: parsed }), autoRates, deductBreak } });
+    const r = await adminApi("/api/admin/payroll/settings", { method: "PUT", body: { ...(locked ? {} : { rates: parsed }), autoRates, deductBreak, premiumPay } });
     setSaving(false);
     if (!r.ok) return setNotice({ tone: "error", text: r.error });
     setNotice({ tone: "ok", text: "급여 설정을 저장했습니다. 이미 확정된 명세서는 바뀌지 않고, 앞으로 계산하는 급여부터 적용됩니다." });
@@ -199,6 +201,13 @@ export function PayrollOverview({ initialMonth }: { initialMonth?: string }) {
             <input id="deduct-break" type="checkbox" checked={deductBreak} onChange={(e) => setDeductBreak(e.target.checked)} className="h-4 w-4 accent-[var(--primary)]" />
             계약서의 휴게시간을 근무시간에서 자동으로 뺍니다
           </label>
+          <div className="space-y-1">
+            <label htmlFor="premium-pay" className="flex items-center gap-2 text-sm text-foreground">
+              <input id="premium-pay" type="checkbox" checked={premiumPay} onChange={(e) => setPremiumPay(e.target.checked)} className="h-4 w-4 accent-[var(--primary)]" />
+              연장·야간·휴일 근무 수당을 계산합니다 (통상임금의 1.5배)
+            </label>
+            <p className="pl-6 text-xs text-muted">상시 근로자 5인 미만 사업장은 법적 의무가 아니라서 기본은 꺼져 있습니다. 켜면 명세서마다 연장(출퇴근 기록으로 자동)·야간·휴일 시간을 계산하며, 명세서에서 직원·달별로 따로 켜고 끌 수도 있습니다.</p>
+          </div>
           <button type="button" className={btnPrimary} disabled={saving} onClick={saveSettings}>
             {saving ? "저장 중..." : "설정 저장"}
           </button>

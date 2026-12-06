@@ -65,7 +65,13 @@ const restaurantJsonLd = {
   "@type": "Restaurant",
   name: SITE_NAME,
   url: SITE_URL,
-  image: `${SITE_URL}/opengraph-image`,
+  // 검색 결과 썸네일 후보. 글자·그라데이션이 얹힌 공유용 이미지(opengraph-image)가 아니라 깨끗한 실제 매장 사진을 앞에 둔다.
+  image: [
+    `${SITE_URL}/images/food/table-spread.jpg`,
+    `${SITE_URL}/images/food/sotbap-open.jpg`,
+    `${SITE_URL}/images/space/exterior.jpg`,
+    `${SITE_URL}/opengraph-image`,
+  ],
   servesCuisine: "한정식",
   telephone: CONTACT.phone,
   address: {

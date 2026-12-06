@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { adminApi } from "@/lib/contract/client/api";
+import { IncomeTaxRatePanel } from "./IncomeTaxRatePanel";
+import { LeaveDaysPanel } from "./LeaveDaysPanel";
 import { MonthStepper } from "./MonthStepper";
 import { isMonth, monthLabel, toKstLocal } from "@/lib/contract/clock-sheet";
 import { won } from "@/lib/contract/format";
@@ -11,7 +13,7 @@ import type { PayslipRecord } from "@/lib/contract/server/store";
 import { Badge, btnOutline, btnPrimary, Field, inputCls, Notice, Panel } from "./ui";
 
 type Row = { id: string; name: string; status: "confirmed" | "draft"; gross: number; net: number; blocking: number; revision: number; payDate: string; payslip: PayslipRecord | null };
-type Data = { month: string; rows: Row[]; rates: PayrollRates; autoRates: boolean; statutory: PayrollRates | null; deductBreak: boolean; premiumPay: boolean; premiumRate: PremiumRate };
+type Data = { month: string; rows: Row[]; rates: PayrollRates; autoRates: boolean; statutory: PayrollRates | null; deductBreak: boolean; premiumPay: boolean; premiumRate: PremiumRate; absenceDeduct: boolean; leave: Record<string, string[]>; taxRates: Record<string, number> };
 const nowKstMonth = () => toKstLocal(new Date().toISOString()).slice(0, 7);
 
 const RATE_FIELDS: { key: keyof PayrollRates; label: string; hint: string }[] = [
@@ -31,6 +33,7 @@ export function PayrollOverview({ initialMonth }: { initialMonth?: string }) {
   const [deductBreak, setDeductBreak] = useState(true);
   const [premiumPay, setPremiumPay] = useState(false);
   const [premiumRate, setPremiumRate] = useState<PremiumRate>(1.5);
+  const [absenceDeduct, setAbsenceDeduct] = useState(false);
   const [autoRates, setAutoRates] = useState(true);
   const [notice, setNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -45,6 +48,7 @@ export function PayrollOverview({ initialMonth }: { initialMonth?: string }) {
       setDeductBreak(r.deductBreak);
       setPremiumPay(r.premiumPay);
       setPremiumRate(r.premiumRate === 1 ? 1 : 1.5);
+      setAbsenceDeduct(r.absenceDeduct);
       setAutoRates(r.autoRates);
     } else {
       setData(null);
@@ -70,7 +74,7 @@ export function PayrollOverview({ initialMonth }: { initialMonth?: string }) {
       parsed[f.key] = v;
     }
     setSaving(true);
-    const r = await adminApi("/api/admin/payroll/settings", { method: "PUT", body: { ...(locked ? {} : { rates: parsed }), autoRates, deductBreak, premiumPay, premiumRate } });
+    const r = await adminApi("/api/admin/payroll/settings", { method: "PUT", body: { ...(locked ? {} : { rates: parsed }), autoRates, deductBreak, premiumPay, premiumRate, absenceDeduct } });
     setSaving(false);
     if (!r.ok) return setNotice({ tone: "error", text: r.error });
     setNotice({ tone: "ok", text: "급여 설정을 저장했습니다. 이미 확정된 명세서는 바뀌지 않고, 앞으로 계산하는 급여부터 적용됩니다." });
@@ -111,6 +115,10 @@ export function PayrollOverview({ initialMonth }: { initialMonth?: string }) {
           <p className="pb-2.5 text-sm text-muted">{monthLabel(month)} 급여 · 확정 {confirmed.length}/{rows.length}명</p>
         </div>
       </Panel>
+
+      <LeaveDaysPanel month={month} rows={rows.map((r) => ({ id: r.id, name: r.name }))} leave={data?.leave ?? {}} onChanged={() => void load()} />
+
+      <IncomeTaxRatePanel rows={rows.map((r) => ({ id: r.id, name: r.name }))} rates={data?.taxRates ?? {}} onChanged={() => void load()} />
 
       <Panel
         title={`직원별 급여 · ${rows.length}명`}
@@ -171,7 +179,7 @@ export function PayrollOverview({ initialMonth }: { initialMonth?: string }) {
         <ul className="list-disc space-y-1 pl-5 text-sm text-muted">
           <li>상시 근로자 5인 미만 사업장 기준이라 연장·야간·휴일 가산수당은 계산하지 않습니다.</li>
           <li>시급제는 &lsquo;시급 × 실제 근무시간&rsquo;이고, 계약서에서 주휴수당을 별도로 지급하며 요일별 근무표가 있으면 개근한 주마다 주휴수당을 더합니다. 월급제는 계약서의 월급을 그대로 씁니다.</li>
-          <li>4대보험은 아래에서 설정한 공제율로만 계산하며, 계약서에서 미적용으로 표시한 보험은 공제하지 않습니다. 소득세는 직접 입력합니다.</li>
+          <li>4대보험은 아래에서 설정한 공제율로만 계산하며, 계약서에서 미적용으로 표시한 보험은 공제하지 않습니다. 소득세는 총지급액 × 3%에 지방소득세(소득세의 10%)를 더해 합계 3.3%로 자동 공제합니다. 직원별 세율은 위 &lsquo;소득세율&rsquo;에서 바꾸고, 명세서에서 금액을 직접 입력하면 그 금액이 우선합니다.</li>
           <li>이 계산은 급여 정리를 돕는 도구입니다. 확정 급여는 노무사나 급여 프로그램으로 한 번 더 확인해 주세요.</li>
         </ul>
       </Panel>
@@ -218,6 +226,13 @@ export function PayrollOverview({ initialMonth }: { initialMonth?: string }) {
               </select>
             </div>
             <p className="pl-6 text-xs text-muted">상시 근로자 5인 미만 사업장은 법적 의무가 아니라서 기본은 꺼져 있습니다. 켜면 명세서마다 연장(출퇴근 기록으로 자동)·야간·휴일 시간을 계산하며, 명세서에서 직원·달별로 따로 켜고 끌 수도 있습니다.</p>
+          </div>
+          <div className="space-y-1">
+            <label htmlFor="absence-deduct" className="flex items-center gap-2 text-sm text-foreground">
+              <input id="absence-deduct" type="checkbox" checked={absenceDeduct} onChange={(e) => setAbsenceDeduct(e.target.checked)} className="h-4 w-4 accent-[var(--primary)]" />
+              월급제 결근을 공제합니다 (합의된 휴무·병가는 제외)
+            </label>
+            <p className="pl-6 text-xs text-muted">근무표상 출근해야 하는 날 출퇴근 기록이 없으면 결근으로 보고, 명세서에서 합의된 휴무·병가로 체크한 날을 뺀 나머지를 무노동 무임금으로 공제합니다. 요일별 근무표가 있는 월급제 계약에만 적용되며, 기본은 꺼져 있습니다.</p>
           </div>
           <button type="button" className={btnPrimary} disabled={saving} onClick={saveSettings}>
             {saving ? "저장 중..." : "설정 저장"}

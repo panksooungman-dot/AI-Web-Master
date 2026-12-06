@@ -10,6 +10,8 @@ import { GET as settingsGet, PUT as settingsPut } from "@/app/api/admin/payroll/
 import { GET as overviewGet } from "@/app/api/admin/payroll/overview/route";
 import { GET as employeeGet } from "@/app/api/admin/payroll/employee/route";
 import { POST as confirmPost } from "@/app/api/admin/payroll/confirm/route";
+import { PUT as leavePut } from "@/app/api/admin/payroll/leave/route";
+import { PUT as taxRatePut } from "@/app/api/admin/payroll/tax-rate/route";
 
 const ORIGIN = "http://localhost:4100";
 const PNG = "data:image/png;base64," + "iVBORw0KGgo".repeat(30);
@@ -137,7 +139,7 @@ describe("급여 확정", () => {
     const r = await confirmPayslip(store, { id: "a", month: "2026-10", gross: 99999999, statement: { gross: 1 }, input: { payDate: "2026-11-10", extraEarnings: [{ label: "식대", amount: 30000 }] } }, NOW);
     expect(r.status).toBe(201);
     const rec = r.body.payslip as { statement: { gross: number; net: number }; revision: number; employeeName: string; employeeNo: string; payDate: string };
-    expect(rec).toMatchObject({ revision: 1, employeeName: "홍길동", payDate: "2026-11-10", statement: { gross: 230000, net: 230000 } });
+    expect(rec).toMatchObject({ revision: 1, employeeName: "홍길동", payDate: "2026-11-10", statement: { gross: 230000, net: 222410 } }); // 소득세 기본 3%(6,900원) + 지방소득세 690원
     expect(rec.employeeNo).toContain("관리번호");
     expect(await store.getPayslip("a", "2026-10")).toMatchObject({ statement: { gross: 230000 } });
   });
@@ -148,7 +150,7 @@ describe("급여 확정", () => {
     expect((await store.getPayslip("a", "2026-10"))?.statement.gross).toBe(200000);
     const r = await confirmPayslip(store, { id: "a", month: "2026-10", input: { payDate: "2026-11-12" } }, new Date("2026-11-21T03:00:00.000Z"));
     expect(r.status).toBe(200);
-    expect(r.body.payslip).toMatchObject({ revision: 2, payDate: "2026-11-12", statement: { gross: 240000 }, history: [{ revision: 1, gross: 200000, net: 200000 }] });
+    expect(r.body.payslip).toMatchObject({ revision: 2, payDate: "2026-11-12", statement: { gross: 240000 }, history: [{ revision: 1, gross: 200000, net: 193400 }] }); // 소득세 6,000원 + 지방소득세 600원
     expect((await store.listPayslips({ month: "2026-10" })).length).toBe(1);
   });
 
@@ -210,5 +212,84 @@ describe("급여 확정", () => {
     expect((await data(await employeeGet(req("/api/admin/payroll/employee?id=a&month=2026-10")))).payslip).toMatchObject({ revision: 1 });
     expect((await overviewGet(req("/api/admin/payroll/overview?month=2026-10", { cookie: null }))).status).toBe(401);
     expect((await overviewGet(req("/api/admin/payroll/overview?month=bad"))).status).toBe(400);
+  });
+});
+
+describe("직원 휴무일 지정", () => {
+  const put = (body: unknown, o: { cookie?: string | null; origin?: string | null } = {}) => leavePut(req("/api/admin/payroll/leave", { method: "PUT", body, ...o }));
+  const leaveOf = async (id: string, month = "2026-10") => (await data(await employeeGet(req(`/api/admin/payroll/employee?id=${id}&month=${month}`)))).registeredLeave as string[];
+
+  it("하루 또는 기간을 지정하고 지울 수 있으며, 중복 없이 날짜순으로 저장한다", async () => {
+    expect((await put({ id: "a", from: "2026-10-12", on: true })).status).toBe(200);
+    expect((await put({ id: "a", from: "2026-10-05", to: "2026-10-07", on: true })).status).toBe(200);
+    expect((await put({ id: "a", from: "2026-10-06", on: true })).status).toBe(200); // 이미 있는 날
+    expect(await leaveOf("a")).toEqual(["2026-10-05", "2026-10-06", "2026-10-07", "2026-10-12"]);
+    expect((await put({ id: "a", from: "2026-10-06", on: false })).status).toBe(200);
+    expect(await leaveOf("a")).toEqual(["2026-10-05", "2026-10-07", "2026-10-12"]);
+    expect(await leaveOf("c")).toEqual([]);
+  });
+  it("다른 달 날짜는 그 달 화면에만 보이고, 급여 개요에도 달·직원별로 내려간다", async () => {
+    await put({ id: "a", from: "2026-11-02", on: true });
+    await put({ id: "a", from: "2026-10-02", on: true });
+    expect(await leaveOf("a", "2026-11")).toEqual(["2026-11-02"]);
+    const over = await data(await overviewGet(req("/api/admin/payroll/overview?month=2026-10")));
+    expect(over.leave).toMatchObject({ a: ["2026-10-02"], c: [] });
+  });
+  it("급여 설정을 저장해도 지정한 휴무일은 지워지지 않는다", async () => {
+    await put({ id: "a", from: "2026-10-12", on: true });
+    await settingsPut(req("/api/admin/payroll/settings", { method: "PUT", body: { premiumPay: true, absenceDeduct: true } }));
+    expect(await leaveOf("a")).toEqual(["2026-10-12"]);
+    expect(await data(await settingsGet(req("/api/admin/payroll/settings")))).toMatchObject({ premiumPay: true, absenceDeduct: true });
+  });
+  it("검증: 로그인·같은 출처·확정된 직원·날짜 형식·기간 길이", async () => {
+    const ok = { id: "a", from: "2026-10-12", on: true };
+    expect((await put(ok, { cookie: null })).status).toBe(401);
+    expect((await put(ok, { origin: "http://evil.example" })).status).toBe(403);
+    expect((await put({ ...ok, id: "b" })).status).toBe(404); // 서명 대기 직원
+    expect((await put({ ...ok, id: "zzz" })).status).toBe(404);
+    expect((await put({ ...ok, from: "2026-13-40" })).status).toBe(400);
+    expect((await put({ ...ok, from: "2026-10-12", to: "2026-10-01" })).status).toBe(400);
+    expect((await put({ ...ok, from: "2026-10-01", to: "2026-11-15" })).status).toBe(400); // 31일 초과
+    expect((await put({ id: "a", from: "2026-10-12" })).status).toBe(400); // on 없음
+  });
+});
+
+describe("직원별 소득세율", () => {
+  const put = (body: unknown, o: { cookie?: string | null; origin?: string | null } = {}) => taxRatePut(req("/api/admin/payroll/tax-rate", { method: "PUT", body, ...o }));
+  const bundle = async (id: string) => data(await employeeGet(req(`/api/admin/payroll/employee?id=${id}&month=2026-10`)));
+
+  it("따로 정하지 않으면 기본 3%(지방소득세 포함 3.3%)이고, 직원별로 바꾸거나 0으로 면제하거나 null로 되돌릴 수 있다", async () => {
+    expect((await bundle("a")).incomeTaxRate).toBe(3);
+    expect((await put({ id: "a", rate: 2 })).status).toBe(200);
+    expect((await bundle("a")).incomeTaxRate).toBe(2);
+    expect((await bundle("c")).incomeTaxRate).toBe(3);
+    const over = await data(await overviewGet(req("/api/admin/payroll/overview?month=2026-10")));
+    expect(over.taxRates).toMatchObject({ a: 2, c: 3 });
+    expect((await put({ id: "a", rate: 0 })).status).toBe(200);
+    expect((await bundle("a")).incomeTaxRate).toBe(0);
+    expect((await put({ id: "a", rate: null })).status).toBe(200);
+    expect((await bundle("a")).incomeTaxRate).toBe(3);
+  });
+  it("기본 세율이 급여 계산에 그대로 들어가고, 0으로 면제하면 소득세가 없다", async () => {
+    const withTax = await bundle("a");
+    expect(withTax.incomeTaxRate).toBe(3);
+    await put({ id: "a", rate: 0 });
+    expect((await bundle("a")).incomeTaxRate).toBe(0);
+  });
+  it("소수 둘째 자리까지 저장하고, 급여 설정을 저장해도 세율은 지워지지 않는다", async () => {
+    await put({ id: "a", rate: 2.456 });
+    await settingsPut(req("/api/admin/payroll/settings", { method: "PUT", body: { premiumPay: true } }));
+    expect((await bundle("a")).incomeTaxRate).toBe(2.46);
+  });
+  it("검증: 로그인·같은 출처·확정된 직원·세율 범위", async () => {
+    const ok = { id: "a", rate: 3 };
+    expect((await put(ok, { cookie: null })).status).toBe(401);
+    expect((await put(ok, { origin: "http://evil.example" })).status).toBe(403);
+    expect((await put({ ...ok, id: "b" })).status).toBe(404);
+    expect((await put({ ...ok, id: "zzz" })).status).toBe(404);
+    expect((await put({ ...ok, rate: -1 })).status).toBe(400);
+    expect((await put({ ...ok, rate: 51 })).status).toBe(400);
+    expect((await put({ id: "a" })).status).toBe(400); // rate 없음(되돌리려면 null)
+    expect((await put({ id: "a", rate: "3" })).status).toBe(400);
   });
 });

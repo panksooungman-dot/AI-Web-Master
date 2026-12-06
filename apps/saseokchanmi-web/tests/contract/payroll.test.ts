@@ -18,8 +18,8 @@ const weekdays = (start: string, over: Parameters<typeof buildConfig>[1] = {}) =
   const sched = base.sched.map((d, i) => (i < 5 ? { ...d, t: "work" as const, s: "10:00", e: "14:00", bs: "", be: "" } : { ...d, t: i === 6 ? ("week" as const) : ("off" as const), s: "", e: "", bs: "", be: "" }));
   return cfg({ wage: "12000", useSched: true, start, sched, holiday: "separate", ...over });
 };
-const run = (config: PayrollConfig, events: SheetEvent[], over: Partial<{ rates: PayrollRates; input: PayrollInput; minWage: number; month: string; premiumPay: boolean; premiumRate: 1 | 1.5 }> = {}) =>
-  computePayroll({ month: over.month ?? "2026-11", events, config, deductBreak: false, premiumPay: over.premiumPay, premiumRate: over.premiumRate, minWage: over.minWage ?? 10320, rates: over.rates ?? emptyRates(), input: over.input ?? emptyInput() });
+const run = (config: PayrollConfig, events: SheetEvent[], over: Partial<{ rates: PayrollRates; input: PayrollInput; minWage: number; month: string; premiumPay: boolean; premiumRate: 1 | 1.5; absenceDeduct: boolean; today: string; incomeTaxRate: number }> = {}) =>
+  computePayroll({ month: over.month ?? "2026-11", events, config, deductBreak: false, premiumPay: over.premiumPay, premiumRate: over.premiumRate, absenceDeduct: over.absenceDeduct, incomeTaxRate: over.incomeTaxRate, today: over.today, minWage: over.minWage ?? 10320, rates: over.rates ?? emptyRates(), input: over.input ?? emptyInput() });
 const RATES: PayrollRates = { pension: 4.5, health: 3.5, ltc: 12.95, employment: 0.9, localTax: 10 };
 
 describe("시급제 기본급·주휴수당", () => {
@@ -133,6 +133,46 @@ describe("공제와 조정", () => {
     expect(d["extra-d0"]).toBe(20000);
     expect(s.gross).toBe(1050000);
     expect(s.earnings.find((l) => l.label === "식대")?.basis).toBe("사업주 입력");
+  });
+});
+
+describe("소득세율 자동 공제", () => {
+  const flat = { holiday: "none" as const, workS: "10:00", workE: "20:00", brkS: "", brkE: "" };
+  const events = () => Array.from({ length: 10 }, (_, i) => shift(`2026-11-${String(2 + i).padStart(2, "0")}`, "10:00", "20:00")).flat();
+  const d = (s: ReturnType<typeof run>) => Object.fromEntries(s.deductions.map((l) => [l.key, l.amount]));
+
+  it("세율을 총지급액에 곱해 소득세를 계산하고 지방소득세(10%)가 따로 붙는다 (3% → 합계 3.3%)", () => {
+    const s = run(cfg(flat), events(), { incomeTaxRate: 3 });
+    expect(s.gross).toBe(1000000);
+    expect(d(s)).toEqual({ incomeTax: 30000, localTax: 3000 });
+    expect(s.net).toBe(1000000 - 33000);
+    expect(s.deductions.find((l) => l.key === "incomeTax")?.basis).toContain("소득세율 3%");
+    expect(s.notes.join(" ")).toContain("소득세율 3%로 자동 계산");
+  });
+  it("10원 미만은 절사한다", () => {
+    const s = run(cfg(flat), events(), { incomeTaxRate: 2.37 });
+    expect(d(s).incomeTax).toBe(23700);
+    expect(d(s).localTax).toBe(2370);
+    const t = run(cfg(flat), events(), { incomeTaxRate: 0.333 });
+    expect(d(t).incomeTax).toBe(3330);
+    expect(d(t).localTax).toBe(330); // 333원 → 330원
+  });
+  it("세율이 없거나 0이면 자동 계산하지 않는다", () => {
+    expect(d(run(cfg(flat), events()))).toEqual({});
+    expect(d(run(cfg(flat), events(), { incomeTaxRate: 0 }))).toEqual({});
+  });
+  it("명세서에서 직접 입력한 소득세·지방소득세가 세율 자동 계산보다 우선한다", () => {
+    const s = run(cfg(flat), events(), { incomeTaxRate: 3, input: { ...emptyInput(), override: { incomeTax: 12340 } } });
+    expect(d(s).incomeTax).toBe(12340);
+    expect(d(s).localTax).toBe(1230);
+    expect(s.deductions.find((l) => l.key === "incomeTax")?.basis).toBe("사업주가 직접 입력한 금액");
+    const z = run(cfg(flat), events(), { incomeTaxRate: 3, input: { ...emptyInput(), override: { incomeTax: 0 } } });
+    expect(d(z)).toEqual({}); // 0을 직접 넣으면 면제
+  });
+  it("4대보험과 함께 계산해도 소득세는 보험료를 빼지 않은 총지급액 기준이다", () => {
+    const s = run(cfg(flat), events(), { rates: RATES, incomeTaxRate: 3 });
+    expect(d(s).incomeTax).toBe(30000);
+    expect(s.deductionTotal).toBe(93530 + 33000);
   });
 });
 
@@ -314,7 +354,78 @@ describe("급여대장 CSV", () => {
     expect(head).toContain("연장·야간·휴일수당");
     const i = head.indexOf("연장·야간·휴일수당");
     expect(Number(row[i])).toBe(12000); // 소정 4시간, 6시간 근무 → 2시간 × 12,000 × 0.5
-    const sum = [head.indexOf("기본급·고정수당"), head.indexOf("주휴수당"), i, head.indexOf("기타 지급")].reduce((t, k) => t + Number(row[k]), 0);
+    const sum = [head.indexOf("기본급·고정수당(결근 공제 반영)"), head.indexOf("주휴수당"), i, head.indexOf("기타 지급")].reduce((t, k) => t + Number(row[k]), 0);
     expect(sum).toBe(Number(row[head.indexOf("총지급액")]));
+  });
+});
+
+describe("월급제 결근 공제", () => {
+  // 월~금 09:00~18:00 휴게 1시간(하루 8시간, 주 40시간), 월급 3,000,000원 + 식대 300,000원 → 통상시급 15,822원
+  const monthlyCfg = () => {
+    const base = buildConfig(null, { type: "monthly", wageType: "월급", wage: "", basePay: "3000000", allow: [{ n: "식대", a: "300000" }], useSched: true, start: "2026-01-01" });
+    const sched = base.sched.map((d, i) => (i < 5 ? { ...d, t: "work" as const, s: "09:00", e: "18:00", bs: "12:00", be: "13:00" } : { ...d, t: "off" as const, s: "", e: "", bs: "", be: "" }));
+    return cfg({ type: "monthly", wageType: "월급", wage: "", basePay: "3000000", allow: [{ n: "식대", a: "300000" }], useSched: true, start: "2026-01-01", sched });
+  };
+  const ordinary = Math.round(3300000 / (((40 + 8) * 365) / 7 / 12));
+  const day = Math.round(ordinary * 8);
+  // 11/2(월)~11/6(금) 중 11/5(목)만 출근하지 않은 주. 오늘은 11/6.
+  const week = [...shift("2026-11-02", "09:00", "18:00"), ...shift("2026-11-03", "09:00", "18:00"), ...shift("2026-11-04", "09:00", "18:00"), ...shift("2026-11-06", "09:00", "18:00")];
+  const T = { today: "2026-11-06" };
+  const line = (s: ReturnType<typeof run>) => s.earnings.find((l) => l.key === "absence");
+
+  it("기본은 꺼져 있어 공제하지 않고, 결근으로 보이는 날만 안내한다", () => {
+    const s = run(monthlyCfg(), week, T);
+    expect(line(s)).toBeUndefined();
+    expect(s.gross).toBe(3300000);
+    expect(s.notes.join(" ")).toContain("결근 공제가 꺼져 있어");
+    expect(s.absence?.days.map((d) => d.date)).toEqual(["2026-11-05"]);
+  });
+  it("켜면 결근 하루의 임금과 그 주 주휴수당을 함께 공제한다", () => {
+    const s = run(monthlyCfg(), week, { ...T, absenceDeduct: true });
+    expect(line(s)?.amount).toBe(-(day + day)); // 통상시급 × 8시간 + 주휴 8시간
+    expect(line(s)?.basis).toContain("11/05");
+    expect(s.gross).toBe(3300000 - 2 * day);
+  });
+  it("주휴수당 공제를 끄면 결근한 날의 임금만 뺀다", () => {
+    const s = run(monthlyCfg(), week, { ...T, input: { ...emptyInput(), absence: { enabled: true, weeklyHoliday: false } } });
+    expect(line(s)?.amount).toBe(-day);
+  });
+  it("합의된 휴무·병가로 표시한 날은 공제하지 않는다", () => {
+    const s = run(monthlyCfg(), week, { ...T, input: { ...emptyInput(), absence: { enabled: true, leaveDates: ["2026-11-05"] } } });
+    expect(line(s)).toBeUndefined();
+    expect(s.gross).toBe(3300000);
+    expect(s.absence?.days[0].leave).toBe(true);
+    expect(s.notes.join(" ")).toContain("합의된 휴무·병가로 표시해 공제하지 않은 날: 11/05");
+  });
+  it("미리 지정한 휴무일은 명세서에서 체크하지 않아도 공제에서 빠지고 표시된다", () => {
+    const s = computePayroll({ month: "2026-11", events: week, config: monthlyCfg(), deductBreak: false, minWage: 10320, rates: emptyRates(), input: { ...emptyInput(), absence: { enabled: true } }, today: "2026-11-06", leaveDates: ["2026-11-05"] });
+    expect(line(s)).toBeUndefined();
+    expect(s.gross).toBe(3300000);
+    expect(s.absence?.days[0]).toMatchObject({ date: "2026-11-05", leave: true, registered: true });
+  });
+  it("명세서 선택이 급여 설정의 기본값보다 우선한다", () => {
+    expect(line(run(monthlyCfg(), week, { ...T, absenceDeduct: true, input: { ...emptyInput(), absence: { enabled: false } } }))).toBeUndefined();
+    expect(line(run(monthlyCfg(), week, { ...T, absenceDeduct: false, input: { ...emptyInput(), absence: { enabled: true } } }))?.amount).toBe(-2 * day);
+  });
+  it("오늘 이후의 날, 근로 기간 밖의 날은 결근으로 세지 않는다", () => {
+    expect(run(monthlyCfg(), week, { today: "2026-11-04" }).absence?.days).toEqual([]);
+    const c = { ...monthlyCfg(), start: "2026-11-06" }; // 11/6 입사
+    expect(run(c, shift("2026-11-06", "09:00", "18:00"), T).absence?.days).toEqual([]);
+  });
+  it("결근한 주마다 주휴수당을 한 번만 공제하고, 지급액을 넘으면 넘지 않게 조정한다", () => {
+    const two = [...shift("2026-11-02", "09:00", "18:00"), ...shift("2026-11-03", "09:00", "18:00")]; // 11/4~11/6 결근 3일, 같은 주
+    const s = run(monthlyCfg(), two, { ...T, absenceDeduct: true });
+    expect(line(s)?.amount).toBe(-(3 * day + day));
+    const tiny = { ...monthlyCfg(), basePay: "100000", allow: [] };
+    const t = run(tiny, [], { today: "2026-11-30", absenceDeduct: true });
+    expect(t.gross).toBeGreaterThanOrEqual(0); // 공제가 지급액을 넘지 않는다
+    expect(Math.abs(line(t)?.amount ?? 0)).toBeLessThanOrEqual(100000);
+  });
+  it("요일별 근무표가 없으면 결근을 찾지 못하고, 시급제는 대상이 아니다", () => {
+    const noSched = cfg({ type: "monthly", wageType: "월급", wage: "", basePay: "3000000", useSched: false });
+    const s = run(noSched, [], { absenceDeduct: true });
+    expect(s.absence?.days).toEqual([]);
+    expect(s.notes.join(" ")).toContain("요일별 근무표가 없어 결근을 자동으로 찾지 못했습니다");
+    expect(run(cfg({ wage: "12000" }), []).absence).toBeUndefined();
   });
 });

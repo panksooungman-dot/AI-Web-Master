@@ -10,7 +10,7 @@ export async function GET(request: Request) {
     const denied = requireAdmin(request);
     if (denied) return denied;
     const s = await loadPayrollSettings(getStore());
-    return json({ ok: true, rates: s.rates, autoRates: s.autoRates !== false, deductBreak: s.deductBreak, premiumPay: s.premiumPay === true, premiumRate: s.premiumRate ?? 1.5 });
+    return json({ ok: true, rates: s.rates, autoRates: s.autoRates !== false, deductBreak: s.deductBreak, premiumPay: s.premiumPay === true, premiumRate: s.premiumRate ?? 1.5, absenceDeduct: s.absenceDeduct === true });
   });
 }
 
@@ -25,7 +25,7 @@ export async function PUT(request: Request) {
     const cur = await loadPayrollSettings(store);
     const parsed = parsePayrollSettings(body.body, cur);
     if (!parsed.ok) return fail(400, parsed.error);
-    await store.putPayrollSettings({ ...parsed.value, updatedAt: new Date().toISOString() });
-    return json({ ok: true, rates: parsed.value.rates, autoRates: parsed.value.autoRates, deductBreak: parsed.value.deductBreak, premiumPay: parsed.value.premiumPay, premiumRate: parsed.value.premiumRate });
+    await store.putPayrollSettings({ ...cur, ...parsed.value, updatedAt: new Date().toISOString() }); // 미리 지정한 휴무일(leaveDays)은 그대로 둔다
+    return json({ ok: true, rates: parsed.value.rates, autoRates: parsed.value.autoRates, deductBreak: parsed.value.deductBreak, premiumPay: parsed.value.premiumPay, premiumRate: parsed.value.premiumRate, absenceDeduct: parsed.value.absenceDeduct });
   });
 }

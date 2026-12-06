@@ -45,6 +45,12 @@ export interface PayrollSettingsRecord {
   premiumPay?: boolean;
   /** 수당 배율(1.0배 또는 법정 가산 1.5배). 없으면 1.5배. */
   premiumRate?: 1 | 1.5;
+  /** 월급제 결근 공제를 기본으로 켤지. 없으면 끈 것으로 본다. */
+  absenceDeduct?: boolean;
+  /** 사업주가 미리 지정한 직원별 휴무일(제출 id → YYYY-MM-DD 목록). 결근 공제에서 자동으로 제외된다. */
+  leaveDays?: Record<string, string[]>;
+  /** 직원(계약 제출 id)별 소득세율(%). 없으면 기본 3%(지방소득세 포함 3.3%), 0이면 공제하지 않는다. */
+  incomeTaxRates?: Record<string, number>;
   updatedAt: string;
 }
 

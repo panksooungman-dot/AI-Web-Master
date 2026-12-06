@@ -1,6 +1,6 @@
 import { calc, schedOf } from "./calc";
 import { csvCell } from "./clock-summary";
-import { buildSheet, fmtMin, kst, monthLabel, monthRange, pairShifts, type SheetConfig, type SheetEvent } from "./clock-sheet";
+import { buildSheet, fmtMin, kst, monthLabel, monthRange, pairShifts, type DayRow, type SheetConfig, type SheetEvent } from "./clock-sheet";
 import { esc, nh, num, won } from "./format";
 import type { ContractConfig } from "./types";
 
@@ -31,6 +31,9 @@ export interface PayrollRates {
   localTax: number;
 }
 
+/** 직원별로 따로 정하지 않았을 때 쓰는 소득세율(%). 지방소득세(소득세의 10%)가 따로 붙어 합계 3.3%가 된다. */
+export const DEFAULT_INCOME_TAX_RATE = 3;
+
 export const emptyRates = (): PayrollRates => ({ pension: 0, health: 0, ltc: 0, employment: 0, localTax: 10 });
 
 export type OverrideKey = "pension" | "health" | "ltc" | "employment" | "incomeTax" | "localTax";
@@ -60,6 +63,11 @@ export interface PayrollInput {
   premium?: boolean;
   /** 이 명세서의 수당 배율. 없으면 급여 설정의 기본값(premiumRate)을 따른다. */
   premiumRate?: PremiumRate;
+  /**
+   * 월급제 결근 공제. 근무표상 출근해야 하는 날 출퇴근 기록이 없으면 결근으로 보고 그날 임금을 뺀다.
+   * leaveDates는 사업주와 합의한 휴무·병가 등 결근으로 보지 않을 날짜(YYYY-MM-DD)다.
+   */
+  absence?: { enabled?: boolean; leaveDates?: string[]; weeklyHoliday?: boolean };
 }
 
 /**
@@ -95,6 +103,18 @@ export interface PayStatement {
   errors: string[];
   /** 알아 두면 좋은 안내. */
   notes: string[];
+  /** 월급제의 결근 후보(근무표상 출근일인데 기록이 없는 날)와 공제 여부. 근무표가 없거나 시급제면 없다. */
+  absence?: { on: boolean; weeklyHoliday: boolean; days: AbsenceDay[] };
+}
+
+export interface AbsenceDay {
+  date: string;
+  /** 그날의 소정근로시간(분) */
+  min: number;
+  /** 합의된 휴무·병가로 표시해 공제에서 뺀 날 */
+  leave: boolean;
+  /** 사업주가 급여 화면에서 미리 지정해 둔 휴무일(명세서에서는 바꾸지 않는다) */
+  registered?: boolean;
 }
 
 const DAY_MS = 86_400_000;
@@ -199,11 +219,47 @@ function overtimeFromSheet(rows: { workedMin: number; scheduledMin: number }[], 
   return { overtimeMin, offDayMin };
 }
 
+/** 통상시급: 시급제는 계약 시급, 월급제는 (기본급+고정수당) ÷ 월 소정근로시간. 구할 수 없으면 ordinary 0. */
+function ordinaryHourly(config: PayrollConfig, monthly: boolean): { ordinary: number; basis: string; weekHours: number } {
+  const weekHours = calc(config).weekMin / 60;
+  if (!monthly) {
+    const ordinary = num(config.wage);
+    return { ordinary, basis: `통상시급 ${won(ordinary)}`, weekHours };
+  }
+  const fixedMonthly = num(config.basePay) + (Array.isArray(config.allow) ? config.allow : []).reduce((t, al) => t + (al?.n ? num(al?.a) : 0), 0);
+  const paidHours = monthlyPaidHours(weekHours);
+  if (fixedMonthly <= 0 || paidHours <= 0) return { ordinary: 0, basis: "", weekHours };
+  const ordinary = Math.round(fixedMonthly / paidHours);
+  return { ordinary, basis: `통상시급 ${won(ordinary)}(= (기본급+고정수당) ${won(fixedMonthly)} ÷ 월 소정근로시간 ${nh(Math.round(paidHours * 10) / 10)}시간)`, weekHours };
+}
+
+/** 결근 후보: 근무표상 출근해야 하는 날(근로 기간 안, 오늘 이전)인데 출퇴근 기록이 하나도 없는 날. 요일별 근무표가 없으면 찾을 수 없다. */
+function absenceCandidates(rows: DayRow[], config: PayrollConfig, today?: string): { date: string; min: number }[] {
+  if (!config.useSched) return [];
+  return rows
+    .filter((r) => {
+      if (r.scheduledMin <= 0 || r.shifts.length > 0) return false;
+      if (isYmd(config.start) && r.date < config.start) return false;
+      if (config.termType === "fixed" && isYmd(config.end) && r.date > config.end) return false;
+      if (isYmd(today) && r.date > today) return false;
+      return true;
+    })
+    .map((r) => ({ date: r.date, min: r.scheduledMin }));
+}
+
 export interface ComputeArgs {
   /** 급여 설정의 "연장·야간·휴일 수당 계산" 기본값. 명세서 입력(input.premium)이 있으면 그쪽이 우선한다. */
   premiumPay?: boolean;
   /** 급여 설정의 기본 배율. 명세서 입력(input.premiumRate)이 있으면 그쪽이 우선한다. */
   premiumRate?: PremiumRate;
+  /** 급여 설정의 "결근 공제" 기본값. 명세서 입력(input.absence.enabled)이 있으면 그쪽이 우선한다. */
+  absenceDeduct?: boolean;
+  /** 사업주가 미리 지정한 이 직원의 휴무일(YYYY-MM-DD). 명세서에서 고른 휴무·병가와 합쳐 결근에서 뺀다. */
+  leaveDates?: string[];
+  /** 이 직원의 소득세율(%). 0보다 크면 총지급액에 곱해 소득세를 자동 계산한다(지방소득세는 그 10%가 따로 붙는다). 명세서에서 직접 넣은 소득세 금액이 있으면 그쪽이 우선한다. */
+  incomeTaxRate?: number;
+  /** 오늘(한국 날짜 YYYY-MM-DD). 아직 오지 않은 날은 결근으로 세지 않는다. 없으면 이 달 전체를 지난 것으로 본다. */
+  today?: string;
   month: string;
   events: SheetEvent[];
   config: PayrollConfig;
@@ -282,20 +338,7 @@ export function computePayroll(a: ComputeArgs): PayStatement {
     const detected = overtimeFromSheet(sheet.rows, config).overtimeMin;
     if (detected > 0) notes.push(`계약서의 하루 소정근로시간을 넘긴 근무가 ${fmtMin(detected)} 있지만 연장·야간·휴일 수당 계산이 꺼져 있어 더하지 않았습니다. 지급하려면 '연장·야간·휴일 수당 계산'을 켜세요.`);
   } else {
-    const weekHours = calc(config).weekMin / 60;
-    let ordinary = 0; // 통상시급
-    let ordinaryBasis = "";
-    if (monthly) {
-      const fixedMonthly = num(config.basePay) + (Array.isArray(config.allow) ? config.allow : []).reduce((t, al) => t + (al?.n ? num(al?.a) : 0), 0);
-      const paidHours = monthlyPaidHours(weekHours);
-      if (fixedMonthly > 0 && paidHours > 0) {
-        ordinary = Math.round(fixedMonthly / paidHours);
-        ordinaryBasis = `통상시급 ${won(ordinary)}(= (기본급+고정수당) ${won(fixedMonthly)} ÷ 월 소정근로시간 ${nh(Math.round(paidHours * 10) / 10)}시간)`;
-      }
-    } else {
-      ordinary = num(config.wage);
-      ordinaryBasis = `통상시급 ${won(ordinary)}`;
-    }
+    const { ordinary, basis: ordinaryBasis } = ordinaryHourly(config, monthly);
     const hrs = input.hours ?? {};
     const auto = overtimeFromSheet(sheet.rows, config);
     const overtimeMin = hrs.overtime !== undefined ? Math.round(hrs.overtime * 60) : auto.overtimeMin;
@@ -336,6 +379,49 @@ export function computePayroll(a: ComputeArgs): PayStatement {
     if (noExtra.length) notes.push(`수당 배율이 1.0배라 추가로 더할 금액이 없는 항목: ${noExtra.join(", ")}. 이 시간의 임금은 ${monthly ? "월급" : "기본급"}에 이미 포함되어 있습니다.`);
   }
 
+  // 월급제 결근 공제: 근무표상 출근일인데 기록이 없는 날을 찾아, 합의된 휴무·병가를 뺀 나머지를 무노동 무임금으로 공제한다.
+  let absenceInfo: PayStatement["absence"];
+  if (monthly) {
+    const cands = absenceCandidates(sheet.rows, config, a.today);
+    const abs = input.absence ?? {};
+    const registered = new Set((a.leaveDates ?? []).filter(isYmd));
+    const leave = new Set([...(abs.leaveDates ?? []).filter(isYmd), ...registered]);
+    const days: AbsenceDay[] = cands.map((c) => ({ ...c, leave: leave.has(c.date), ...(registered.has(c.date) ? { registered: true } : {}) }));
+    const on = abs.enabled ?? a.absenceDeduct ?? false;
+    const weeklyHoliday = abs.weeklyHoliday ?? true;
+    absenceInfo = { on, weeklyHoliday, days };
+    const absent = days.filter((d) => !d.leave);
+    const md = (d: string) => d.slice(5).replace("-", "/");
+    if (!config.useSched) {
+      if (on) notes.push("계약서에 요일별 근무표가 없어 결근을 자동으로 찾지 못했습니다. 결근 공제가 필요하면 '기타 공제'에 직접 넣어 주세요.");
+    } else if (!on) {
+      if (absent.length) notes.push(`근무표상 출근일인데 기록이 없는 날이 ${absent.length}일(${absent.map((d) => md(d.date)).join(", ")}) 있지만 결근 공제가 꺼져 있어 공제하지 않았습니다. 합의되지 않은 결근이면 '결근 공제'를 켜세요.`);
+    } else if (absent.length) {
+      const { ordinary, basis: ordinaryBasis, weekHours } = ordinaryHourly(config, true);
+      if (ordinary <= 0) {
+        notes.push("결근 공제: 통상시급을 계산할 수 없어(월 기본급·근무시간이 계약서에 없음) 자동 계산하지 못했습니다. '기타 공제'에 직접 넣어 주세요.");
+      } else {
+        const dayPay = absent.reduce((t, d) => t + Math.round((ordinary * d.min) / 60), 0);
+        const weeks = new Set(absent.map((d) => addDays(d.date, -sheet.rows.find((r) => r.date === d.date)!.dow)));
+        const holidayHours = weekHours >= 15 ? (Math.min(weekHours, 40) / 40) * 8 : 0;
+        const holidayPay = weeklyHoliday && holidayHours > 0 ? weeks.size * Math.round(ordinary * holidayHours) : 0;
+        const gross0 = earnings.reduce((t, l) => t + l.amount, 0);
+        const total = Math.min(dayPay + holidayPay, Math.max(0, gross0));
+        if (total > 0) {
+          const dayText = absent.map((d) => `${md(d.date)}(${fmtMin(d.min)})`).join(", ");
+          earnings.push({
+            key: "absence",
+            label: "결근 공제",
+            amount: -total,
+            basis: `${ordinaryBasis} × 결근 ${absent.length}일 ${dayText}${holidayPay > 0 ? ` + 결근한 ${weeks.size}주의 주휴수당 ${won(holidayPay)}(주휴 ${nh(holidayHours)}시간)` : ""}${dayPay + holidayPay > gross0 ? " (지급액을 넘지 않게 조정)" : ""} — 무노동 무임금`,
+          });
+          notes.push(`결근 ${absent.length}일(${absent.map((d) => md(d.date)).join(", ")})을 공제했습니다. 연차·합의된 휴무·병가 등은 아래 목록에서 '합의된 휴무·병가'로 체크하면 공제하지 않습니다.`);
+        }
+      }
+    }
+    if (days.some((d) => d.leave)) notes.push(`합의된 휴무·병가로 표시해 공제하지 않은 날: ${days.filter((d) => d.leave).map((d) => md(d.date)).join(", ")}`);
+  }
+
   input.extraEarnings.forEach((x, i) => x.amount > 0 && earnings.push({ key: `extra-e${i}`, label: x.label || "기타 지급", amount: x.amount, basis: "사업주 입력" }));
   const gross = earnings.reduce((t, l) => t + l.amount, 0);
 
@@ -363,8 +449,11 @@ export function computePayroll(a: ComputeArgs): PayStatement {
   const offIns = (["pen", "hlt", "emp"] as const).filter((k) => !insFlag(k)).map((k) => ({ pen: "국민연금", hlt: "건강보험", emp: "고용보험" })[k]);
   if (offIns.length) notes.push(`계약서에서 미적용으로 표시된 보험: ${offIns.join(", ")} (공제하지 않음)`);
 
-  const tax = pick("incomeTax", 0);
-  if (tax > 0) deductions.push({ key: "incomeTax", label: "소득세", amount: tax, basis: "사업주가 직접 입력한 금액" });
+  const taxRate = a.incomeTaxRate !== undefined && Number.isFinite(a.incomeTaxRate) && a.incomeTaxRate > 0 ? a.incomeTaxRate : 0;
+  const taxAuto = taxRate > 0 ? floor10((gross * taxRate) / 100) : 0;
+  const tax = pick("incomeTax", taxAuto);
+  if (tax > 0) deductions.push({ key: "incomeTax", label: "소득세", amount: tax, basis: typeof ov.incomeTax === "number" || taxRate <= 0 ? "사업주가 직접 입력한 금액" : `총지급액 ${won(gross)} × 소득세율 ${pct(taxRate)} (10원 미만 절사)` });
+  if (taxRate > 0 && typeof ov.incomeTax !== "number" && tax > 0) notes.push(`소득세는 소득세율 ${pct(taxRate)}로 자동 계산했습니다(지방소득세 ${pct(rates.localTax)} 별도, 합계 ${pct(Math.round(taxRate * (100 + rates.localTax)) / 100)}). 실제 원천징수 금액과 다르면 아래에서 직접 입력해 고치세요.`);
   const localAuto = floor10((tax * rates.localTax) / 100);
   const local = pick("localTax", tax > 0 ? localAuto : 0);
   if (local > 0) deductions.push({ key: "localTax", label: "지방소득세", amount: local, basis: typeof ov.localTax === "number" ? "사업주가 직접 입력한 금액" : `소득세 ${won(tax)} × ${pct(rates.localTax)} (10원 미만 절사)` });
@@ -383,6 +472,7 @@ export function computePayroll(a: ComputeArgs): PayStatement {
     blocking,
     errors,
     notes,
+    ...(absenceInfo ? { absence: absenceInfo } : {}),
   };
 }
 
@@ -434,7 +524,7 @@ export function payslipHTML(s: PayStatement, m: PayslipMeta): string {
 export function payrollCsv(list: { name: string; month: string; payDate: string; revision: number; statement: PayStatement }[]): string {
   const E = (s: PayStatement, pred: (k: string) => boolean) => s.earnings.filter((l) => pred(l.key)).reduce((t, l) => t + l.amount, 0);
   const D = (s: PayStatement, pred: (k: string) => boolean) => s.deductions.filter((l) => pred(l.key)).reduce((t, l) => t + l.amount, 0);
-  const header = ["직원", "귀속 월", "지급일", "확정 차수", "기본급·고정수당", "주휴수당", "연장·야간·휴일수당", "기타 지급", "총지급액", "국민연금", "건강보험", "장기요양보험", "고용보험", "소득세", "지방소득세", "기타 공제", "공제 총액", "실수령액"];
+  const header = ["직원", "귀속 월", "지급일", "확정 차수", "기본급·고정수당(결근 공제 반영)", "주휴수당", "연장·야간·휴일수당", "기타 지급", "총지급액", "국민연금", "건강보험", "장기요양보험", "고용보험", "소득세", "지방소득세", "기타 공제", "공제 총액", "실수령액"];
   const rows = list.map((r) => {
     const s = r.statement;
     return [
@@ -442,7 +532,7 @@ export function payrollCsv(list: { name: string; month: string; payDate: string;
       r.month,
       r.payDate,
       r.revision,
-      E(s, (k) => k === "base" || k.startsWith("allow:")),
+      E(s, (k) => k === "base" || k.startsWith("allow:") || k === "absence"),
       E(s, (k) => k === "holiday"),
       E(s, (k) => k === "overtime" || k === "night" || k === "holidaywork"),
       E(s, (k) => k.startsWith("extra-e")),

@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import Image from "next/image";
 import { LinkButton } from "@cnbiz/ui";
 import type { MenuItem } from "@/lib/content";
-import { RESERVATION_HREF } from "@/lib/site-config";
+import { CONTACT, RESERVATION_HREF } from "@/lib/site-config";
 
 /**
  * 메뉴 한 가지의 사진·이름·가격·전체 설명을 팝업으로 보여 준다. 목록에서는 설명이 잘려 보이는 모바일에서 쓴다.
@@ -35,6 +35,7 @@ export function MenuDetailModal({ item, onClose }: { item: MenuItem; onClose: ()
   }, [onClose]);
 
   const name = item.name ?? "";
+  const booking = CONTACT.naverBookingUrl;
 
   return createPortal(
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4" onClick={onClose}>
@@ -75,11 +76,17 @@ export function MenuDetailModal({ item, onClose }: { item: MenuItem; onClose: ()
           )}
           {item.description && <p className="text-base leading-relaxed text-foreground">{item.description}</p>}
 
-          {/* 메뉴를 보다가 바로 예약으로 이어지도록 예약 안내 페이지(네이버 예약·전화)로 안내한다. */}
+          {/* 메뉴를 보다가 바로 예약할 수 있도록 네이버 예약(새 탭)으로 곧장 연결한다. 네이버 예약 주소가 없을 때만 예약 안내 페이지로 보낸다. */}
           <div className="border-t border-secondary pt-4">
-            <LinkButton href={RESERVATION_HREF} className="w-full">
-              예약하기
-            </LinkButton>
+            {booking ? (
+              <LinkButton href={booking} target="_blank" rel="noreferrer" className="w-full">
+                네이버 예약하기
+              </LinkButton>
+            ) : (
+              <LinkButton href={RESERVATION_HREF} className="w-full">
+                예약하기
+              </LinkButton>
+            )}
           </div>
         </div>
       </div>

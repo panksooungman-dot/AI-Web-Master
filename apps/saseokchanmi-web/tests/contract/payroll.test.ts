@@ -18,8 +18,8 @@ const weekdays = (start: string, over: Parameters<typeof buildConfig>[1] = {}) =
   const sched = base.sched.map((d, i) => (i < 5 ? { ...d, t: "work" as const, s: "10:00", e: "14:00", bs: "", be: "" } : { ...d, t: i === 6 ? ("week" as const) : ("off" as const), s: "", e: "", bs: "", be: "" }));
   return cfg({ wage: "12000", useSched: true, start, sched, holiday: "separate", ...over });
 };
-const run = (config: PayrollConfig, events: SheetEvent[], over: Partial<{ rates: PayrollRates; input: PayrollInput; minWage: number; month: string; premiumPay: boolean }> = {}) =>
-  computePayroll({ month: over.month ?? "2026-11", events, config, deductBreak: false, premiumPay: over.premiumPay, minWage: over.minWage ?? 10320, rates: over.rates ?? emptyRates(), input: over.input ?? emptyInput() });
+const run = (config: PayrollConfig, events: SheetEvent[], over: Partial<{ rates: PayrollRates; input: PayrollInput; minWage: number; month: string; premiumPay: boolean; premiumRate: 1 | 1.5 }> = {}) =>
+  computePayroll({ month: over.month ?? "2026-11", events, config, deductBreak: false, premiumPay: over.premiumPay, premiumRate: over.premiumRate, minWage: over.minWage ?? 10320, rates: over.rates ?? emptyRates(), input: over.input ?? emptyInput() });
 const RATES: PayrollRates = { pension: 4.5, health: 3.5, ltc: 12.95, employment: 0.9, localTax: 10 };
 
 describe("시급제 기본급·주휴수당", () => {
@@ -263,6 +263,29 @@ describe("연장·야간·휴일 근무 수당", () => {
     const s = runP(c, [], { input: { ...emptyInput(), hours: { night: 2 } } });
     expect(line(s, "night")).toBeUndefined();
     expect(s.notes.join(" ")).toContain("통상시급을 계산할 수 없어");
+  });
+  it("배율 1.0배: 시급제는 이미 기본급에 든 시간이라 추가 금액 없이 안내만 한다", () => {
+    const s = runP(hourly(), shift("2026-11-02", "10:00", "16:00"), { premiumRate: 1, input: { ...emptyInput(), hours: { night: 2 } } });
+    expect(line(s, "overtime")).toBeUndefined();
+    expect(line(s, "night")).toBeUndefined();
+    expect(s.gross).toBe(72000); // 6시간 × 12,000
+    expect(s.notes.join(" ")).toContain("배율이 1.0배라 추가로 더할 금액이 없는 항목: 연장근무수당(2시간), 야간근무수당(2시간)");
+  });
+  it("배율 1.0배: 월급제는 월급 밖의 연장·휴일 시간을 통상시급 1.0배로 지급하고 야간 가산은 없다", () => {
+    const ordinary = Math.round(3300000 / (((40 + 8) * 365) / 7 / 12));
+    const s = runP(monthlyCfg(), shift("2026-11-02", "09:00", "19:00"), { premiumRate: 1, input: { ...emptyInput(), hours: { holiday: 3, night: 2 } } });
+    expect(line(s, "overtime")?.amount).toBe(Math.round(ordinary * 1 * 2));
+    expect(line(s, "holidaywork")?.amount).toBe(Math.round(ordinary * 1 * 3));
+    expect(line(s, "night")).toBeUndefined();
+    expect(line(s, "overtime")?.basis).toContain("× 1배 ×");
+    expect(s.notes.join(" ")).toContain("1.0배(일한 시간의 임금)");
+  });
+  it("명세서에서 고른 배율이 급여 설정의 기본 배율보다 우선한다", () => {
+    const events = shift("2026-11-02", "10:00", "16:00");
+    const a = runP(hourly(), events, { premiumRate: 1, input: { ...emptyInput(), premiumRate: 1.5 } });
+    expect(line(a, "overtime")?.amount).toBe(12000);
+    const b = runP(hourly(), events, { premiumRate: 1.5, input: { ...emptyInput(), premiumRate: 1 } });
+    expect(line(b, "overtime")).toBeUndefined();
   });
   it("설정이 꺼져 있으면(기본) 계산하지 않고, 넘긴 근무가 있었다고만 안내한다", () => {
     const events = shift("2026-11-02", "10:00", "16:00");

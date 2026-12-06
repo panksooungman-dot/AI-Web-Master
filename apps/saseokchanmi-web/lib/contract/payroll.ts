@@ -9,7 +9,7 @@ import type { ContractConfig } from "./types";
  * 출퇴근 기록과 계약서 내용(시급·월급·고정수당·주휴수당·4대보험 적용 여부)으로 한 달 급여를 계산한다.
  *
  * 월급제는 근로 개시일·계약 종료일이 이 달 중간이면 달력일수로 일할 계산한다(결근은 자동으로 깎지 않는다).
- * 연장·야간·휴일 가산수당은 사업주가 정한 가산율(1.5배, PREMIUM_RATE)로 계산한다. 상시 근로자 5인 미만 사업장은
+ * 연장·야간·휴일 근무 수당은 사업주가 고른 배율(1.0배 또는 법정 가산 1.5배)로 계산한다. 상시 근로자 5인 미만 사업장은
  * 법적 의무가 아니라 사업주 선택에 따른 지급이다. 연장 시간은 출퇴근 기록에서 자동으로 구하고, 야간·휴일 시간은 직접 입력한다.
  * 공제율은 사업주가 설정한 값만 쓴다(코드에 요율을 넣지 않는다). 모든 금액은 명세서에서 직접 조정할 수 있다.
  * 이 계산은 사업주가 급여를 정리하는 데 쓰는 도구이며, 확정 급여는 노무사·급여 프로그램으로 확인해야 한다.
@@ -58,10 +58,18 @@ export interface PayrollInput {
   hours?: { overtime?: number; night?: number; holiday?: number };
   /** 이 명세서에서 연장·야간·휴일 수당을 계산할지. 없으면 급여 설정의 기본값(premiumPay)을 따른다. */
   premium?: boolean;
+  /** 이 명세서의 수당 배율. 없으면 급여 설정의 기본값(premiumRate)을 따른다. */
+  premiumRate?: PremiumRate;
 }
 
-/** 연장·야간·휴일 근무 수당 배율(통상임금의 1.5배). */
-export const PREMIUM_RATE = 1.5;
+/**
+ * 연장·야간·휴일 근무 수당 배율. 1.5배는 근로기준법의 법정 가산율이고, 1.0배는 가산 없이 일한 시간의 임금만 주는 방식이다.
+ * 상시 5인 미만 사업장은 가산(1.5배)이 법적 의무가 아니다.
+ */
+export type PremiumRate = 1 | 1.5;
+export const PREMIUM_RATES: readonly PremiumRate[] = [1, 1.5];
+export const DEFAULT_PREMIUM_RATE: PremiumRate = 1.5;
+export const isPremiumRate = (v: unknown): v is PremiumRate => v === 1 || v === 1.5;
 
 export const emptyInput = (): PayrollInput => ({ payDate: "", extraEarnings: [], extraDeductions: [], override: {}, ack: false });
 
@@ -194,6 +202,8 @@ function overtimeFromSheet(rows: { workedMin: number; scheduledMin: number }[], 
 export interface ComputeArgs {
   /** 급여 설정의 "연장·야간·휴일 수당 계산" 기본값. 명세서 입력(input.premium)이 있으면 그쪽이 우선한다. */
   premiumPay?: boolean;
+  /** 급여 설정의 기본 배율. 명세서 입력(input.premiumRate)이 있으면 그쪽이 우선한다. */
+  premiumRate?: PremiumRate;
   month: string;
   events: SheetEvent[];
   config: PayrollConfig;
@@ -292,14 +302,21 @@ export function computePayroll(a: ComputeArgs): PayStatement {
     const nightMin = Math.round((hrs.night ?? 0) * 60);
     const holidayMin = Math.round((hrs.holiday ?? 0) * 60);
     // 시급제: 가산분(배율-1)만, 월급제: 연장·휴일은 전체 배율, 야간은 가산분만(야간 시간 자체는 월급·연장수당에 포함)
-    const premium = PREMIUM_RATE - 1;
-    const rateOf = (kind: "overtime" | "night" | "holiday"): number => (monthly && kind !== "night" ? PREMIUM_RATE : premium);
+    const RATE: PremiumRate = input.premiumRate ?? a.premiumRate ?? DEFAULT_PREMIUM_RATE;
+    const premium = RATE - 1;
+    const rateOf = (kind: "overtime" | "night" | "holiday"): number => (monthly && kind !== "night" ? RATE : premium);
     const rateText = (kind: "overtime" | "night" | "holiday"): string =>
-      rateOf(kind) === PREMIUM_RATE ? `${PREMIUM_RATE}배` : `가산분 ${premium}배(근무한 ${kind === "night" ? "야간 " : ""}시간의 1.0배는 ${monthly ? "월급·연장수당" : "기본급"}에 포함)`;
+      rateOf(kind) === RATE ? `${RATE}배` : `가산분 ${premium}배(근무한 ${kind === "night" ? "야간 " : ""}시간의 1.0배는 ${monthly ? "월급·연장수당" : "기본급"}에 포함)`;
+    const noExtra: string[] = [];
     const add = (kind: "overtime" | "night" | "holiday", key: string, label: string, min: number, source: string) => {
       if (min <= 0) return;
       if (ordinary <= 0) {
         notes.push(`${label}: 통상시급을 계산할 수 없어(시급 또는 월 기본급·근무시간이 계약서에 없음) 자동 계산하지 못했습니다. '기타 지급'에 직접 넣어 주세요.`);
+        return;
+      }
+      if (rateOf(kind) <= 0) {
+        // 배율 1.0배: 일한 시간의 임금은 이미 기본급(시급제)·월급(야간)에 들어 있어 더할 가산분이 없다.
+        noExtra.push(`${label}(${fmtMin(min)})`);
         return;
       }
       earnings.push({ key, label, amount: Math.round(ordinary * rateOf(kind) * (min / 60)), basis: `${ordinaryBasis} × ${rateText(kind)} × ${fmtMin(min)} (${source})` });
@@ -310,8 +327,13 @@ export function computePayroll(a: ComputeArgs): PayStatement {
     if (hrs.overtime === undefined && overtimeMin > 0) notes.push("연장 시간은 출퇴근 기록에서 약정한 하루 소정근로시간을 넘겨 일한 부분을 자동으로 센 값입니다. 실제와 다르면 '가산수당 시간'에 직접 입력하세요.");
     if (hrs.overtime === undefined && auto.offDayMin > 0) notes.push(`근무표에 없는 날의 근무가 ${fmtMin(auto.offDayMin)} 있습니다. 휴일근무에 해당하면 '가산수당 시간'의 휴일 시간에 입력하세요(자동으로 가산하지 않습니다).`);
     if (earnings.some((l) => l.key === "overtime" || l.key === "night" || l.key === "holidaywork")) {
-      notes.push(`연장·야간·휴일 근무 수당은 통상임금의 ${PREMIUM_RATE}배로 계산했습니다. 상시 근로자 5인 미만 사업장은 법적 의무가 아니라 사업주 설정에 따른 지급입니다.`);
+      notes.push(
+        RATE === 1.5
+          ? "연장·야간·휴일 근무 수당은 법정 가산율인 통상임금의 1.5배로 계산했습니다. 상시 근로자 5인 미만 사업장은 가산이 법적 의무가 아니라 사업주 설정에 따른 지급입니다."
+          : "연장·야간·휴일 근무 수당은 가산 없이 통상임금의 1.0배(일한 시간의 임금)로 계산했습니다. 상시 근로자 5인 미만 사업장은 가산(1.5배)이 법적 의무가 아닙니다.",
+      );
     }
+    if (noExtra.length) notes.push(`수당 배율이 1.0배라 추가로 더할 금액이 없는 항목: ${noExtra.join(", ")}. 이 시간의 임금은 ${monthly ? "월급" : "기본급"}에 이미 포함되어 있습니다.`);
   }
 
   input.extraEarnings.forEach((x, i) => x.amount > 0 && earnings.push({ key: `extra-e${i}`, label: x.label || "기타 지급", amount: x.amount, basis: "사업주 입력" }));

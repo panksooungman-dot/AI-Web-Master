@@ -43,6 +43,8 @@ export interface PayrollSettingsRecord {
   deductBreak: boolean;
   /** 연장·야간·휴일 근무 수당을 계산할지(통상임금의 1.5배). 없으면 계산하지 않는다(상시 5인 미만 사업장은 법적 의무가 아니다). */
   premiumPay?: boolean;
+  /** 수당 배율(1.0배 또는 법정 가산 1.5배). 없으면 1.5배. */
+  premiumRate?: 1 | 1.5;
   updatedAt: string;
 }
 

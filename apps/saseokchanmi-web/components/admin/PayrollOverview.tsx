@@ -6,12 +6,12 @@ import { adminApi } from "@/lib/contract/client/api";
 import { MonthStepper } from "./MonthStepper";
 import { isMonth, monthLabel, toKstLocal } from "@/lib/contract/clock-sheet";
 import { won } from "@/lib/contract/format";
-import { payrollCsv, type PayrollRates } from "@/lib/contract/payroll";
+import { payrollCsv, type PayrollRates, type PremiumRate } from "@/lib/contract/payroll";
 import type { PayslipRecord } from "@/lib/contract/server/store";
 import { Badge, btnOutline, btnPrimary, Field, inputCls, Notice, Panel } from "./ui";
 
 type Row = { id: string; name: string; status: "confirmed" | "draft"; gross: number; net: number; blocking: number; revision: number; payDate: string; payslip: PayslipRecord | null };
-type Data = { month: string; rows: Row[]; rates: PayrollRates; autoRates: boolean; statutory: PayrollRates | null; deductBreak: boolean; premiumPay: boolean };
+type Data = { month: string; rows: Row[]; rates: PayrollRates; autoRates: boolean; statutory: PayrollRates | null; deductBreak: boolean; premiumPay: boolean; premiumRate: PremiumRate };
 const nowKstMonth = () => toKstLocal(new Date().toISOString()).slice(0, 7);
 
 const RATE_FIELDS: { key: keyof PayrollRates; label: string; hint: string }[] = [
@@ -30,6 +30,7 @@ export function PayrollOverview({ initialMonth }: { initialMonth?: string }) {
   const [rates, setRates] = useState<Record<keyof PayrollRates, string>>({ pension: "", health: "", ltc: "", employment: "", localTax: "" });
   const [deductBreak, setDeductBreak] = useState(true);
   const [premiumPay, setPremiumPay] = useState(false);
+  const [premiumRate, setPremiumRate] = useState<PremiumRate>(1.5);
   const [autoRates, setAutoRates] = useState(true);
   const [notice, setNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -43,6 +44,7 @@ export function PayrollOverview({ initialMonth }: { initialMonth?: string }) {
       setRates(Object.fromEntries(Object.entries(r.rates).map(([k, v]) => [k, String(v)])) as Record<keyof PayrollRates, string>);
       setDeductBreak(r.deductBreak);
       setPremiumPay(r.premiumPay);
+      setPremiumRate(r.premiumRate === 1 ? 1 : 1.5);
       setAutoRates(r.autoRates);
     } else {
       setData(null);
@@ -68,7 +70,7 @@ export function PayrollOverview({ initialMonth }: { initialMonth?: string }) {
       parsed[f.key] = v;
     }
     setSaving(true);
-    const r = await adminApi("/api/admin/payroll/settings", { method: "PUT", body: { ...(locked ? {} : { rates: parsed }), autoRates, deductBreak, premiumPay } });
+    const r = await adminApi("/api/admin/payroll/settings", { method: "PUT", body: { ...(locked ? {} : { rates: parsed }), autoRates, deductBreak, premiumPay, premiumRate } });
     setSaving(false);
     if (!r.ok) return setNotice({ tone: "error", text: r.error });
     setNotice({ tone: "ok", text: "급여 설정을 저장했습니다. 이미 확정된 명세서는 바뀌지 않고, 앞으로 계산하는 급여부터 적용됩니다." });
@@ -204,8 +206,17 @@ export function PayrollOverview({ initialMonth }: { initialMonth?: string }) {
           <div className="space-y-1">
             <label htmlFor="premium-pay" className="flex items-center gap-2 text-sm text-foreground">
               <input id="premium-pay" type="checkbox" checked={premiumPay} onChange={(e) => setPremiumPay(e.target.checked)} className="h-4 w-4 accent-[var(--primary)]" />
-              연장·야간·휴일 근무 수당을 계산합니다 (통상임금의 1.5배)
+              연장·야간·휴일 근무 수당을 계산합니다
             </label>
+            <div className="flex flex-wrap items-center gap-2 pl-6">
+              <label htmlFor="premium-rate" className="text-sm text-foreground">
+                수당 배율
+              </label>
+              <select id="premium-rate" className={`${inputCls} max-w-64`} disabled={!premiumPay} value={String(premiumRate)} onChange={(e) => setPremiumRate(e.target.value === "1" ? 1 : 1.5)}>
+                <option value="1.5">1.5배 (법정 가산율)</option>
+                <option value="1">1.0배 (가산 없이 임금만)</option>
+              </select>
+            </div>
             <p className="pl-6 text-xs text-muted">상시 근로자 5인 미만 사업장은 법적 의무가 아니라서 기본은 꺼져 있습니다. 켜면 명세서마다 연장(출퇴근 기록으로 자동)·야간·휴일 시간을 계산하며, 명세서에서 직원·달별로 따로 켜고 끌 수도 있습니다.</p>
           </div>
           <button type="button" className={btnPrimary} disabled={saving} onClick={saveSettings}>

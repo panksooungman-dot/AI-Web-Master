@@ -49,6 +49,8 @@ export interface PayrollSettingsRecord {
   absenceDeduct?: boolean;
   /** 사업주가 미리 지정한 직원별 휴무일(제출 id → YYYY-MM-DD 목록). 결근 공제에서 자동으로 제외된다. */
   leaveDays?: Record<string, string[]>;
+  /** 직원(계약 제출 id)별 소득세율(%). 총지급액에 곱해 소득세를 자동 계산한다. */
+  incomeTaxRates?: Record<string, number>;
   updatedAt: string;
 }
 

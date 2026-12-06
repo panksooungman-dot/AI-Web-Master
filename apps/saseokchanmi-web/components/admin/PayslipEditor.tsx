@@ -26,6 +26,8 @@ type Bundle = {
   absenceDeduct: boolean;
   /** 사업주가 급여 화면에서 미리 지정한 이 직원의 이번 달 휴무일 */
   registeredLeave: string[];
+  /** 급여 화면에서 정한 이 직원의 소득세율(%). 0이면 자동 계산하지 않는다. */
+  incomeTaxRate: number;
   events: SheetEvent[];
   payslip: PayslipRecord | null;
 };
@@ -139,7 +141,7 @@ export function PayslipEditor({ id, month }: { id: string; month: string }) {
 
   const input = useMemo(() => (draft ? inputOf(draft) : null), [draft]);
   const statement = useMemo(
-    () => (bundle && input ? computePayroll({ month, events: bundle.events, config: bundle.config, deductBreak: bundle.deductBreak, premiumPay: bundle.premiumPay, premiumRate: bundle.premiumRate, absenceDeduct: bundle.absenceDeduct, leaveDates: bundle.registeredLeave, today: toKstLocal(new Date().toISOString()).slice(0, 10), minWage: bundle.minWage, rates: bundle.rates, input }) : null),
+    () => (bundle && input ? computePayroll({ month, events: bundle.events, config: bundle.config, deductBreak: bundle.deductBreak, premiumPay: bundle.premiumPay, premiumRate: bundle.premiumRate, absenceDeduct: bundle.absenceDeduct, leaveDates: bundle.registeredLeave, incomeTaxRate: bundle.incomeTaxRate, today: toKstLocal(new Date().toISOString()).slice(0, 10), minWage: bundle.minWage, rates: bundle.rates, input }) : null),
     [bundle, input, month],
   );
   const stored = bundle?.payslip ?? null;
@@ -427,7 +429,7 @@ export function PayslipEditor({ id, month }: { id: string; month: string }) {
               </div>
               <div className="space-y-2">
                 <p className="text-sm font-semibold text-foreground">공제 금액 직접 입력</p>
-                <p className="text-xs text-muted">공단 고지 금액이나 원천징수 금액을 알면 입력하세요. 비워 두면 설정한 공제율로 자동 계산합니다(소득세는 비워 두면 0원).</p>
+                <p className="text-xs text-muted">공단 고지 금액이나 원천징수 금액을 알면 입력하세요. 비워 두면 설정한 공제율로 자동 계산합니다(소득세는 급여 화면에서 이 직원의 소득세율을 정해 두었으면 그 비율로 자동 계산하고, 아니면 비워 두면 0원).</p>
                 <div className="grid gap-3 sm:grid-cols-3">
                   {OVERRIDES.map((o) => (
                     <Field key={o.key} id={`ov-${o.key}`} label={`${o.label} (원)`}>

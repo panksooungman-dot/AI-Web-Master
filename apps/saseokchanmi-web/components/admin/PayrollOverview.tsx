@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { adminApi } from "@/lib/contract/client/api";
+import { IncomeTaxRatePanel } from "./IncomeTaxRatePanel";
 import { LeaveDaysPanel } from "./LeaveDaysPanel";
 import { MonthStepper } from "./MonthStepper";
 import { isMonth, monthLabel, toKstLocal } from "@/lib/contract/clock-sheet";
@@ -12,7 +13,7 @@ import type { PayslipRecord } from "@/lib/contract/server/store";
 import { Badge, btnOutline, btnPrimary, Field, inputCls, Notice, Panel } from "./ui";
 
 type Row = { id: string; name: string; status: "confirmed" | "draft"; gross: number; net: number; blocking: number; revision: number; payDate: string; payslip: PayslipRecord | null };
-type Data = { month: string; rows: Row[]; rates: PayrollRates; autoRates: boolean; statutory: PayrollRates | null; deductBreak: boolean; premiumPay: boolean; premiumRate: PremiumRate; absenceDeduct: boolean; leave: Record<string, string[]> };
+type Data = { month: string; rows: Row[]; rates: PayrollRates; autoRates: boolean; statutory: PayrollRates | null; deductBreak: boolean; premiumPay: boolean; premiumRate: PremiumRate; absenceDeduct: boolean; leave: Record<string, string[]>; taxRates: Record<string, number> };
 const nowKstMonth = () => toKstLocal(new Date().toISOString()).slice(0, 7);
 
 const RATE_FIELDS: { key: keyof PayrollRates; label: string; hint: string }[] = [
@@ -117,6 +118,8 @@ export function PayrollOverview({ initialMonth }: { initialMonth?: string }) {
 
       <LeaveDaysPanel month={month} rows={rows.map((r) => ({ id: r.id, name: r.name }))} leave={data?.leave ?? {}} onChanged={() => void load()} />
 
+      <IncomeTaxRatePanel rows={rows.map((r) => ({ id: r.id, name: r.name }))} rates={data?.taxRates ?? {}} onChanged={() => void load()} />
+
       <Panel
         title={`직원별 급여 · ${rows.length}명`}
         aside={
@@ -176,7 +179,7 @@ export function PayrollOverview({ initialMonth }: { initialMonth?: string }) {
         <ul className="list-disc space-y-1 pl-5 text-sm text-muted">
           <li>상시 근로자 5인 미만 사업장 기준이라 연장·야간·휴일 가산수당은 계산하지 않습니다.</li>
           <li>시급제는 &lsquo;시급 × 실제 근무시간&rsquo;이고, 계약서에서 주휴수당을 별도로 지급하며 요일별 근무표가 있으면 개근한 주마다 주휴수당을 더합니다. 월급제는 계약서의 월급을 그대로 씁니다.</li>
-          <li>4대보험은 아래에서 설정한 공제율로만 계산하며, 계약서에서 미적용으로 표시한 보험은 공제하지 않습니다. 소득세는 직접 입력합니다.</li>
+          <li>4대보험은 아래에서 설정한 공제율로만 계산하며, 계약서에서 미적용으로 표시한 보험은 공제하지 않습니다. 소득세는 위 &lsquo;소득세율&rsquo;을 정해 둔 직원은 총지급액 × 소득세율로 자동 계산하고(지방소득세 별도), 정하지 않은 직원은 명세서에서 직접 입력합니다.</li>
           <li>이 계산은 급여 정리를 돕는 도구입니다. 확정 급여는 노무사나 급여 프로그램으로 한 번 더 확인해 주세요.</li>
         </ul>
       </Panel>

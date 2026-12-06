@@ -253,6 +253,8 @@ export interface ComputeArgs {
   absenceDeduct?: boolean;
   /** 사업주가 미리 지정한 이 직원의 휴무일(YYYY-MM-DD). 명세서에서 고른 휴무·병가와 합쳐 결근에서 뺀다. */
   leaveDates?: string[];
+  /** 이 직원의 소득세율(%). 0보다 크면 총지급액에 곱해 소득세를 자동 계산한다(지방소득세는 그 10%가 따로 붙는다). 명세서에서 직접 넣은 소득세 금액이 있으면 그쪽이 우선한다. */
+  incomeTaxRate?: number;
   /** 오늘(한국 날짜 YYYY-MM-DD). 아직 오지 않은 날은 결근으로 세지 않는다. 없으면 이 달 전체를 지난 것으로 본다. */
   today?: string;
   month: string;
@@ -444,8 +446,11 @@ export function computePayroll(a: ComputeArgs): PayStatement {
   const offIns = (["pen", "hlt", "emp"] as const).filter((k) => !insFlag(k)).map((k) => ({ pen: "국민연금", hlt: "건강보험", emp: "고용보험" })[k]);
   if (offIns.length) notes.push(`계약서에서 미적용으로 표시된 보험: ${offIns.join(", ")} (공제하지 않음)`);
 
-  const tax = pick("incomeTax", 0);
-  if (tax > 0) deductions.push({ key: "incomeTax", label: "소득세", amount: tax, basis: "사업주가 직접 입력한 금액" });
+  const taxRate = a.incomeTaxRate !== undefined && Number.isFinite(a.incomeTaxRate) && a.incomeTaxRate > 0 ? a.incomeTaxRate : 0;
+  const taxAuto = taxRate > 0 ? floor10((gross * taxRate) / 100) : 0;
+  const tax = pick("incomeTax", taxAuto);
+  if (tax > 0) deductions.push({ key: "incomeTax", label: "소득세", amount: tax, basis: typeof ov.incomeTax === "number" || taxRate <= 0 ? "사업주가 직접 입력한 금액" : `총지급액 ${won(gross)} × 소득세율 ${pct(taxRate)} (10원 미만 절사)` });
+  if (taxRate > 0 && typeof ov.incomeTax !== "number" && tax > 0) notes.push(`소득세는 이 직원에게 지정한 소득세율 ${pct(taxRate)}로 자동 계산했습니다(지방소득세 ${pct(rates.localTax)} 별도). 실제 원천징수 금액과 다르면 아래에서 직접 입력해 고치세요.`);
   const localAuto = floor10((tax * rates.localTax) / 100);
   const local = pick("localTax", tax > 0 ? localAuto : 0);
   if (local > 0) deductions.push({ key: "localTax", label: "지방소득세", amount: local, basis: typeof ov.localTax === "number" ? "사업주가 직접 입력한 금액" : `소득세 ${won(tax)} × ${pct(rates.localTax)} (10원 미만 절사)` });

@@ -18,8 +18,8 @@ const weekdays = (start: string, over: Parameters<typeof buildConfig>[1] = {}) =
   const sched = base.sched.map((d, i) => (i < 5 ? { ...d, t: "work" as const, s: "10:00", e: "14:00", bs: "", be: "" } : { ...d, t: i === 6 ? ("week" as const) : ("off" as const), s: "", e: "", bs: "", be: "" }));
   return cfg({ wage: "12000", useSched: true, start, sched, holiday: "separate", ...over });
 };
-const run = (config: PayrollConfig, events: SheetEvent[], over: Partial<{ rates: PayrollRates; input: PayrollInput; minWage: number; month: string; premiumPay: boolean; premiumRate: 1 | 1.5; absenceDeduct: boolean; today: string }> = {}) =>
-  computePayroll({ month: over.month ?? "2026-11", events, config, deductBreak: false, premiumPay: over.premiumPay, premiumRate: over.premiumRate, absenceDeduct: over.absenceDeduct, today: over.today, minWage: over.minWage ?? 10320, rates: over.rates ?? emptyRates(), input: over.input ?? emptyInput() });
+const run = (config: PayrollConfig, events: SheetEvent[], over: Partial<{ rates: PayrollRates; input: PayrollInput; minWage: number; month: string; premiumPay: boolean; premiumRate: 1 | 1.5; absenceDeduct: boolean; today: string; incomeTaxRate: number }> = {}) =>
+  computePayroll({ month: over.month ?? "2026-11", events, config, deductBreak: false, premiumPay: over.premiumPay, premiumRate: over.premiumRate, absenceDeduct: over.absenceDeduct, incomeTaxRate: over.incomeTaxRate, today: over.today, minWage: over.minWage ?? 10320, rates: over.rates ?? emptyRates(), input: over.input ?? emptyInput() });
 const RATES: PayrollRates = { pension: 4.5, health: 3.5, ltc: 12.95, employment: 0.9, localTax: 10 };
 
 describe("시급제 기본급·주휴수당", () => {
@@ -133,6 +133,46 @@ describe("공제와 조정", () => {
     expect(d["extra-d0"]).toBe(20000);
     expect(s.gross).toBe(1050000);
     expect(s.earnings.find((l) => l.label === "식대")?.basis).toBe("사업주 입력");
+  });
+});
+
+describe("소득세율 자동 공제", () => {
+  const flat = { holiday: "none" as const, workS: "10:00", workE: "20:00", brkS: "", brkE: "" };
+  const events = () => Array.from({ length: 10 }, (_, i) => shift(`2026-11-${String(2 + i).padStart(2, "0")}`, "10:00", "20:00")).flat();
+  const d = (s: ReturnType<typeof run>) => Object.fromEntries(s.deductions.map((l) => [l.key, l.amount]));
+
+  it("세율을 총지급액에 곱해 소득세를 계산하고 지방소득세(10%)가 따로 붙는다 (3% → 합계 3.3%)", () => {
+    const s = run(cfg(flat), events(), { incomeTaxRate: 3 });
+    expect(s.gross).toBe(1000000);
+    expect(d(s)).toEqual({ incomeTax: 30000, localTax: 3000 });
+    expect(s.net).toBe(1000000 - 33000);
+    expect(s.deductions.find((l) => l.key === "incomeTax")?.basis).toContain("소득세율 3%");
+    expect(s.notes.join(" ")).toContain("소득세율 3%로 자동 계산");
+  });
+  it("10원 미만은 절사한다", () => {
+    const s = run(cfg(flat), events(), { incomeTaxRate: 2.37 });
+    expect(d(s).incomeTax).toBe(23700);
+    expect(d(s).localTax).toBe(2370);
+    const t = run(cfg(flat), events(), { incomeTaxRate: 0.333 });
+    expect(d(t).incomeTax).toBe(3330);
+    expect(d(t).localTax).toBe(330); // 333원 → 330원
+  });
+  it("세율이 없거나 0이면 자동 계산하지 않는다", () => {
+    expect(d(run(cfg(flat), events()))).toEqual({});
+    expect(d(run(cfg(flat), events(), { incomeTaxRate: 0 }))).toEqual({});
+  });
+  it("명세서에서 직접 입력한 소득세·지방소득세가 세율 자동 계산보다 우선한다", () => {
+    const s = run(cfg(flat), events(), { incomeTaxRate: 3, input: { ...emptyInput(), override: { incomeTax: 12340 } } });
+    expect(d(s).incomeTax).toBe(12340);
+    expect(d(s).localTax).toBe(1230);
+    expect(s.deductions.find((l) => l.key === "incomeTax")?.basis).toBe("사업주가 직접 입력한 금액");
+    const z = run(cfg(flat), events(), { incomeTaxRate: 3, input: { ...emptyInput(), override: { incomeTax: 0 } } });
+    expect(d(z)).toEqual({}); // 0을 직접 넣으면 면제
+  });
+  it("4대보험과 함께 계산해도 소득세는 보험료를 빼지 않은 총지급액 기준이다", () => {
+    const s = run(cfg(flat), events(), { rates: RATES, incomeTaxRate: 3 });
+    expect(d(s).incomeTax).toBe(30000);
+    expect(s.deductionTotal).toBe(93530 + 33000);
   });
 });
 

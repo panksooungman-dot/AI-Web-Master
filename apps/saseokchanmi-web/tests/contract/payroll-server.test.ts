@@ -11,6 +11,7 @@ import { GET as overviewGet } from "@/app/api/admin/payroll/overview/route";
 import { GET as employeeGet } from "@/app/api/admin/payroll/employee/route";
 import { POST as confirmPost } from "@/app/api/admin/payroll/confirm/route";
 import { PUT as leavePut } from "@/app/api/admin/payroll/leave/route";
+import { PUT as taxRatePut } from "@/app/api/admin/payroll/tax-rate/route";
 
 const ORIGIN = "http://localhost:4100";
 const PNG = "data:image/png;base64," + "iVBORw0KGgo".repeat(30);
@@ -250,5 +251,36 @@ describe("직원 휴무일 지정", () => {
     expect((await put({ ...ok, from: "2026-10-12", to: "2026-10-01" })).status).toBe(400);
     expect((await put({ ...ok, from: "2026-10-01", to: "2026-11-15" })).status).toBe(400); // 31일 초과
     expect((await put({ id: "a", from: "2026-10-12" })).status).toBe(400); // on 없음
+  });
+});
+
+describe("직원별 소득세율", () => {
+  const put = (body: unknown, o: { cookie?: string | null; origin?: string | null } = {}) => taxRatePut(req("/api/admin/payroll/tax-rate", { method: "PUT", body, ...o }));
+  const bundle = async (id: string) => data(await employeeGet(req(`/api/admin/payroll/employee?id=${id}&month=2026-10`)));
+
+  it("세율을 저장하면 직원·급여 개요에 내려가고, 0으로 저장하면 지워진다", async () => {
+    expect((await put({ id: "a", rate: 3 })).status).toBe(200);
+    expect((await bundle("a")).incomeTaxRate).toBe(3);
+    expect((await bundle("c")).incomeTaxRate).toBe(0);
+    const over = await data(await overviewGet(req("/api/admin/payroll/overview?month=2026-10")));
+    expect(over.taxRates).toMatchObject({ a: 3, c: 0 });
+    expect((await put({ id: "a", rate: 0 })).status).toBe(200);
+    expect((await bundle("a")).incomeTaxRate).toBe(0);
+  });
+  it("소수 둘째 자리까지 저장하고, 급여 설정을 저장해도 세율은 지워지지 않는다", async () => {
+    await put({ id: "a", rate: 2.456 });
+    await settingsPut(req("/api/admin/payroll/settings", { method: "PUT", body: { premiumPay: true } }));
+    expect((await bundle("a")).incomeTaxRate).toBe(2.46);
+  });
+  it("검증: 로그인·같은 출처·확정된 직원·세율 범위", async () => {
+    const ok = { id: "a", rate: 3 };
+    expect((await put(ok, { cookie: null })).status).toBe(401);
+    expect((await put(ok, { origin: "http://evil.example" })).status).toBe(403);
+    expect((await put({ ...ok, id: "b" })).status).toBe(404);
+    expect((await put({ ...ok, id: "zzz" })).status).toBe(404);
+    expect((await put({ ...ok, rate: -1 })).status).toBe(400);
+    expect((await put({ ...ok, rate: 51 })).status).toBe(400);
+    expect((await put({ id: "a" })).status).toBe(400);
+    expect((await put({ id: "a", rate: "3" })).status).toBe(400);
   });
 });

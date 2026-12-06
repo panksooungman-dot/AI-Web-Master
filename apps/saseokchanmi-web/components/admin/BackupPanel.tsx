@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { recordBackupNow } from "@/lib/contract/backup-reminder";
 import { btnPrimary, Notice, Panel } from "./ui";
 
 /** 전체 데이터 백업 내려받기. 개인정보가 들어 있으므로 안내를 함께 보여 준다. */
@@ -32,6 +33,7 @@ export function BackupPanel() {
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 30_000);
+      recordBackupNow(); // 홈 화면의 "마지막 백업 N일 전" 표시에 쓰인다
       setNotice({ tone: "ok", text: `${name} 파일을 내려받았습니다. 안전한 곳에 보관해 주세요.` });
     } catch {
       setNotice({ tone: "error", text: "네트워크 오류가 발생했습니다. 연결을 확인해 주세요." });

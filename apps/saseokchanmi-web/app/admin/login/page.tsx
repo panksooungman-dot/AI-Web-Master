@@ -19,7 +19,7 @@ export default async function AdminLoginPage() {
     <section className="bg-background py-20">
       <Container className="max-w-sm">
         <h1 className="text-2xl font-bold text-foreground">관리자 로그인</h1>
-        <p className="mt-2 text-sm text-muted">근로계약서 관리 화면입니다. 비밀번호를 입력해 주세요.</p>
+        <p className="mt-2 text-sm text-muted">사색찬미 관리 화면입니다. 비밀번호를 입력해 주세요.</p>
         <div className="mt-8">
           {cfg.configured ? (
             <LoginForm />

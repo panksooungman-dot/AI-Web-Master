@@ -1,0 +1,50 @@
+name: Saseokchanmi Web
+
+# 루트의 Test Pipeline / Lint 워크플로는 저장소 루트의 앱만 검사한다(루트 vitest 설정은 루트 tests/만 포함하고,
+# 루트 eslint 설정은 apps/** 를 제외한다). 사색찬미한정식 사이트(apps/saseokchanmi-web)는 그 검사에 들어가지 않아
+# 따로 타입 검사·린트·테스트를 돌린다. 빌드는 Vercel 미리보기 빌드가 맡는다.
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+  pull_request:
+    branches:
+      - main
+      - develop
+
+permissions:
+  contents: read
+
+concurrency:
+  group: saseokchanmi-web-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Saseokchanmi Web (typecheck, lint, test)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Type Check
+        run: npx tsc --noEmit
+        working-directory: apps/saseokchanmi-web
+
+      - name: Lint
+        run: npm run lint --workspace=saseokchanmi-web
+
+      - name: Test
+        run: npm test --workspace=saseokchanmi-web

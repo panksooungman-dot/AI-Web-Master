@@ -18,6 +18,8 @@ export interface CheckFacts {
   noPayDay: boolean;
   /** 시급이 설정한 최저시급보다 낮은 직원 */
   belowMinWage: boolean;
+  /** 계약 종료일이 이 달인 직원: 마지막 근로일과 근속 일수(입사일~종료일). 퇴직금 안내에 쓴다 */
+  leaving?: { lastDay: string; tenureDays: number } | null;
 }
 
 export type CheckLevel = "must" | "check" | "info" | "ok";
@@ -45,6 +47,16 @@ export function payrollChecklist(facts: CheckFacts[], o: { month: string; thisMo
 
   const below = facts.filter((f) => f.belowMinWage);
   if (below.length) out.push({ level: "check", text: "계약서의 시급이 설정한 최저시급보다 낮습니다. 계약서나 최저시급 설정을 확인하세요.", people: who(below) });
+
+  for (const f of facts.filter((x) => x.leaving)) {
+    const { lastDay, tenureDays } = f.leaving!;
+    const md = `${Number(lastDay.slice(5, 7))}월 ${Number(lastDay.slice(8, 10))}일`;
+    out.push(
+      tenureDays >= 365
+        ? { level: "check", text: `계약 종료일(${md})이 이 달이고 근속 ${tenureDays}일로 1년 이상입니다. 1주 15시간 이상 일했다면 퇴직금 대상입니다. 아래 '퇴직금 예상 계산'에서 예상액을 확인하고, 퇴직 후 14일 이내에 지급하세요.`, people: who([f]) }
+        : { level: "info", text: `계약 종료일(${md})이 이 달입니다. 근속 ${tenureDays}일로 1년 미만이라 퇴직금 대상이 아닙니다.`, people: who([f]) },
+    );
+  }
 
   const noPay = drafts.filter((f) => f.noPayDay);
   if (noPay.length && started) out.push({ level: "check", text: "계약서에 급여일이 없어 '한꺼번에 확정'에서 제외됩니다. 직원별 화면에서 지급일을 입력해 확정하세요.", people: who(noPay) });

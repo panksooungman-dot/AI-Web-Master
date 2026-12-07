@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { buildConfig } from "@/lib/contract";
 import { createMemoryStore } from "@/lib/contract/server/backends";
 import { addEvent } from "@/lib/contract/server/clock";
-import { confirmAllClean, confirmPayslip, markPayslipPaid, defaultPayDate, effectiveRates, parsePayrollInput, parsePayrollSettings, payrollEmployee, payrollOverview, defaultPayrollSettings } from "@/lib/contract/server/payroll";
+import { severanceEstimate, confirmAllClean, confirmPayslip, markPayslipPaid, defaultPayDate, effectiveRates, parsePayrollInput, parsePayrollSettings, payrollEmployee, payrollOverview, defaultPayrollSettings } from "@/lib/contract/server/payroll";
 import { setStoreForTests } from "@/lib/contract/server/select";
 import type { ContractStore, SubmissionRecord } from "@/lib/contract/server/store";
 import { POST as login } from "@/app/api/admin/login/route";
@@ -12,6 +12,7 @@ import { GET as employeeGet } from "@/app/api/admin/payroll/employee/route";
 import { POST as confirmPost } from "@/app/api/admin/payroll/confirm/route";
 import { PUT as leavePut } from "@/app/api/admin/payroll/leave/route";
 import { PUT as taxRatePut } from "@/app/api/admin/payroll/tax-rate/route";
+import { GET as severanceGet } from "@/app/api/admin/payroll/severance/route";
 import { PUT as paidPut } from "@/app/api/admin/payroll/paid/route";
 import { POST as confirmAllPost } from "@/app/api/admin/payroll/confirm-all/route";
 
@@ -379,6 +380,51 @@ describe("급여 개요의 확인할 것", () => {
     const after = await checks();
     expect(after).toMatchObject([{ level: "check", text: expect.stringContaining("최저시급") }]);
     expect(after.some((i) => i.text.includes("지급"))).toBe(false);
+  });
+});
+
+describe("퇴직금 예상 계산", () => {
+  const leaver = () => {
+    const base = sub("e", "최퇴사");
+    return { ...base, configSnapshot: { ...base.configSnapshot, start: "2025-01-01", termType: "fixed" as const, end: "2026-10-31" } };
+  };
+  beforeEach(async () => {
+    await store.insertSubmission(leaver());
+  });
+
+  it("마지막 근로일을 안 주면 계약 종료일로 계산하고, 퇴직 전 3개월의 확정·예상 금액을 구분한다", async () => {
+    await confirmPayslip(store, { id: "e", month: "2026-10", input: { payDate: "2026-11-10" } }, NOW);
+    const r = await severanceEstimate(store, "e", null);
+    expect(r.status).toBe(200);
+    const res = r.body.result as { lastDay: string; tenureDays: number; months: { month: string; source: string }[]; eligible: boolean | null; payBy: string };
+    expect(res).toMatchObject({ lastDay: "2026-10-31", tenureDays: 669, payBy: "2026-11-14" });
+    expect(res.months.map((x) => `${x.month}:${x.source}`)).toEqual(["2026-08:estimate", "2026-09:estimate", "2026-10:confirmed"]);
+    expect(res.eligible).toBeNull(); // 근무표도 기록도 없어 주당 시간을 알 수 없다
+  });
+  it("마지막 근로일을 직접 정하면 그 날짜 기준으로 계산한다", async () => {
+    const r = await severanceEstimate(store, "e", "2026-06-15");
+    expect((r.body.result as { months: { month: string }[] }).months.map((x) => x.month)).toEqual(["2026-03", "2026-04", "2026-05"]);
+  });
+  it("검증: 직원·근로 개시일·마지막 근로일(없음·형식·개시일 이전)", async () => {
+    expect((await severanceEstimate(store, "zzz", null)).status).toBe(404);
+    expect((await severanceEstimate(store, "b", null)).status).toBe(404); // 서명 대기
+    expect((await severanceEstimate(store, "a", null)).status).toBe(400); // 종료일 없음, 날짜도 안 줌
+    expect((await severanceEstimate(store, "e", "2026-13-40")).status).toBe(400);
+    expect((await severanceEstimate(store, "e", "2024-12-31")).status).toBe(400); // 근로 개시일보다 빠름
+  });
+  it("API: 로그인 필요, 날짜 없이 호출하면 종료일로 계산한다", async () => {
+    expect((await severanceGet(req("/x?id=e", { cookie: null }))).status).toBe(401);
+    const ok = await severanceGet(req("/x?id=e"));
+    expect(ok.status).toBe(200);
+    expect((await data(ok)).result.lastDay).toBe("2026-10-31");
+  });
+  it("급여 개요: 계약 종료일을 내려 주고, 종료일이 그 달이면 퇴직금 안내가 나온다", async () => {
+    const over = (await payrollOverview(store, "2026-10")).body as { contractEnd: Record<string, string>; checks: { text: string; level: string; people: { id: string }[] }[] };
+    expect(over.contractEnd).toMatchObject({ e: "2026-10-31", a: "" });
+    const item = over.checks.find((i) => i.text.includes("퇴직금"));
+    expect(item).toMatchObject({ level: "check", people: [{ id: "e" }] });
+    const other = (await payrollOverview(store, "2026-09")).body as { checks: { text: string }[] };
+    expect(other.checks.some((i) => i.text.includes("퇴직금"))).toBe(false);
   });
 });
 

@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import { Container } from "@cnbiz/layout-primitives";
-import { TodoBadge } from "@/components/ui/TodoBadge";
 import { PageHero } from "@/components/ui/PageHero";
 import { OG_DEFAULTS, OG_IMAGE, seoKeywords } from "@/lib/site-config";
 
@@ -78,7 +77,10 @@ export default function FoodPage() {
               사색찬미한정식은 갓 지은 솥밥을 상의 중심에 둡니다. 따뜻하게 지어낸 밥 한 그릇이
               한 상의 완성도를 더합니다.
             </p>
-            <TodoBadge label="누룽지 등 실제 제공 방식 확인 필요" />
+            <p>
+              밥을 드신 뒤에는 뜨거운 둥굴레차를 솥에 부어 보세요. 달궈진 솥에서 누룽지가 되고,
+              둥굴레차의 향이 더해져 한층 구수합니다.
+            </p>
           </div>
           <StoryPhoto src="/images/food/sotbap-open.jpg" alt="갓 지은 솥밥의 뚜껑을 여는 순간" reverse />
         </Container>

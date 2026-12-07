@@ -151,12 +151,12 @@ export function ClockAdmin() {
           <ul className="divide-y divide-secondary">
             {employees.map((e) => (
               <li key={e.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
-                <div className="flex min-w-40 items-center gap-2">
+                <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:min-w-40">
                   <span className="font-semibold text-foreground">{e.name}</span>
                   <Badge tone={e.status === "in" ? "ok" : e.stale ? "warn" : "neutral"}>{e.status === "in" ? "출근 중" : e.stale ? "전 근무 퇴근 기록 없음" : "퇴근"}</Badge>
                   <Badge tone={e.hasPin ? "ok" : "warn"}>{e.hasPin ? "PIN 있음" : "PIN 없음"}</Badge>
                 </div>
-                <div className="flex flex-1 flex-wrap items-center gap-2">
+                <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-1">
                   <input
                     id={`pin-${e.id}`}
                     aria-label={`${e.name} PIN 4자리`}

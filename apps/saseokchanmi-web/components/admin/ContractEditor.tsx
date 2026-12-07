@@ -449,18 +449,9 @@ export function ContractEditor({ token: initialToken }: { token?: string }) {
         </aside>
       </div>
 
-      <div className="sticky bottom-0 -mx-4 space-y-3 border-t border-secondary bg-background/95 px-4 py-4 backdrop-blur sm:-mx-6 sm:px-6">
-        {errors.length > 0 ? (
-          <Notice tone="error">
-            <ul className="list-disc space-y-0.5 pl-5">
-              {errors.map((er) => (
-                <li key={er}>{er}</li>
-              ))}
-            </ul>
-          </Notice>
-        ) : null}
-        {saved ? <Notice tone="ok">{saved}</Notice> : null}
-        {warnings.length > 0 ? <Notice tone="info">{warnings.join(" ")}</Notice> : null}
+      {/* 휴대폰에서는 링크·알림톡 칸은 화면 흐름대로 두고 저장 줄만 아래에 붙여 입력 화면을 가리지 않게 한다. 넓은 화면에서는 전부 아래에 붙어 있다. */}
+      <div className="contents sm:sticky sm:bottom-0 sm:z-10 sm:-mx-6 sm:block sm:space-y-3 sm:border-t sm:border-secondary sm:bg-background/95 sm:px-6 sm:py-4 sm:backdrop-blur">
+        <div className="space-y-3 pb-3 sm:pb-0">
         {link ? (
           <div className="flex flex-wrap items-center gap-2 rounded-lg border border-secondary bg-white px-3 py-2">
             <span className="text-xs font-semibold text-muted">직원용 링크</span>
@@ -473,7 +464,7 @@ export function ContractEditor({ token: initialToken }: { token?: string }) {
         {link ? (
           <div className="space-y-2 rounded-lg border border-secondary bg-white px-3 py-2">
             <div className="flex flex-wrap items-center gap-2">
-              <label htmlFor="kakao-phone" className="text-xs font-semibold text-muted">
+              <label htmlFor="kakao-phone" className="w-full text-xs font-semibold text-muted sm:w-auto">
                 카카오 알림톡으로 보내기
               </label>
               <input
@@ -494,6 +485,19 @@ export function ContractEditor({ token: initialToken }: { token?: string }) {
             {kakaoMsg ? <Notice tone={kakaoMsg.tone}>{kakaoMsg.text}</Notice> : null}
           </div>
         ) : null}
+        </div>
+        <div className="space-y-3 max-sm:sticky max-sm:bottom-0 max-sm:z-10 max-sm:-mx-4 max-sm:border-t max-sm:border-secondary max-sm:bg-background/95 max-sm:px-4 max-sm:py-3 max-sm:backdrop-blur">
+        {errors.length > 0 ? (
+          <Notice tone="error">
+            <ul className="list-disc space-y-0.5 pl-5">
+              {errors.map((er) => (
+                <li key={er}>{er}</li>
+              ))}
+            </ul>
+          </Notice>
+        ) : null}
+        {saved ? <Notice tone="ok">{saved}</Notice> : null}
+        {warnings.length > 0 ? <Notice tone="info">{warnings.join(" ")}</Notice> : null}
         <div className="flex flex-wrap justify-end gap-2">
           <Link href="/admin/contracts" className={btnOutline}>
             목록으로
@@ -501,6 +505,7 @@ export function ContractEditor({ token: initialToken }: { token?: string }) {
           <button type="button" className={btnPrimary} onClick={save} disabled={busy}>
             {busy ? "저장 중..." : token ? "변경사항 저장" : "직원 계약 만들기"}
           </button>
+        </div>
         </div>
       </div>
     </div>

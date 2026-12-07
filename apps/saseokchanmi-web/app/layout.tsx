@@ -21,7 +21,7 @@ import {
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: `${SITE_TAGLINE} | ${SITE_NAME}`,
+    default: SITE_TAGLINE,
     template: `%s | ${SITE_NAME}`,
   },
   description: SITE_DESCRIPTION,
@@ -31,13 +31,13 @@ export const metadata: Metadata = {
   },
   openGraph: {
     ...OG_DEFAULTS,
-    title: `${SITE_TAGLINE} | ${SITE_NAME}`,
+    title: SITE_TAGLINE,
     description: SITE_DESCRIPTION,
     url: SITE_URL,
   },
   twitter: {
     card: "summary_large_image",
-    title: `${SITE_TAGLINE} | ${SITE_NAME}`,
+    title: SITE_TAGLINE,
     description: SITE_DESCRIPTION,
   },
   robots: {

@@ -41,10 +41,10 @@ export function SeverancePanel({ rows, contractEnd }: { rows: { id: string; name
         <p className="text-sm text-muted">1년 이상 일하고 1주 15시간 이상 근무한 직원이 그만둘 때 주는 퇴직금을 미리 계산해 봅니다. 5인 미만 사업장도 해당합니다. 계약서에 종료일이 있으면 그 날짜가 기본으로 들어갑니다. 이 화면은 계산만 하고 아무것도 저장하지 않습니다.</p>
         {error ? <Notice tone="error">{error}</Notice> : null}
         <div className="flex flex-wrap items-end gap-3">
-          <Field id="sev-emp" label="직원">
+          <Field id="sev-emp" label="직원" className="w-full sm:w-auto">
             <select
               id="sev-emp"
-              className={`${inputCls} max-w-48`}
+              className={`${inputCls} sm:max-w-48`}
               value={picked}
               onChange={(e) => {
                 setId(e.target.value);
@@ -59,10 +59,10 @@ export function SeverancePanel({ rows, contractEnd }: { rows: { id: string; name
               ))}
             </select>
           </Field>
-          <Field id="sev-date" label="마지막 근로일">
-            <input id="sev-date" type="date" className={`${inputCls} max-w-44`} value={lastDay} onChange={(e) => setDate(e.target.value)} />
+          <Field id="sev-date" label="마지막 근로일" className="w-full sm:w-auto">
+            <input id="sev-date" type="date" className={`${inputCls} sm:max-w-44`} value={lastDay} onChange={(e) => setDate(e.target.value)} />
           </Field>
-          <button type="button" className={btnPrimary} disabled={busy || !picked} onClick={run}>
+          <button type="button" className={`${btnPrimary} w-full sm:w-auto`} disabled={busy || !picked} onClick={run}>
             {busy ? "계산하는 중…" : "퇴직금 계산"}
           </button>
         </div>

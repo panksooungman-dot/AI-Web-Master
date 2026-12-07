@@ -27,13 +27,43 @@ export function WithholdingPanel({ month, list, unconfirmed }: { month: string; 
     <Panel
       title="원천세 요약"
       aside={
-        <button type="button" className={btnOutline} onClick={download}>
+        <button type="button" className={`${btnOutline} w-full sm:w-auto`} onClick={download}>
           원천세(CSV) 내려받기
         </button>
       }
     >
       <div className="space-y-3">
-        <div className="overflow-x-auto">
+        <ul className="divide-y divide-secondary sm:hidden">
+          {s.rows.map((r) => (
+            <li key={r.name + r.payDate} className="space-y-1.5 py-3 first:pt-0">
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="text-base font-bold text-foreground">{r.name}</span>
+                <span className="text-xs text-muted">지급 {md(r.payDate)}</span>
+              </div>
+              <dl className="grid grid-cols-3 gap-2 text-sm">
+                <div>
+                  <dt className="text-xs font-semibold text-muted">소득세</dt>
+                  <dd className="tabular-nums">{won(r.incomeTax)}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-semibold text-muted">지방소득세</dt>
+                  <dd className="tabular-nums">{won(r.localTax)}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-semibold text-muted">합계</dt>
+                  <dd className="font-bold tabular-nums">{won(r.total)}</dd>
+                </div>
+              </dl>
+            </li>
+          ))}
+          <li className="flex items-baseline justify-between gap-3 border-t-2 border-secondary pt-3 text-sm font-bold">
+            <span>합계</span>
+            <span className="tabular-nums">
+              소득세 {won(s.incomeTax)} · 지방 {won(s.localTax)} · {won(s.total)}
+            </span>
+          </li>
+        </ul>
+        <div className="hidden overflow-x-auto sm:block">
           <table className="w-full min-w-[520px] text-left text-sm">
             <thead className="text-muted">
               <tr>

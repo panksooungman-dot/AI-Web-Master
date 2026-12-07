@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ADMIN_NAV_LINKS, activeAdminNav } from "@/lib/contract/admin-nav";
 import { adminApi } from "@/lib/contract/client/api";
 import { LogoutButton } from "./LogoutButton";
@@ -26,6 +26,11 @@ export function AdminNav() {
   const pathname = usePathname() ?? "";
   const active = activeAdminNav(pathname);
   const waiting = useWaitingCount(pathname);
+  const activeRef = useRef<HTMLAnchorElement>(null);
+  // 좁은 화면에서 메뉴가 옆으로 밀려 있으면 지금 보는 메뉴가 잘려 보이지 않도록 가운데로 가져온다.
+  useEffect(() => {
+    activeRef.current?.scrollIntoView({ inline: "center", block: "nearest" });
+  }, [active]);
   return (
     <header className="border-b border-secondary bg-white print:hidden">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-1 px-4 py-3 sm:px-6">
@@ -41,6 +46,7 @@ export function AdminNav() {
             return (
               <Link
                 key={l.href}
+                ref={on ? activeRef : undefined}
                 href={l.href}
                 aria-current={on ? "page" : undefined}
                 className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-semibold transition ${on ? "bg-primary text-white" : "text-primary hover:bg-secondary/50"}`}

@@ -27,9 +27,17 @@ export function AdminNav() {
   const active = activeAdminNav(pathname);
   const waiting = useWaitingCount(pathname);
   const activeRef = useRef<HTMLAnchorElement>(null);
+  const navRef = useRef<HTMLElement>(null);
+  // 좁은 화면에서 오른쪽에 더 있는 메뉴가 있으면 끝을 흐리게 해 옆으로 밀 수 있다는 걸 보여 준다.
+  const [more, setMore] = useState(true);
+  const updateMore = () => {
+    const el = navRef.current;
+    if (el) setMore(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+  };
   // 좁은 화면에서 메뉴가 옆으로 밀려 있으면 지금 보는 메뉴가 잘려 보이지 않도록 가운데로 가져온다.
   useEffect(() => {
     activeRef.current?.scrollIntoView({ inline: "center", block: "nearest" });
+    queueMicrotask(updateMore);
   }, [active]);
   return (
     <header className="border-b border-secondary bg-white print:hidden">
@@ -39,7 +47,7 @@ export function AdminNav() {
           <LogoutButton />
         </div>
         {/* 좁은 화면에서는 메뉴가 줄바꿈되지 않고 한 줄로 옆으로 밀어 넘긴다. */}
-        <nav aria-label="관리자 메뉴" className="-mx-4 order-last flex w-[calc(100%+2rem)] gap-1 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:w-[calc(100%+3rem)] sm:px-6 md:order-2 md:mx-0 md:w-auto md:flex-1 md:px-0 md:pb-0">
+        <nav ref={navRef} onScroll={updateMore} aria-label="관리자 메뉴" className={`${more ? "max-md:[mask-image:linear-gradient(to_right,#000_calc(100%_-_2.5rem),transparent)] max-md:[-webkit-mask-image:linear-gradient(to_right,#000_calc(100%_-_2.5rem),transparent)]" : ""} -mx-4 order-last flex w-[calc(100%+2rem)] gap-1 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:w-[calc(100%+3rem)] sm:px-6 md:order-2 md:mx-0 md:w-auto md:flex-1 md:px-0 md:pb-0`}>
           {ADMIN_NAV_LINKS.map((l) => {
             const on = active === l.href;
             const badge = l.href === "/admin/submissions" && waiting > 0 ? waiting : 0;

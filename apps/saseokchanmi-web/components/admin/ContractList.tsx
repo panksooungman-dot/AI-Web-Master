@@ -87,7 +87,7 @@ export function ContractList() {
       {items === null && !error ? <p className="text-sm text-muted">불러오는 중입니다...</p> : null}
       {items && items.length === 0 ? (
         <div className="rounded-xl border border-dashed border-primary/40 bg-white p-8 text-center text-sm text-muted">
-          아직 만든 직원 계약이 없습니다. 오른쪽 위 &lsquo;직원 계약 만들기&rsquo;로 시작해 보세요.
+          아직 만든 직원 계약이 없습니다. 위의 &lsquo;직원 계약 만들기&rsquo; 버튼으로 시작해 보세요.
         </div>
       ) : null}
 

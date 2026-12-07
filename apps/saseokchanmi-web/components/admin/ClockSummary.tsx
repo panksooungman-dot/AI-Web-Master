@@ -127,7 +127,51 @@ export function ClockSummary({ initialMonth }: { initialMonth?: string }) {
           {summary.rows.length === 0 ? (
             <p className="text-sm text-muted">이 달에 표시할 직원이 없습니다. PIN을 만든 직원이나 이 달 기록이 있는 직원이 나옵니다.</p>
           ) : (
-            <div className="overflow-x-auto">
+            <>
+            <ul className="divide-y divide-secondary sm:hidden">
+              {summary.rows.map((r) => (
+                <li key={r.id} className="space-y-2 py-3 first:pt-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link href={`/admin/clock/sheet?id=${r.id}&month=${month}`} className="text-base font-bold text-primary underline underline-offset-2">
+                      {r.name}
+                    </Link>
+                    {r.openCount ? <Badge tone="warn">퇴근 없음 {r.openCount}</Badge> : null}
+                    {r.strayCount ? <Badge tone="warn">출근 없는 퇴근 {r.strayCount}</Badge> : null}
+                    {r.edited ? <Badge>정정 포함</Badge> : null}
+                  </div>
+                  <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
+                    <div>
+                      <dt className="text-xs font-semibold text-muted">근무일</dt>
+                      <dd className="tabular-nums">{r.workedDays}일</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs font-semibold text-muted">실제 근무</dt>
+                      <dd className="font-bold tabular-nums">{fmtMin(r.workedMin)}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs font-semibold text-muted">약정 근무</dt>
+                      <dd className="tabular-nums">{r.scheduledMin == null ? "-" : fmtMin(r.scheduledMin)}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs font-semibold text-muted">차이</dt>
+                      <dd className="tabular-nums">{r.diffMin == null ? "-" : `${r.diffMin > 0 ? "+" : ""}${fmtMin(r.diffMin)}`}</dd>
+                    </div>
+                    <div className="col-span-2">
+                      <dt className="text-xs font-semibold text-muted">참고용 예상 임금</dt>
+                      <dd className="tabular-nums">{r.payType === "monthly" ? "월급제" : r.pay == null ? "-" : `${r.pay.toLocaleString("ko-KR")}원`}</dd>
+                    </div>
+                  </dl>
+                </li>
+              ))}
+              <li className="flex items-baseline justify-between gap-3 border-t-2 border-secondary pt-3 text-sm font-bold">
+                <span>합계</span>
+                <span className="tabular-nums">
+                  {t.workedDays}일 · {fmtMin(t.workedMin)}
+                  {t.hasPay ? ` · ${t.pay.toLocaleString("ko-KR")}원` : ""}
+                </span>
+              </li>
+            </ul>
+            <div className="hidden overflow-x-auto sm:block">
               <table className="w-full min-w-[640px] text-left text-sm">
                 <thead className="text-muted">
                   <tr>
@@ -176,6 +220,7 @@ export function ClockSummary({ initialMonth }: { initialMonth?: string }) {
                 </tfoot>
               </table>
             </div>
+            </>
           )}
           <p className="mt-3 text-xs text-muted">예상 임금은 시급제 직원의 기본시급 × 근무시간으로 계산한 참고 값입니다. 주휴·연장·야간·휴일 가산수당은 포함하지 않으며, 확정 급여는 노무사나 급여 프로그램으로 확인해 주세요.</p>
         </Panel>
@@ -183,6 +228,7 @@ export function ClockSummary({ initialMonth }: { initialMonth?: string }) {
 
       {html ? (
         <Panel title="저장될 문서 미리보기">
+          <p className="mb-2 text-xs text-muted sm:hidden">표가 넓어서 옆으로 밀면 전체를 볼 수 있습니다. 저장한 파일은 한 장에 맞게 나옵니다.</p>
           <div className="overflow-x-auto">
             <div className="paper min-w-[640px]" dangerouslySetInnerHTML={{ __html: html }} />
           </div>

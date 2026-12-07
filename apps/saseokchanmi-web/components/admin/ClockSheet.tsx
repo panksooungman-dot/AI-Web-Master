@@ -188,6 +188,7 @@ export function ClockSheet({ initialId, initialMonth }: { initialId: string; ini
                 참고용 예상 임금: <b>{sheet.pay.amount.toLocaleString("ko-KR")}원</b> <span className="text-muted">(기본시급 {sheet.pay.wage.toLocaleString("ko-KR")}원 × 근무시간, 주휴·연장·야간·휴일 가산수당 제외)</span>
               </p>
             ) : null}
+            <p className="mb-2 text-xs text-muted sm:hidden">표가 넓어서 옆으로 밀면 전체를 볼 수 있습니다. 저장한 파일은 한 장에 맞게 나옵니다.</p>
             <div className="overflow-x-auto">
               <div className="paper min-w-[640px]" dangerouslySetInnerHTML={{ __html: html }} />
             </div>

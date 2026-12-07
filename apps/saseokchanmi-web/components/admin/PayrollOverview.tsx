@@ -12,7 +12,7 @@ import { payrollCsv, type PayrollRates, type PremiumRate } from "@/lib/contract/
 import type { PayslipRecord } from "@/lib/contract/server/store";
 import { Badge, btnOutline, btnPrimary, Field, inputCls, Notice, Panel } from "./ui";
 
-type Row = { id: string; name: string; status: "confirmed" | "draft"; gross: number; net: number; blocking: number; revision: number; payDate: string; payslip: PayslipRecord | null };
+type Row = { id: string; name: string; status: "confirmed" | "draft"; gross: number; net: number; blocking: number; revision: number; payDate: string; paidOn: string; payslip: PayslipRecord | null };
 type Data = { month: string; rows: Row[]; rates: PayrollRates; autoRates: boolean; statutory: PayrollRates | null; deductBreak: boolean; premiumPay: boolean; premiumRate: PremiumRate; absenceDeduct: boolean; leave: Record<string, string[]>; taxRates: Record<string, number> };
 const nowKstMonth = () => toKstLocal(new Date().toISOString()).slice(0, 7);
 
@@ -37,6 +37,9 @@ export function PayrollOverview({ initialMonth }: { initialMonth?: string }) {
   const [autoRates, setAutoRates] = useState(true);
   const [notice, setNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [busyId, setBusyId] = useState("");
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [confirmNotice, setConfirmNotice] = useState<{ tone: "ok" | "error" | "info"; text: string } | null>(null);
 
   const load = useCallback(async () => {
     if (!isMonth(month)) return;
@@ -81,6 +84,30 @@ export function PayrollOverview({ initialMonth }: { initialMonth?: string }) {
     void load();
   }
 
+  async function togglePaid(r: Row) {
+    setBusyId(r.id);
+    const res = await adminApi("/api/admin/payroll/paid", { method: "PUT", body: { id: r.id, month, paid: !r.paidOn } });
+    setBusyId("");
+    if (!res.ok) return setConfirmNotice({ tone: "error", text: res.error });
+    setConfirmNotice({ tone: "ok", text: r.paidOn ? `${r.name}님의 지급 완료 표시를 지웠습니다.` : `${r.name}님을 지급 완료로 표시했습니다.` });
+    void load();
+  }
+
+  async function confirmAll() {
+    const targets = rows.filter((r) => r.status === "draft");
+    if (targets.length === 0) return;
+    const total = targets.reduce((t, r) => t + r.net, 0);
+    const ok = window.confirm(`${monthLabel(month)} 급여를 아직 확정하지 않은 ${targets.length}명 중, 확인할 문제가 없는 직원을 한꺼번에 확정합니다.\n\n예상 실수령액 합계 ${won(total)}\n지급일은 각자 계약서의 급여일로 정해집니다. 확정하기 전에 표의 금액을 꼭 확인하세요. 확인이 필요한 직원은 건드리지 않습니다.`);
+    if (!ok) return;
+    setBulkBusy(true);
+    const res = await adminApi<{ confirmed: string[]; skipped: { name: string; reason: string }[] }>("/api/admin/payroll/confirm-all", { method: "POST", body: { month } });
+    setBulkBusy(false);
+    if (!res.ok) return setConfirmNotice({ tone: "error", text: res.error });
+    const skipText = res.skipped.length ? ` 확정하지 않은 직원: ${res.skipped.map((x) => `${x.name}(${x.reason})`).join(", ")}` : "";
+    setConfirmNotice({ tone: res.skipped.length ? "info" : "ok", text: `${res.confirmed.length}명을 확정했습니다.${skipText}` });
+    void load();
+  }
+
   function downloadCsv() {
     const list = (data?.rows ?? []).flatMap((r) => (r.payslip ? [{ name: r.name, month: r.payslip.month, payDate: r.payslip.payDate, revision: r.payslip.revision, statement: r.payslip.statement }] : []));
     const blob = new Blob(["﻿" + payrollCsv(list)], { type: "text/csv;charset=utf-8" });
@@ -96,6 +123,10 @@ export function PayrollOverview({ initialMonth }: { initialMonth?: string }) {
 
   const rows = data?.rows ?? [];
   const confirmed = rows.filter((r) => r.status === "confirmed");
+  const drafts = rows.filter((r) => r.status === "draft");
+  const paid = confirmed.filter((r) => r.paidOn);
+  const waitingPay = confirmed.length - paid.length;
+  const mdOf = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
   const sum = (f: (r: Row) => number) => rows.reduce((t, r) => t + f(r), 0);
 
   return (
@@ -116,30 +147,53 @@ export function PayrollOverview({ initialMonth }: { initialMonth?: string }) {
         </div>
       </Panel>
 
-      <LeaveDaysPanel month={month} rows={rows.map((r) => ({ id: r.id, name: r.name }))} leave={data?.leave ?? {}} onChanged={() => void load()} />
-
-      <IncomeTaxRatePanel rows={rows.map((r) => ({ id: r.id, name: r.name }))} rates={data?.taxRates ?? {}} onChanged={() => void load()} />
-
       <Panel
         title={`직원별 급여 · ${rows.length}명`}
         aside={
-          <button type="button" className={btnOutline} disabled={confirmed.length === 0} onClick={downloadCsv}>
-            급여대장(CSV) 내려받기
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={btnPrimary} disabled={drafts.length === 0 || bulkBusy} onClick={confirmAll}>
+              {bulkBusy ? "확정하는 중…" : `미확정 ${drafts.length}명 한꺼번에 확정`}
+            </button>
+            <button type="button" className={btnOutline} disabled={confirmed.length === 0} onClick={downloadCsv}>
+              급여대장(CSV) 내려받기
+            </button>
+          </div>
         }
       >
+        {rows.length > 0 ? (
+          <dl className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {[
+              { k: "확정", v: `${confirmed.length}/${rows.length}명`, hint: drafts.length ? `미확정 ${drafts.length}명` : "모두 확정" },
+              { k: "지급 완료", v: `${paid.length}/${confirmed.length}명`, hint: waitingPay ? `지급 대기 ${waitingPay}명` : confirmed.length ? "모두 지급" : "확정 후 표시" },
+              { k: "총지급액", v: won(sum((r) => r.gross)), hint: drafts.length ? "미확정은 예상 값" : "확정 금액" },
+              { k: "실수령액 합계", v: won(sum((r) => r.net)), hint: "이체할 금액" },
+            ].map((x) => (
+              <div key={x.k} className="rounded-lg border border-secondary bg-white px-3 py-2">
+                <dt className="text-xs font-semibold text-muted">{x.k}</dt>
+                <dd className="mt-0.5 text-base font-bold tabular-nums text-foreground">{x.v}</dd>
+                <dd className="text-xs text-muted">{x.hint}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : null}
+        {confirmNotice ? (
+          <div className="mb-4">
+            <Notice tone={confirmNotice.tone}>{confirmNotice.text}</Notice>
+          </div>
+        ) : null}
         {rows.length === 0 ? (
           <p className="text-sm text-muted">사업주 서명까지 끝나 확정된 계약의 직원이 아직 없습니다.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[560px] text-left text-sm">
+            <table className="w-full min-w-[680px] text-left text-sm">
               <thead className="text-muted">
                 <tr>
                   <th className="py-2 pr-4 font-semibold">직원</th>
                   <th className="py-2 pr-4 font-semibold">상태</th>
                   <th className="py-2 pr-4 text-right font-semibold">총지급액</th>
                   <th className="py-2 pr-4 text-right font-semibold">실수령액</th>
-                  <th className="py-2 font-semibold">명세서</th>
+                  <th className="py-2 pr-4 font-semibold">명세서</th>
+                  <th className="py-2 font-semibold">지급</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-secondary">
@@ -147,15 +201,31 @@ export function PayrollOverview({ initialMonth }: { initialMonth?: string }) {
                   <tr key={r.id}>
                     <td className="py-2.5 pr-4 font-semibold">{r.name}</td>
                     <td className="py-2.5 pr-4">
-                      {r.status === "confirmed" ? <Badge tone="ok">{`확정${r.revision > 1 ? ` (${r.revision}차)` : ""}`}</Badge> : <Badge tone="warn">미확정</Badge>}
+                      {r.status === "confirmed" ? (
+                        <span className="inline-flex flex-wrap items-center gap-1.5">
+                          <Badge tone="ok">{`확정${r.revision > 1 ? ` (${r.revision}차)` : ""}`}</Badge>
+                          {r.paidOn ? <Badge tone="ok">{`지급 ${mdOf(r.paidOn)}`}</Badge> : <Badge tone="neutral">지급 전</Badge>}
+                        </span>
+                      ) : (
+                        <Badge tone="warn">미확정</Badge>
+                      )}
                       {r.blocking ? <span className="ml-2 text-xs text-red-700">확인 필요 {r.blocking}건</span> : null}
                     </td>
                     <td className="py-2.5 pr-4 text-right tabular-nums">{won(r.gross)}</td>
                     <td className="py-2.5 pr-4 text-right tabular-nums">{won(r.net)}</td>
-                    <td className="py-2.5">
+                    <td className="py-2.5 pr-4">
                       <Link href={`/admin/payroll/slip?id=${r.id}&month=${month}`} className={btnOutline}>
                         {r.status === "confirmed" ? "명세서 보기" : "작성·확정"}
                       </Link>
+                    </td>
+                    <td className="py-2.5">
+                      {r.status === "confirmed" ? (
+                        <button type="button" className={btnOutline} disabled={busyId === r.id} onClick={() => togglePaid(r)}>
+                          {r.paidOn ? "지급 취소" : "지급 완료"}
+                        </button>
+                      ) : (
+                        <span className="text-xs text-muted">확정 후</span>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -167,13 +237,18 @@ export function PayrollOverview({ initialMonth }: { initialMonth?: string }) {
                   <td className="py-2.5 pr-4 text-right tabular-nums">{won(sum((r) => r.gross))}</td>
                   <td className="py-2.5 pr-4 text-right tabular-nums">{won(sum((r) => r.net))}</td>
                   <td />
+                  <td />
                 </tr>
               </tfoot>
             </table>
           </div>
         )}
-        <p className="mt-3 text-xs text-muted">미확정 직원의 금액은 지금 기록으로 계산한 예상 값입니다. 직원별 화면에서 확인·조정한 뒤 확정하면 그 금액이 저장됩니다.</p>
+        <p className="mt-3 text-xs text-muted">미확정 직원의 금액은 지금 기록으로 계산한 예상 값입니다. 직원별 화면에서 확인·조정한 뒤 확정하면 그 금액이 저장되고, 이체를 마치면 &lsquo;지급 완료&rsquo;로 표시해 두세요. 확정한 급여를 다시 확정하면 지급 표시는 지워집니다.</p>
       </Panel>
+
+      <LeaveDaysPanel month={month} rows={rows.map((r) => ({ id: r.id, name: r.name }))} leave={data?.leave ?? {}} onChanged={() => void load()} />
+
+      <IncomeTaxRatePanel rows={rows.map((r) => ({ id: r.id, name: r.name }))} rates={data?.taxRates ?? {}} onChanged={() => void load()} />
 
       <Panel title="급여 계산 기준">
         <ul className="list-disc space-y-1 pl-5 text-sm text-muted">

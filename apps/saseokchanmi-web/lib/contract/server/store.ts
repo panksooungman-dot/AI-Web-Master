@@ -73,6 +73,8 @@ export interface PayslipRecord {
   /** 확정할 때 사업주가 넣은 값(조정·직접 입력) */
   input: PayrollInput;
   history: { revision: number; confirmedAt: string; gross: number; net: number }[];
+  /** 실제로 지급(이체)한 날(YYYY-MM-DD, 한국 날짜). 없으면 아직 지급 전. 다시 확정하면 금액이 바뀔 수 있어 지급 표시는 사라진다. */
+  paidOn?: string;
 }
 
 /** 입금 확인(계좌이체 결제). 금액·입금자명·시각만 저장하고 계좌번호·잔액은 저장하지 않는다. */

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { buildConfig } from "@/lib/contract";
 import { createMemoryStore } from "@/lib/contract/server/backends";
 import { addEvent } from "@/lib/contract/server/clock";
-import { confirmPayslip, defaultPayDate, effectiveRates, parsePayrollInput, parsePayrollSettings, payrollEmployee, payrollOverview, defaultPayrollSettings } from "@/lib/contract/server/payroll";
+import { confirmAllClean, confirmPayslip, markPayslipPaid, defaultPayDate, effectiveRates, parsePayrollInput, parsePayrollSettings, payrollEmployee, payrollOverview, defaultPayrollSettings } from "@/lib/contract/server/payroll";
 import { setStoreForTests } from "@/lib/contract/server/select";
 import type { ContractStore, SubmissionRecord } from "@/lib/contract/server/store";
 import { POST as login } from "@/app/api/admin/login/route";
@@ -12,6 +12,8 @@ import { GET as employeeGet } from "@/app/api/admin/payroll/employee/route";
 import { POST as confirmPost } from "@/app/api/admin/payroll/confirm/route";
 import { PUT as leavePut } from "@/app/api/admin/payroll/leave/route";
 import { PUT as taxRatePut } from "@/app/api/admin/payroll/tax-rate/route";
+import { PUT as paidPut } from "@/app/api/admin/payroll/paid/route";
+import { POST as confirmAllPost } from "@/app/api/admin/payroll/confirm-all/route";
 
 const ORIGIN = "http://localhost:4100";
 const PNG = "data:image/png;base64," + "iVBORw0KGgo".repeat(30);
@@ -291,5 +293,70 @@ describe("직원별 소득세율", () => {
     expect((await put({ ...ok, rate: 51 })).status).toBe(400);
     expect((await put({ id: "a" })).status).toBe(400); // rate 없음(되돌리려면 null)
     expect((await put({ id: "a", rate: "3" })).status).toBe(400);
+  });
+});
+
+describe("지급 완료 표시와 일괄 확정", () => {
+  const overviewRows = async () => ((await payrollOverview(store, "2026-10")).body.rows as { id: string; status: string; paidOn: string }[]);
+
+  it("확정한 급여에 지급일을 적고 지울 수 있으며, 개요에 내려간다", async () => {
+    await confirmPayslip(store, { id: "a", month: "2026-10", input: { payDate: "2026-11-10" } }, NOW);
+    expect((await overviewRows()).find((r) => r.id === "a")?.paidOn).toBe("");
+    expect((await markPayslipPaid(store, { id: "a", month: "2026-10", paid: true, date: "2026-11-10" }, NOW)).status).toBe(200);
+    expect((await overviewRows()).find((r) => r.id === "a")?.paidOn).toBe("2026-11-10");
+    expect((await markPayslipPaid(store, { id: "a", month: "2026-10", paid: false }, NOW)).status).toBe(200);
+    expect((await overviewRows()).find((r) => r.id === "a")?.paidOn).toBe("");
+  });
+  it("날짜를 안 보내면 오늘(한국 날짜)로 적는다", async () => {
+    await confirmPayslip(store, { id: "a", month: "2026-10", input: { payDate: "2026-11-10" } }, NOW);
+    const r = await markPayslipPaid(store, { id: "a", month: "2026-10", paid: true }, NOW);
+    expect(r.body.paidOn).toBe("2026-11-20");
+  });
+  it("다시 확정하면 금액이 바뀔 수 있어 지급 표시는 사라진다", async () => {
+    await confirmPayslip(store, { id: "a", month: "2026-10", input: { payDate: "2026-11-10" } }, NOW);
+    await markPayslipPaid(store, { id: "a", month: "2026-10", paid: true, date: "2026-11-10" }, NOW);
+    await shift("a", "2026-10-12");
+    await confirmPayslip(store, { id: "a", month: "2026-10", input: { payDate: "2026-11-12" } }, NOW);
+    expect((await overviewRows()).find((r) => r.id === "a")?.paidOn).toBe("");
+  });
+  it("검증: 확정 전 직원 404, 월·paid·날짜 형식 400, 로그인·같은 출처", async () => {
+    expect((await markPayslipPaid(store, { id: "a", month: "2026-10", paid: true }, NOW)).status).toBe(404);
+    await confirmPayslip(store, { id: "a", month: "2026-10", input: { payDate: "2026-11-10" } }, NOW);
+    expect((await markPayslipPaid(store, { id: "a", month: "2026-1", paid: true }, NOW)).status).toBe(400);
+    expect((await markPayslipPaid(store, { id: "a", month: "2026-10" }, NOW)).status).toBe(400);
+    expect((await markPayslipPaid(store, { id: "a", month: "2026-10", paid: true, date: "2026-13-40" }, NOW)).status).toBe(400);
+    const ok = { id: "a", month: "2026-10", paid: true };
+    expect((await paidPut(req("/x", { method: "PUT", body: ok, cookie: null }))).status).toBe(401);
+    expect((await paidPut(req("/x", { method: "PUT", body: ok, origin: "http://evil.example" }))).status).toBe(403);
+    expect((await paidPut(req("/x", { method: "PUT", body: ok }))).status).toBe(200);
+  });
+
+  it("일괄 확정: 문제없는 직원만 계약서의 급여일로 확정하고, 이미 확정한 직원·서명 대기 직원은 건드리지 않는다", async () => {
+    await confirmPayslip(store, { id: "c", month: "2026-10", input: { payDate: "2026-11-03" } }, NOW);
+    const r = await confirmAllClean(store, { month: "2026-10" }, NOW);
+    expect(r.body).toMatchObject({ ok: true, confirmed: ["홍길동"], skipped: [] });
+    expect((await store.getPayslip("a", "2026-10"))?.payDate).toBe("2026-11-10");
+    expect((await store.getPayslip("c", "2026-10"))?.payDate).toBe("2026-11-03"); // 그대로
+    expect(await store.getPayslip("b", "2026-10")).toBeNull();
+    expect((await confirmAllClean(store, { month: "2026-10" }, NOW)).body).toMatchObject({ confirmed: [], skipped: [] }); // 다시 눌러도 변화 없음
+  });
+  it("일괄 확정: 확인이 필요한 직원(퇴근 기록 누락)은 확정하지 않고 이유를 알려 준다", async () => {
+    await addEvent(store, { submissionId: "c", kind: "in", at: "2026-10-20T10:00", reason: "시험" }, NOW);
+    const r = await confirmAllClean(store, { month: "2026-10" }, NOW);
+    expect(r.body.confirmed).toEqual(["홍길동"]);
+    expect(r.body.skipped).toEqual([{ name: "이영희", reason: expect.stringContaining("확인이 필요") }]);
+    expect(await store.getPayslip("c", "2026-10")).toBeNull();
+  });
+  it("일괄 확정: 급여일이 없는 계약은 건너뛰고, 아직 시작하지 않은 달·잘못된 월은 거절한다", async () => {
+    await store.insertSubmission({ ...sub("d", "박민수"), configSnapshot: { ...sub("d", "박민수").configSnapshot, payDay: "" } });
+    const r = await confirmAllClean(store, { month: "2026-10" }, NOW);
+    expect((r.body.skipped as { name: string }[]).map((x) => x.name)).toContain("박민수");
+    expect((await confirmAllClean(store, { month: "2027-01" }, NOW)).status).toBe(400);
+    expect((await confirmAllClean(store, { month: "x" }, NOW)).status).toBe(400);
+  });
+  it("일괄 확정 API: 로그인·같은 출처 필요", async () => {
+    expect((await confirmAllPost(req("/x", { method: "POST", body: { month: "2026-10" }, cookie: null }))).status).toBe(401);
+    expect((await confirmAllPost(req("/x", { method: "POST", body: { month: "2026-10" }, origin: "http://evil.example" }))).status).toBe(403);
+    expect((await confirmAllPost(req("/x", { method: "POST", body: { month: "2026-10" } }))).status).toBe(200);
   });
 });

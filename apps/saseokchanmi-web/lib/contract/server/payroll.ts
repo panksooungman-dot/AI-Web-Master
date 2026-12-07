@@ -145,7 +145,7 @@ export function payrollConfigOf(c: ContractConfig): PayrollConfig {
 
 const p2 = (n: number) => String(n).padStart(2, "0");
 /** 오늘(한국 날짜, YYYY-MM-DD). 결근 계산에서 아직 오지 않은 날을 빼는 데 쓴다. */
-const todayKst = (): string => toKstLocal(new Date().toISOString()).slice(0, 10);
+const todayKst = (now: Date = new Date()): string => toKstLocal(now.toISOString()).slice(0, 10);
 const confirmedSubs = (subs: SubmissionRecord[]) => subs.filter(isOwnerSigned);
 const nowMonth = (now: Date) => toKstLocal(now.toISOString()).slice(0, 7);
 
@@ -272,6 +272,8 @@ export interface OverviewRow {
   blocking: number;
   revision: number;
   payDate: string;
+  /** 실제 지급한 날(YYYY-MM-DD). 확정 전이거나 지급 전이면 빈 문자열 */
+  paidOn: string;
   payslip: PayslipRecord | null;
 }
 
@@ -286,12 +288,53 @@ export async function payrollOverview(store: ContractStore, month: string): Prom
   const rows: OverviewRow[] = confirmedSubs(subs)
     .map((s) => {
       const p = slip.get(s.id) ?? null;
-      if (p) return { id: s.id, name: s.name, status: "confirmed" as const, gross: p.statement.gross, net: p.statement.net, blocking: 0, revision: p.revision, payDate: p.payDate, payslip: p };
+      if (p) return { id: s.id, name: s.name, status: "confirmed" as const, gross: p.statement.gross, net: p.statement.net, blocking: 0, revision: p.revision, payDate: p.payDate, paidOn: p.paidOn ?? "", payslip: p };
       const st = computePayroll({ month, events: bySub.get(s.id) ?? [], config: payrollConfigOf(s.configSnapshot), deductBreak: payroll.deductBreak, premiumPay: payroll.premiumPay === true, premiumRate: payroll.premiumRate, absenceDeduct: payroll.absenceDeduct === true, leaveDates: registeredLeave(payroll, s.id, month), incomeTaxRate: incomeTaxRateOf(payroll, s.id), today: todayKst(), minWage: settings.minWage, rates: eff.rates, input: emptyInput() });
-      return { id: s.id, name: s.name, status: "draft" as const, gross: st.gross, net: st.net, blocking: st.blocking.length, revision: 0, payDate: "", payslip: null };
+      return { id: s.id, name: s.name, status: "draft" as const, gross: st.gross, net: st.net, blocking: st.blocking.length, revision: 0, payDate: "", paidOn: "", payslip: null };
     })
     .sort((a, b) => a.name.localeCompare(b.name, "ko"));
   return { status: 200, body: { ok: true, month, biz: settings.company.biz, rows, rates: payroll.rates, autoRates: payroll.autoRates !== false, statutory: statutoryRatesFor(month), deductBreak: payroll.deductBreak, premiumPay: payroll.premiumPay === true, premiumRate: payroll.premiumRate ?? DEFAULT_PREMIUM_RATE, absenceDeduct: payroll.absenceDeduct === true, leave: Object.fromEntries(rows.map((r) => [r.id, registeredLeave(payroll, r.id, month)])), taxRates: Object.fromEntries(rows.map((r) => [r.id, incomeTaxRateOf(payroll, r.id)])) } };
+}
+
+/** 확정된 급여의 지급(이체) 완료를 표시한다. paid=true면 date(없으면 오늘)를 지급일로 적고, false면 지운다. */
+export async function markPayslipPaid(store: ContractStore, body: unknown, now: Date = new Date()): Promise<PayrollResult> {
+  const b = typeof body === "object" && body !== null ? (body as Record<string, unknown>) : {};
+  const id = typeof b.id === "string" ? b.id : "";
+  const month = typeof b.month === "string" ? b.month : "";
+  if (!isMonth(month)) return { status: 400, body: { ok: false, error: "월은 YYYY-MM 형식이어야 합니다." } };
+  if (typeof b.paid !== "boolean") return { status: 400, body: { ok: false, error: "지급 완료로 표시할지 지울지 알 수 없습니다." } };
+  const date = b.date === undefined || b.date === null || b.date === "" ? todayKst(now) : b.date;
+  if (b.paid && (typeof date !== "string" || !isDate(date))) return { status: 400, body: { ok: false, error: "지급일 형식이 올바르지 않습니다." } };
+  const slip = await store.getPayslip(id, month);
+  if (!slip) return { status: 404, body: { ok: false, error: "확정된 급여명세서를 찾을 수 없습니다. 먼저 확정해 주세요." } };
+  const rec: PayslipRecord = { ...slip };
+  if (b.paid) rec.paidOn = date as string;
+  else delete rec.paidOn;
+  await store.putPayslip(rec);
+  return { status: 200, body: { ok: true, id, month, paidOn: rec.paidOn ?? "" } };
+}
+
+/** 이 달 아직 확정하지 않은 직원 중 확인할 문제가 없는 직원을 계약서의 급여일로 한꺼번에 확정한다. 확인이 필요한 직원은 건드리지 않고 이유와 함께 알려 준다. */
+export async function confirmAllClean(store: ContractStore, body: unknown, now: Date = new Date()): Promise<PayrollResult> {
+  const b = typeof body === "object" && body !== null ? (body as Record<string, unknown>) : {};
+  const month = typeof b.month === "string" ? b.month : "";
+  if (!isMonth(month)) return { status: 400, body: { ok: false, error: "월은 YYYY-MM 형식이어야 합니다." } };
+  if (month > nowMonth(now)) return { status: 400, body: { ok: false, error: "아직 시작하지 않은 달의 급여는 확정할 수 없습니다." } };
+  const [subs, existing] = await Promise.all([store.listSubmissions(), store.listPayslips({ month })]);
+  const done = new Set(existing.map((p) => p.submissionId));
+  const confirmed: string[] = [];
+  const skipped: { name: string; reason: string }[] = [];
+  for (const s of confirmedSubs(subs).filter((x) => !done.has(x.id)).sort((a, c) => a.name.localeCompare(c.name, "ko"))) {
+    const payDate = defaultPayDate(month, s.configSnapshot.payDay);
+    if (!payDate) {
+      skipped.push({ name: s.name, reason: "계약서에 급여일이 없어 지급일을 정할 수 없습니다" });
+      continue;
+    }
+    const r = await confirmPayslip(store, { id: s.id, month, input: { payDate } }, now);
+    if (r.status === 200 || r.status === 201) confirmed.push(s.name);
+    else skipped.push({ name: s.name, reason: r.status === 409 ? "확인이 필요한 항목이 있습니다(퇴근 기록 누락 등)" : String(r.body.error ?? "확정하지 못했습니다") });
+  }
+  return { status: 200, body: { ok: true, month, confirmed, skipped } };
 }
 
 /** 급여를 확정해 저장한다. 서버가 다시 계산하고, 경고가 있으면 확인 표시(ack)가 있어야 한다. 다시 확정하면 차수가 올라간다. */

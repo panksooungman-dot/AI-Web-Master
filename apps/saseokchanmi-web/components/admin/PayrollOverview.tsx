@@ -12,6 +12,7 @@ import { WithholdingPanel } from "./WithholdingPanel";
 import { isMonth, monthLabel, toKstLocal } from "@/lib/contract/clock-sheet";
 import { won } from "@/lib/contract/format";
 import type { CheckItem } from "@/lib/contract/payroll-checklist";
+import { payslipShareText } from "@/lib/contract/payslip-share";
 import { payrollCsv, type PayrollRates, type PremiumRate } from "@/lib/contract/payroll";
 import type { PayslipRecord } from "@/lib/contract/server/store";
 import { Badge, btnOutline, btnPrimary, Field, inputCls, Notice, Panel } from "./ui";
@@ -95,6 +96,17 @@ export function PayrollOverview({ initialMonth }: { initialMonth?: string }) {
     if (!res.ok) return setConfirmNotice({ tone: "error", text: res.error });
     setConfirmNotice({ tone: "ok", text: r.paidOn ? `${r.name}님의 지급 완료 표시를 지웠습니다.` : `${r.name}님을 지급 완료로 표시했습니다.` });
     void load();
+  }
+
+  async function copyShare(r: Row) {
+    if (!r.payslip) return;
+    const url = `${window.location.origin}/payslip/${r.id}`;
+    try {
+      await navigator.clipboard.writeText(payslipShareText({ biz: r.payslip.biz, name: r.name, month: r.payslip.month, payDate: r.payslip.payDate, url }));
+      setConfirmNotice({ tone: "ok", text: `${r.name}님에게 보낼 안내 문구를 복사했습니다. 카톡이나 문자에 붙여넣어 보내세요. 문구에 금액은 들어 있지 않고, 직원은 출퇴근 PIN 4자리로 확인합니다.` });
+    } catch {
+      setConfirmNotice({ tone: "error", text: `문구를 복사하지 못했습니다. 직원 확인 링크를 직접 복사해 주세요: ${url}` });
+    }
   }
 
   async function confirmAll() {
@@ -191,7 +203,7 @@ export function PayrollOverview({ initialMonth }: { initialMonth?: string }) {
           <p className="text-sm text-muted">사업주 서명까지 끝나 확정된 계약의 직원이 아직 없습니다.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[680px] text-left text-sm">
+            <table className="w-full min-w-[760px] text-left text-sm">
               <thead className="text-muted">
                 <tr>
                   <th className="py-2 pr-4 font-semibold">직원</th>
@@ -220,9 +232,16 @@ export function PayrollOverview({ initialMonth }: { initialMonth?: string }) {
                     <td className="py-2.5 pr-4 text-right tabular-nums">{won(r.gross)}</td>
                     <td className="py-2.5 pr-4 text-right tabular-nums">{won(r.net)}</td>
                     <td className="py-2.5 pr-4">
-                      <Link href={`/admin/payroll/slip?id=${r.id}&month=${month}`} className={btnOutline}>
-                        {r.status === "confirmed" ? "명세서 보기" : "작성·확정"}
-                      </Link>
+                      <span className="flex flex-wrap gap-1.5">
+                        <Link href={`/admin/payroll/slip?id=${r.id}&month=${month}`} className={btnOutline}>
+                          {r.status === "confirmed" ? "명세서 보기" : "작성·확정"}
+                        </Link>
+                        {r.status === "confirmed" ? (
+                          <button type="button" className={btnOutline} onClick={() => copyShare(r)}>
+                            직원 안내 복사
+                          </button>
+                        ) : null}
+                      </span>
                     </td>
                     <td className="py-2.5">
                       {r.status === "confirmed" ? (

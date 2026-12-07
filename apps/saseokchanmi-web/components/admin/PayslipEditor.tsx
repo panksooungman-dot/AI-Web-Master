@@ -1,5 +1,6 @@
 "use client";
 
+import { payslipShareText } from "@/lib/contract/payslip-share";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import "@/lib/contract/paper.css";
@@ -169,6 +170,17 @@ export function PayslipEditor({ id, month }: { id: string; month: string }) {
     }
   }
 
+  async function copyShareText() {
+    if (!stored) return;
+    const url = `${window.location.origin}/payslip/${id}`;
+    try {
+      await navigator.clipboard.writeText(payslipShareText({ biz: stored.biz, name: stored.employeeName, month, payDate: stored.payDate, url }));
+      setNotice({ tone: "ok", text: "직원에게 보낼 안내 문구를 복사했습니다. 카톡이나 문자에 붙여넣어 보내세요. 문구에 금액은 들어 있지 않습니다." });
+    } catch {
+      setNotice({ tone: "error", text: "문구를 복사하지 못했습니다. 직원 확인 링크를 직접 복사해 주세요: " + url });
+    }
+  }
+
   async function confirm() {
     if (!draft || !input) return;
     setBusy(true);
@@ -248,6 +260,9 @@ export function PayslipEditor({ id, month }: { id: string; month: string }) {
                 </button>
                 <button type="button" className={btnOutline} disabled={busy} onClick={sendKakao}>
                   직원에게 알림톡 보내기
+                </button>
+                <button type="button" className={btnOutline} onClick={copyShareText}>
+                  직원 안내 문구 복사
                 </button>
                 <button type="button" className={btnOutline} onClick={copyLink}>
                   직원 확인 링크 복사

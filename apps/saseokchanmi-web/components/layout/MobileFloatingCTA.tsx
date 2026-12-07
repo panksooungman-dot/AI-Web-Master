@@ -9,7 +9,7 @@ import { useReservationLink } from "./useReservationLink";
  * 세로로 떠 있는 원형 아이콘 스택으로 교체했다. 콘텐츠를 가리는 폭이 줄어들어 하단 여백
  * 패딩(app/layout.tsx의 pb-16)도 함께 제거했다. 데스크탑에는 노출하지 않는다(md 이상 hidden).
  *
- * 버튼 크기를 56px→48px로 줄여, 콘텐츠 우측에 확보해야 하는 여백(app/layout.tsx의 pr-14)도
+ * 버튼 크기를 56px→48px로 줄여, 콘텐츠 우측에 확보해야 하는 여백(app/globals.css의 "main .max-w-7xl")도
  * 함께 줄였다 — 여백이 클수록 본문 폭이 좁아져 제목이 불필요하게 여러 줄로 꺾이기 때문.
  */
 export function MobileFloatingCTA() {

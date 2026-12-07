@@ -15,8 +15,11 @@ export function SiteChrome({ children }: { children: React.ReactNode }) {
   return isPlainPath(usePathname()) ? null : <>{children}</>;
 }
 
-/** 본문 영역. 떠 있는 버튼이 없는 화면에서는 오른쪽 여백을 두지 않는다. */
+/**
+ * 본문 영역. 휴대폰에서 떠 있는 버튼이 글을 가리지 않도록 확보하는 오른쪽 여백은
+ * main이 아니라 안쪽 콘텐츠 틀(Container)에 둔다(app/globals.css의 "main .max-w-7xl").
+ * main에 여백을 두면 섹션 배경 띠가 화면 끝까지 이어지지 않고 끊겨 보인다.
+ */
 export function SiteMain({ children }: { children: React.ReactNode }) {
-  const plain = isPlainPath(usePathname());
-  return <main className={plain ? "flex-1" : "flex-1 pr-14 md:pr-0"}>{children}</main>;
+  return <main className="flex-1">{children}</main>;
 }

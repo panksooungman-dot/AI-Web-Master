@@ -360,3 +360,25 @@ describe("지급 완료 표시와 일괄 확정", () => {
     expect((await confirmAllPost(req("/x", { method: "POST", body: { month: "2026-10" } }))).status).toBe(200);
   });
 });
+
+describe("급여 개요의 확인할 것", () => {
+  const checks = async () => (await payrollOverview(store, "2026-10")).body.checks as { level: string; text: string; people: { id: string; name: string }[] }[];
+
+  it("미확정 직원이 있는 지난 달은 '확정하세요', 퇴근 누락이 있으면 '꼭 확인'이 먼저 온다", async () => {
+    await addEvent(store, { submissionId: "c", kind: "in", at: "2026-10-20T10:00", reason: "시험" }, NOW);
+    const c = await checks();
+    expect(c[0]).toMatchObject({ level: "must", people: [{ id: "c", name: "이영희" }] });
+    expect(c.some((i) => i.level === "check" && i.people.some((p) => p.id === "a"))).toBe(true);
+  });
+  it("확정 후 지급 표시가 없으면 안내하고, 지급 완료로 표시하면 사라진다", async () => {
+    await confirmAllClean(store, { month: "2026-10" }, NOW);
+    const before = await checks();
+    expect(before.some((i) => i.text.includes("지급 완료") && i.people.length > 0)).toBe(true);
+    for (const id of ["a", "c"]) await markPayslipPaid(store, { id, month: "2026-10", paid: true, date: "2026-11-10" }, NOW);
+    // 시험 직원의 시급(10,000원)은 기본 최저시급보다 낮아 그 경고만 남는다. 지급 관련 안내는 모두 사라진다.
+    const after = await checks();
+    expect(after).toMatchObject([{ level: "check", text: expect.stringContaining("최저시급") }]);
+    expect(after.some((i) => i.text.includes("지급"))).toBe(false);
+  });
+});
+

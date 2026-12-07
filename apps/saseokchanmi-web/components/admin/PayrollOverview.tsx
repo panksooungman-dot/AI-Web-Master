@@ -6,14 +6,17 @@ import { adminApi } from "@/lib/contract/client/api";
 import { IncomeTaxRatePanel } from "./IncomeTaxRatePanel";
 import { LeaveDaysPanel } from "./LeaveDaysPanel";
 import { MonthStepper } from "./MonthStepper";
+import { PayrollChecklist } from "./PayrollChecklist";
+import { WithholdingPanel } from "./WithholdingPanel";
 import { isMonth, monthLabel, toKstLocal } from "@/lib/contract/clock-sheet";
 import { won } from "@/lib/contract/format";
+import type { CheckItem } from "@/lib/contract/payroll-checklist";
 import { payrollCsv, type PayrollRates, type PremiumRate } from "@/lib/contract/payroll";
 import type { PayslipRecord } from "@/lib/contract/server/store";
 import { Badge, btnOutline, btnPrimary, Field, inputCls, Notice, Panel } from "./ui";
 
 type Row = { id: string; name: string; status: "confirmed" | "draft"; gross: number; net: number; blocking: number; revision: number; payDate: string; paidOn: string; payslip: PayslipRecord | null };
-type Data = { month: string; rows: Row[]; rates: PayrollRates; autoRates: boolean; statutory: PayrollRates | null; deductBreak: boolean; premiumPay: boolean; premiumRate: PremiumRate; absenceDeduct: boolean; leave: Record<string, string[]>; taxRates: Record<string, number> };
+type Data = { month: string; rows: Row[]; rates: PayrollRates; autoRates: boolean; statutory: PayrollRates | null; deductBreak: boolean; premiumPay: boolean; premiumRate: PremiumRate; absenceDeduct: boolean; leave: Record<string, string[]>; taxRates: Record<string, number>; checks: CheckItem[] };
 const nowKstMonth = () => toKstLocal(new Date().toISOString()).slice(0, 7);
 
 const RATE_FIELDS: { key: keyof PayrollRates; label: string; hint: string }[] = [
@@ -147,6 +150,8 @@ export function PayrollOverview({ initialMonth }: { initialMonth?: string }) {
         </div>
       </Panel>
 
+      <PayrollChecklist items={data?.checks ?? []} month={month} />
+
       <Panel
         title={`직원별 급여 · ${rows.length}명`}
         aside={
@@ -245,6 +250,12 @@ export function PayrollOverview({ initialMonth }: { initialMonth?: string }) {
         )}
         <p className="mt-3 text-xs text-muted">미확정 직원의 금액은 지금 기록으로 계산한 예상 값입니다. 직원별 화면에서 확인·조정한 뒤 확정하면 그 금액이 저장되고, 이체를 마치면 &lsquo;지급 완료&rsquo;로 표시해 두세요. 확정한 급여를 다시 확정하면 지급 표시는 지워집니다.</p>
       </Panel>
+
+      <WithholdingPanel
+        month={month}
+        list={confirmed.flatMap((r) => (r.payslip ? [{ name: r.name, month: r.payslip.month, payDate: r.payslip.payDate, statement: r.payslip.statement }] : []))}
+        unconfirmed={drafts.length}
+      />
 
       <LeaveDaysPanel month={month} rows={rows.map((r) => ({ id: r.id, name: r.name }))} leave={data?.leave ?? {}} onChanged={() => void load()} />
 

@@ -94,6 +94,7 @@ export function WorkerPayslip({ id }: { id: string }) {
               이미지로 저장
             </button>
           </div>
+          <p className="text-xs text-muted sm:hidden">표가 넓어요. 좌우로 밀어서 전체를 볼 수 있어요.</p>
           <div className="overflow-x-auto rounded-xl border border-secondary bg-white">
             <div className="paper min-w-[640px]" dangerouslySetInnerHTML={{ __html: html }} />
           </div>

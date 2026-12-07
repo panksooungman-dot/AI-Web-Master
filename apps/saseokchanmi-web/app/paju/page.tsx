@@ -5,7 +5,6 @@ import { PageHero } from "@/components/ui/PageHero";
 import { ScrollRow } from "@/components/ui/ScrollRow";
 import { NEARBY_AREAS, TOUR_DATE_COURSE_INTRO, TOUR_SPOTS } from "@/lib/content";
 import { ADDRESS, OG_DEFAULTS, OG_IMAGE, seoKeywords } from "@/lib/site-config";
-import { TodoBadge } from "@/components/ui/TodoBadge";
 
 const TITLE = "광탄·파주 이야기";
 const DESCRIPTION = "파주 광탄에 자리한 사색찬미한정식과 주변 지역, 파주 여행 정보.";
@@ -37,7 +36,6 @@ export default function PajuPage() {
               </span>
             ))}
           </div>
-          <TodoBadge label="실제 접근성(도로·소요시간) 확인 후 문구 보강 필요" className="mt-4" />
         </Container>
       </section>
 

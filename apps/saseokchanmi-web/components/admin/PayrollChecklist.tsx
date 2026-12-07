@@ -16,8 +16,8 @@ export function PayrollChecklist({ items, month }: { items: CheckItem[]; month: 
     <Panel title="이번 달 확인할 것">
       <ul className="space-y-2.5">
         {items.map((it, i) => (
-          <li key={i} className="flex flex-wrap items-start gap-2 text-sm">
-            <span className={`mt-0.5 inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-xs font-semibold ${LABEL[it.level].cls}`}>{LABEL[it.level].text}</span>
+          <li key={i} className="flex items-start gap-2 text-sm">
+            <span className={`mt-0.5 inline-flex w-16 shrink-0 items-center justify-center rounded-full px-2.5 py-1 text-xs font-semibold ${LABEL[it.level].cls}`}>{LABEL[it.level].text}</span>
             <div className="min-w-0 flex-1">
               <p className="text-foreground">{it.text}</p>
               {it.people.length ? (

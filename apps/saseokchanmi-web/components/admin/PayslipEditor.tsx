@@ -470,6 +470,7 @@ export function PayslipEditor({ id, month }: { id: string; month: string }) {
       )}
 
       <Panel title={mode === "view" && stored ? "명세서 미리보기" : "명세서 미리보기 (확정 전)"}>
+        <p className="mb-2 text-xs text-muted sm:hidden">표가 넓어서 옆으로 밀면 전체를 볼 수 있습니다. 저장한 PDF는 한 장에 맞게 나옵니다.</p>
         <div className="overflow-x-auto">
           <div className="paper min-w-[640px]" dangerouslySetInnerHTML={{ __html: html }} />
         </div>

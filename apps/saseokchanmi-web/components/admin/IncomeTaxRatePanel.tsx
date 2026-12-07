@@ -37,8 +37,8 @@ export function IncomeTaxRatePanel({ rows, rates, onChanged }: { rows: { id: str
           {rows.map((r) => {
             const value = draft[r.id] ?? String(rates[r.id] ?? DEFAULT_INCOME_TAX_RATE);
             return (
-              <li key={r.id} className="flex flex-wrap items-center gap-3 px-3 py-2 text-sm">
-                <span className="w-24 shrink-0 font-semibold text-foreground">{r.name}</span>
+              <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2 text-sm">
+                <span className="w-full font-semibold text-foreground sm:w-24 sm:shrink-0">{r.name}</span>
                 <label htmlFor={`tax-rate-${r.id}`} className="sr-only">
                   {r.name} 소득세율
                 </label>

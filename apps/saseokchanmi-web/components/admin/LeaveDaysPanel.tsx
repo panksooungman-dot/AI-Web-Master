@@ -36,8 +36,8 @@ export function LeaveDaysPanel({ month, rows, leave, onChanged }: { month: strin
         <p className="text-sm text-muted">사업주가 정해 주는 휴무일(가게 휴무, 연차, 합의된 병가 등)을 직원별로 미리 지정해 두면, 월급제 결근 공제에서 자동으로 빠집니다. 매주 쉬는 요일은 계약서의 요일별 근무표에서 정합니다.</p>
         {notice ? <Notice tone={notice.tone}>{notice.text}</Notice> : null}
         <div className="flex flex-wrap items-end gap-3">
-          <Field id="leave-emp" label="직원">
-            <select id="leave-emp" className={`${inputCls} max-w-48`} value={picked} onChange={(e) => setId(e.target.value)}>
+          <Field id="leave-emp" label="직원" className="w-full sm:w-auto">
+            <select id="leave-emp" className={`${inputCls} sm:max-w-48`} value={picked} onChange={(e) => setId(e.target.value)}>
               {rows.map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.name}
@@ -45,13 +45,13 @@ export function LeaveDaysPanel({ month, rows, leave, onChanged }: { month: strin
               ))}
             </select>
           </Field>
-          <Field id="leave-from" label="휴무 시작일">
-            <input id="leave-from" type="date" className={`${inputCls} max-w-44`} value={from} min={`${month}-01`} onChange={(e) => setFrom(e.target.value)} />
+          <Field id="leave-from" label="휴무 시작일" className="w-full sm:w-auto">
+            <input id="leave-from" type="date" className={`${inputCls} sm:max-w-44`} value={from} min={`${month}-01`} onChange={(e) => setFrom(e.target.value)} />
           </Field>
-          <Field id="leave-to" label="종료일 (하루면 비워 두세요)">
-            <input id="leave-to" type="date" className={`${inputCls} max-w-44`} value={to} min={from || `${month}-01`} onChange={(e) => setTo(e.target.value)} />
+          <Field id="leave-to" label="종료일 (하루면 비워 두세요)" className="w-full sm:w-auto">
+            <input id="leave-to" type="date" className={`${inputCls} sm:max-w-44`} value={to} min={from || `${month}-01`} onChange={(e) => setTo(e.target.value)} />
           </Field>
-          <button type="button" className={btnPrimary} disabled={busy || !from || !picked} onClick={() => change(picked, from, to, true)}>
+          <button type="button" className={`${btnPrimary} w-full sm:w-auto`} disabled={busy || !from || !picked} onClick={() => change(picked, from, to, true)}>
             휴무일로 지정
           </button>
         </div>
@@ -61,7 +61,7 @@ export function LeaveDaysPanel({ month, rows, leave, onChanged }: { month: strin
           <ul className="divide-y divide-secondary rounded-lg border border-secondary bg-white">
             {withLeave.map((r) => (
               <li key={r.id} className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
-                <span className="w-24 shrink-0 font-semibold text-foreground">{r.name}</span>
+                <span className="w-full font-semibold text-foreground sm:w-24 sm:shrink-0">{r.name}</span>
                 <span className="flex flex-wrap gap-1.5">
                   {(leave[r.id] ?? []).map((d) => (
                     <span key={d} className="inline-flex items-center gap-1 rounded-full bg-secondary/60 px-2.5 py-1 text-xs font-semibold text-foreground">

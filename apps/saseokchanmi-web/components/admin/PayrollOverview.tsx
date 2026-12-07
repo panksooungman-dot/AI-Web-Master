@@ -7,6 +7,7 @@ import { IncomeTaxRatePanel } from "./IncomeTaxRatePanel";
 import { LeaveDaysPanel } from "./LeaveDaysPanel";
 import { MonthStepper } from "./MonthStepper";
 import { PayrollChecklist } from "./PayrollChecklist";
+import { SeverancePanel } from "./SeverancePanel";
 import { WithholdingPanel } from "./WithholdingPanel";
 import { isMonth, monthLabel, toKstLocal } from "@/lib/contract/clock-sheet";
 import { won } from "@/lib/contract/format";
@@ -16,7 +17,7 @@ import type { PayslipRecord } from "@/lib/contract/server/store";
 import { Badge, btnOutline, btnPrimary, Field, inputCls, Notice, Panel } from "./ui";
 
 type Row = { id: string; name: string; status: "confirmed" | "draft"; gross: number; net: number; blocking: number; revision: number; payDate: string; paidOn: string; payslip: PayslipRecord | null };
-type Data = { month: string; rows: Row[]; rates: PayrollRates; autoRates: boolean; statutory: PayrollRates | null; deductBreak: boolean; premiumPay: boolean; premiumRate: PremiumRate; absenceDeduct: boolean; leave: Record<string, string[]>; taxRates: Record<string, number>; checks: CheckItem[] };
+type Data = { month: string; rows: Row[]; rates: PayrollRates; autoRates: boolean; statutory: PayrollRates | null; deductBreak: boolean; premiumPay: boolean; premiumRate: PremiumRate; absenceDeduct: boolean; leave: Record<string, string[]>; taxRates: Record<string, number>; checks: CheckItem[]; contractEnd: Record<string, string> };
 const nowKstMonth = () => toKstLocal(new Date().toISOString()).slice(0, 7);
 
 const RATE_FIELDS: { key: keyof PayrollRates; label: string; hint: string }[] = [
@@ -256,6 +257,8 @@ export function PayrollOverview({ initialMonth }: { initialMonth?: string }) {
         list={confirmed.flatMap((r) => (r.payslip ? [{ name: r.name, month: r.payslip.month, payDate: r.payslip.payDate, statement: r.payslip.statement }] : []))}
         unconfirmed={drafts.length}
       />
+
+      <SeverancePanel rows={rows.map((r) => ({ id: r.id, name: r.name }))} contractEnd={data?.contractEnd ?? {}} />
 
       <LeaveDaysPanel month={month} rows={rows.map((r) => ({ id: r.id, name: r.name }))} leave={data?.leave ?? {}} onChanged={() => void load()} />
 

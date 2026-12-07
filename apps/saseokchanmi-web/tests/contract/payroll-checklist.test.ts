@@ -46,4 +46,14 @@ describe("이번 달 확인할 것", () => {
     expect(order).toEqual([...order].sort((x, y) => ["must", "check", "info", "ok"].indexOf(x) - ["must", "check", "info", "ok"].indexOf(y)));
     expect(order[0]).toBe("must");
   });
+  it("계약 종료일이 이 달이고 근속 1년 이상이면 퇴직금 안내(확인), 1년 미만이면 대상 아님(참고)", () => {
+    const yes = payrollChecklist([f({ id: "a", name: "홍길동", status: "confirmed", payDate: "2026-11-25", leaving: { lastDay: "2026-10-31", tenureDays: 669 } })], ctx).find((i) => i.text.includes("퇴직금"));
+    expect(yes).toMatchObject({ level: "check", people: [{ id: "a" }] });
+    expect(yes?.text).toContain("10월 31일");
+    expect(yes?.text).toContain("14일 이내");
+    const no = payrollChecklist([f({ id: "a", status: "confirmed", payDate: "2026-11-25", leaving: { lastDay: "2026-10-31", tenureDays: 200 } })], ctx).find((i) => i.text.includes("퇴직금"));
+    expect(no).toMatchObject({ level: "info" });
+    expect(no?.text).toContain("대상이 아닙니다");
+  });
 });
+

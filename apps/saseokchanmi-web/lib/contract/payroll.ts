@@ -233,6 +233,11 @@ function ordinaryHourly(config: PayrollConfig, monthly: boolean): { ordinary: nu
   return { ordinary, basis: `통상시급 ${won(ordinary)}(= (기본급+고정수당) ${won(fixedMonthly)} ÷ 월 소정근로시간 ${nh(Math.round(paidHours * 10) / 10)}시간)`, weekHours };
 }
 
+/** 계약서의 요일별 근무표로 구한 1주 소정근로시간. 근무표가 없으면 null. */
+export function scheduledWeekHours(config: PayrollConfig): number | null {
+  return config.useSched ? calc(config).weekMin / 60 : null;
+}
+
 /** 결근 후보: 근무표상 출근해야 하는 날(근로 기간 안, 오늘 이전)인데 출퇴근 기록이 하나도 없는 날. 요일별 근무표가 없으면 찾을 수 없다. */
 function absenceCandidates(rows: DayRow[], config: PayrollConfig, today?: string): { date: string; min: number }[] {
   if (!config.useSched) return [];

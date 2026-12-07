@@ -1,6 +1,7 @@
-import { computePayroll, canConfirm, DEFAULT_INCOME_TAX_RATE, DEFAULT_PREMIUM_RATE, emptyInput, emptyRates, isPremiumRate, payrollWindow, type MoneyLine, type OverrideKey, type PayrollConfig, type PayrollInput, type PayrollRates, type PayStatement, type PremiumRate } from "../payroll";
+import { computePayroll, canConfirm, scheduledWeekHours, DEFAULT_INCOME_TAX_RATE, DEFAULT_PREMIUM_RATE, emptyInput, emptyRates, isPremiumRate, payrollWindow, type MoneyLine, type OverrideKey, type PayrollConfig, type PayrollInput, type PayrollRates, type PayStatement, type PremiumRate } from "../payroll";
 import { isMonth, toKstLocal } from "../clock-sheet";
 import { num } from "../format";
+import { computeSeverance, isYmd as isYmdStr, monthDays, severanceMonths, tenureDaysOf, type SeveranceMonth } from "../severance";
 import { payrollChecklist, type CheckFacts } from "../payroll-checklist";
 import { loadSettings, newId } from "./service";
 import { statutoryRatesFor } from "../statutory-rates";
@@ -292,17 +293,18 @@ export async function payrollOverview(store: ContractStore, month: string): Prom
     .map((s) => {
       const p = slip.get(s.id) ?? null;
       const cfg = payrollConfigOf(s.configSnapshot);
+      const leaving = cfg.termType === "fixed" && isYmdStr(cfg.end) && isYmdStr(cfg.start) && cfg.end.startsWith(`${month}-`) && cfg.end >= cfg.start ? { lastDay: cfg.end, tenureDays: tenureDaysOf(cfg.start, cfg.end) } : null;
       const belowMinWage = cfg.wageType !== "월급" && num(cfg.wage) > 0 && settings.minWage > 0 && num(cfg.wage) < settings.minWage;
       if (p) {
-        facts.push({ id: s.id, name: s.name, status: "confirmed", blocking: 0, absent: 0, payDate: p.payDate, paidOn: p.paidOn ?? "", noPayDay: false, belowMinWage });
+        facts.push({ id: s.id, name: s.name, status: "confirmed", blocking: 0, absent: 0, payDate: p.payDate, paidOn: p.paidOn ?? "", noPayDay: false, belowMinWage, leaving });
         return { id: s.id, name: s.name, status: "confirmed" as const, gross: p.statement.gross, net: p.statement.net, blocking: 0, revision: p.revision, payDate: p.payDate, paidOn: p.paidOn ?? "", payslip: p };
       }
       const st = computePayroll({ month, events: bySub.get(s.id) ?? [], config: payrollConfigOf(s.configSnapshot), deductBreak: payroll.deductBreak, premiumPay: payroll.premiumPay === true, premiumRate: payroll.premiumRate, absenceDeduct: payroll.absenceDeduct === true, leaveDates: registeredLeave(payroll, s.id, month), incomeTaxRate: incomeTaxRateOf(payroll, s.id), today: todayKst(), minWage: settings.minWage, rates: eff.rates, input: emptyInput() });
-      facts.push({ id: s.id, name: s.name, status: "draft", blocking: st.blocking.length, absent: (st.absence?.days ?? []).filter((d) => !d.leave && !d.registered).length, payDate: "", paidOn: "", noPayDay: !defaultPayDate(month, s.configSnapshot.payDay), belowMinWage });
+      facts.push({ id: s.id, name: s.name, status: "draft", blocking: st.blocking.length, absent: (st.absence?.days ?? []).filter((d) => !d.leave && !d.registered).length, payDate: "", paidOn: "", noPayDay: !defaultPayDate(month, s.configSnapshot.payDay), belowMinWage, leaving });
       return { id: s.id, name: s.name, status: "draft" as const, gross: st.gross, net: st.net, blocking: st.blocking.length, revision: 0, payDate: "", paidOn: "", payslip: null };
     })
     .sort((a, b) => a.name.localeCompare(b.name, "ko"));
-  return { status: 200, body: { ok: true, month, biz: settings.company.biz, rows, rates: payroll.rates, autoRates: payroll.autoRates !== false, statutory: statutoryRatesFor(month), deductBreak: payroll.deductBreak, premiumPay: payroll.premiumPay === true, premiumRate: payroll.premiumRate ?? DEFAULT_PREMIUM_RATE, absenceDeduct: payroll.absenceDeduct === true, leave: Object.fromEntries(rows.map((r) => [r.id, registeredLeave(payroll, r.id, month)])), taxRates: Object.fromEntries(rows.map((r) => [r.id, incomeTaxRateOf(payroll, r.id)])), checks: payrollChecklist(facts, { month, thisMonth: nowMonth(new Date()), today: todayKst() }) } };
+  return { status: 200, body: { ok: true, month, biz: settings.company.biz, rows, rates: payroll.rates, autoRates: payroll.autoRates !== false, statutory: statutoryRatesFor(month), deductBreak: payroll.deductBreak, premiumPay: payroll.premiumPay === true, premiumRate: payroll.premiumRate ?? DEFAULT_PREMIUM_RATE, absenceDeduct: payroll.absenceDeduct === true, leave: Object.fromEntries(rows.map((r) => [r.id, registeredLeave(payroll, r.id, month)])), taxRates: Object.fromEntries(rows.map((r) => [r.id, incomeTaxRateOf(payroll, r.id)])), contractEnd: Object.fromEntries(confirmedSubs(subs).map((x) => [x.id, x.configSnapshot.termType === "fixed" && isYmdStr(x.configSnapshot.end) ? x.configSnapshot.end : ""])), checks: payrollChecklist(facts, { month, thisMonth: nowMonth(new Date()), today: todayKst() }) } };
 }
 
 /** 확정된 급여의 지급(이체) 완료를 표시한다. paid=true면 date(없으면 오늘)를 지급일로 적고, false면 지운다. */
@@ -384,3 +386,28 @@ export async function confirmPayslip(store: ContractStore, body: unknown, now: D
   return { status: existing ? 200 : 201, body: { ok: true, payslip: rec } };
 }
 
+/** 퇴직금 예상 계산. 마지막 근로일(date, 없으면 계약 종료일)과 퇴직 전 3개월 임금으로 계산한다. 확정한 명세서가 있는 달은 그 금액을, 없는 달은 기록과 계약서로 계산한 예상 금액을 쓴다. */
+export async function severanceEstimate(store: ContractStore, id: string, date: string | null): Promise<PayrollResult> {
+  const sub = await store.getSubmission(id);
+  if (!sub || !isOwnerSigned(sub)) return { status: 404, body: { ok: false, error: "확정된 계약의 직원을 찾을 수 없습니다." } };
+  const config = payrollConfigOf(sub.configSnapshot);
+  if (!isYmdStr(config.start)) return { status: 400, body: { ok: false, error: "계약서에 근로 개시일이 없어 근속 기간을 계산할 수 없습니다." } };
+  if (date && !isYmdStr(date)) return { status: 400, body: { ok: false, error: "마지막 근로일 형식이 올바르지 않습니다." } };
+  const lastDay = date && isYmdStr(date) ? date : config.termType === "fixed" && isYmdStr(config.end) ? config.end : "";
+  if (!lastDay) return { status: 400, body: { ok: false, error: "마지막 근로일을 입력해 주세요(계약서에 종료일이 없습니다)." } };
+  if (lastDay < config.start) return { status: 400, body: { ok: false, error: "마지막 근로일이 근로 개시일보다 빠릅니다." } };
+  const [settings, payroll] = await Promise.all([loadSettings(store), loadPayrollSettings(store)]);
+  const months: SeveranceMonth[] = [];
+  for (const month of severanceMonths(lastDay)) {
+    const slip = await store.getPayslip(id, month);
+    if (slip) {
+      months.push({ month, days: monthDays(month), gross: slip.statement.gross, workedMin: slip.statement.work.workedMin, source: "confirmed" });
+      continue;
+    }
+    const events = await windowEvents(store, month, id);
+    const st = computePayroll({ month, events, config, deductBreak: payroll.deductBreak, premiumPay: payroll.premiumPay === true, premiumRate: payroll.premiumRate, absenceDeduct: payroll.absenceDeduct === true, leaveDates: registeredLeave(payroll, id, month), incomeTaxRate: incomeTaxRateOf(payroll, id), today: todayKst(), minWage: settings.minWage, rates: effectiveRates(payroll, month).rates, input: emptyInput() });
+    months.push({ month, days: monthDays(month), gross: st.gross, workedMin: st.work.workedMin, source: "estimate" });
+  }
+  const result = computeSeverance({ start: config.start, lastDay, months, scheduledWeekHours: scheduledWeekHours(config) });
+  return { status: 200, body: { ok: true, employee: { id: sub.id, name: sub.name }, result } };
+}

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildConfig } from "@/lib/contract";
 import { createMemoryStore } from "@/lib/contract/server/backends";
 import { addEvent, adminEmployees, createDeviceToken, DEVICE_COOKIE, editEvent, hashPin, isClockDevice, pinMatches, punch, recentEvents, removeEvent, roster, setPin, sheetData, verifyDeviceToken } from "@/lib/contract/server/clock";
@@ -360,7 +360,13 @@ describe("월간 기록부 데이터와 관리자 정정", () => {
     expect(audit[2]).toMatchObject({ before: { kind: "out", at: T("2026-11-02T18:00") }, after: null, reason: "잘못 입력" });
   });
 
+  // 정정 기록의 시각은 요청을 받은 실제 시각으로 찍히고 월별 조회 범위에 걸린다. 테스트가 실행되는 날짜에 따라
+  // 결과가 달라지지 않도록, 이 테스트가 조회하는 2026년 11월 안의 시각으로 고정하고 단계마다 1분씩 흘려 보낸다.
+  afterEach(() => vi.useRealTimers());
+
   it("API: 관리자만 정정할 수 있고 같은 출처 요청만 받는다", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
     const admin = await adminCookie();
     const device = await deviceCookieValue(admin);
     const body = { submissionId: "a", kind: "in", at: "2026-11-02T10:00", reason: "시험" };
@@ -370,12 +376,14 @@ describe("월간 기록부 데이터와 관리자 정정", () => {
     const ok = await eventPost(req("/x", { method: "POST", cookie: admin, body }));
     expect(ok.status).toBe(201);
     const id = (await data(ok)).event.id as string;
+    vi.setSystemTime(new Date(NOW.getTime() + 60_000));
     expect((await eventPatch(req("/x", { method: "PATCH", body: { at: "2026-11-02T11:00", reason: "x" } }), { params: Promise.resolve({ eid: id }) })).status).toBe(401);
     expect((await eventPatch(req("/x", { method: "PATCH", cookie: admin, body: { at: "2026-11-02T11:00", reason: "수정" } }), { params: Promise.resolve({ eid: id }) })).status).toBe(200);
     expect((await sheetGet(req("/x?id=a&month=2026-11"))).status).toBe(401);
     const sheet = await data(await sheetGet(req("/x?id=a&month=2026-11", { cookie: admin })));
     expect(sheet.events).toHaveLength(1);
     expect(sheet.audit.map((a: { action: string }) => a.action)).toEqual(["add", "edit"]);
+    vi.setSystemTime(new Date(NOW.getTime() + 120_000));
     expect((await eventDelete(req("/x", { method: "DELETE", cookie: admin, body: {} }), { params: Promise.resolve({ eid: id }) })).status).toBe(400);
     expect((await eventDelete(req("/x", { method: "DELETE", cookie: admin, body: { reason: "정리" } }), { params: Promise.resolve({ eid: id }) })).status).toBe(200);
   });

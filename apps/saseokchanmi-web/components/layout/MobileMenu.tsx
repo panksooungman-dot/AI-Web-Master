@@ -47,6 +47,7 @@ const MENU_ICONS: Record<string, ReactNode> = {
   ),
 };
 
+/** 메뉴 버튼(☰)과 메뉴 창. 휴대폰에서는 유일한 메뉴이고, PC에서는 위쪽 가로 메뉴와 함께 쓰는 보조 버튼이다. */
 export function MobileMenu() {
   const [open, setOpen] = useState(false);
   const reservationLink = useReservationLink();
@@ -57,7 +58,7 @@ export function MobileMenu() {
         type="button"
         aria-label="메뉴 열기"
         aria-expanded={open}
-        className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-secondary text-foreground md:hidden"
+        className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-secondary text-foreground transition-colors hover:border-primary hover:text-primary"
         onClick={() => setOpen(true)}
       >
         <svg className="h-5 w-5" aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>

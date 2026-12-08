@@ -407,14 +407,19 @@ describe("월급제 결근 공제", () => {
     expect(line(run(monthlyCfg(), week, { ...T, absenceDeduct: true, input: { ...emptyInput(), absence: { enabled: false } } }))).toBeUndefined();
     expect(line(run(monthlyCfg(), week, { ...T, absenceDeduct: false, input: { ...emptyInput(), absence: { enabled: true } } }))?.amount).toBe(-2 * day);
   });
+  it("오늘은 아직 끝나지 않았으므로 기록이 없어도 결근 후보에 넣지 않는다", () => {
+    // 11/5(목)에 기록이 없어도 오늘이 11/5이면 아직 출근 전일 수 있다. 하루 지난 11/6부터 후보가 된다.
+    expect(run(monthlyCfg(), week, { today: "2026-11-05" }).absence?.days).toEqual([]);
+    expect(run(monthlyCfg(), week, { today: "2026-11-06" }).absence?.days.map((d) => d.date)).toEqual(["2026-11-05"]);
+  });
   it("오늘 이후의 날, 근로 기간 밖의 날은 결근으로 세지 않는다", () => {
     expect(run(monthlyCfg(), week, { today: "2026-11-04" }).absence?.days).toEqual([]);
     const c = { ...monthlyCfg(), start: "2026-11-06" }; // 11/6 입사
     expect(run(c, shift("2026-11-06", "09:00", "18:00"), T).absence?.days).toEqual([]);
   });
   it("결근한 주마다 주휴수당을 한 번만 공제하고, 지급액을 넘으면 넘지 않게 조정한다", () => {
-    const two = [...shift("2026-11-02", "09:00", "18:00"), ...shift("2026-11-03", "09:00", "18:00")]; // 11/4~11/6 결근 3일, 같은 주
-    const s = run(monthlyCfg(), two, { ...T, absenceDeduct: true });
+    const two = [...shift("2026-11-02", "09:00", "18:00"), ...shift("2026-11-03", "09:00", "18:00")]; // 11/4~11/6 결근 3일, 같은 주(오늘은 후보가 아니므로 11/7에 확인하는 상황)
+    const s = run(monthlyCfg(), two, { today: "2026-11-07", absenceDeduct: true });
     expect(line(s)?.amount).toBe(-(3 * day + day));
     const tiny = { ...monthlyCfg(), basePay: "100000", allow: [] };
     const t = run(tiny, [], { today: "2026-11-30", absenceDeduct: true });

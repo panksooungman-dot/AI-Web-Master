@@ -3,6 +3,7 @@ import { isMonth, toKstLocal } from "../clock-sheet";
 import { num } from "../format";
 import { computeSeverance, isYmd as isYmdStr, monthDays, severanceMonths, tenureDaysOf, type SeveranceMonth } from "../severance";
 import { payrollChecklist, type CheckFacts } from "../payroll-checklist";
+import { leaveOverviewOf, type LeaveOverview } from "../leave-overview";
 import { loadSettings, newId } from "./service";
 import { statutoryRatesFor } from "../statutory-rates";
 import { isOwnerSigned } from "./status";
@@ -289,6 +290,7 @@ export async function payrollOverview(store: ContractStore, month: string): Prom
   const slip = new Map(payslips.map((p) => [p.submissionId, p]));
   const eff = effectiveRates(payroll, month);
   const facts: CheckFacts[] = [];
+  const leaveInfo: Record<string, LeaveOverview> = {};
   const rows: OverviewRow[] = confirmedSubs(subs)
     .map((s) => {
       const p = slip.get(s.id) ?? null;
@@ -296,15 +298,17 @@ export async function payrollOverview(store: ContractStore, month: string): Prom
       const leaving = cfg.termType === "fixed" && isYmdStr(cfg.end) && isYmdStr(cfg.start) && cfg.end.startsWith(`${month}-`) && cfg.end >= cfg.start ? { lastDay: cfg.end, tenureDays: tenureDaysOf(cfg.start, cfg.end) } : null;
       const belowMinWage = cfg.wageType !== "월급" && num(cfg.wage) > 0 && settings.minWage > 0 && num(cfg.wage) < settings.minWage;
       if (p) {
+        leaveInfo[s.id] = leaveOverviewOf(cfg, registeredLeave(payroll, s.id, month), p.statement.absence?.days);
         facts.push({ id: s.id, name: s.name, status: "confirmed", blocking: 0, absent: 0, payDate: p.payDate, paidOn: p.paidOn ?? "", noPayDay: false, belowMinWage, leaving });
         return { id: s.id, name: s.name, status: "confirmed" as const, gross: p.statement.gross, net: p.statement.net, blocking: 0, revision: p.revision, payDate: p.payDate, paidOn: p.paidOn ?? "", payslip: p };
       }
       const st = computePayroll({ month, events: bySub.get(s.id) ?? [], config: payrollConfigOf(s.configSnapshot), deductBreak: payroll.deductBreak, premiumPay: payroll.premiumPay === true, premiumRate: payroll.premiumRate, absenceDeduct: payroll.absenceDeduct === true, leaveDates: registeredLeave(payroll, s.id, month), incomeTaxRate: incomeTaxRateOf(payroll, s.id), today: todayKst(), minWage: settings.minWage, rates: eff.rates, input: emptyInput() });
+      leaveInfo[s.id] = leaveOverviewOf(cfg, registeredLeave(payroll, s.id, month), st.absence?.days);
       facts.push({ id: s.id, name: s.name, status: "draft", blocking: st.blocking.length, absent: (st.absence?.days ?? []).filter((d) => !d.leave && !d.registered).length, payDate: "", paidOn: "", noPayDay: !defaultPayDate(month, s.configSnapshot.payDay), belowMinWage, leaving });
       return { id: s.id, name: s.name, status: "draft" as const, gross: st.gross, net: st.net, blocking: st.blocking.length, revision: 0, payDate: "", paidOn: "", payslip: null };
     })
     .sort((a, b) => a.name.localeCompare(b.name, "ko"));
-  return { status: 200, body: { ok: true, month, biz: settings.company.biz, rows, rates: payroll.rates, autoRates: payroll.autoRates !== false, statutory: statutoryRatesFor(month), deductBreak: payroll.deductBreak, premiumPay: payroll.premiumPay === true, premiumRate: payroll.premiumRate ?? DEFAULT_PREMIUM_RATE, absenceDeduct: payroll.absenceDeduct === true, leave: Object.fromEntries(rows.map((r) => [r.id, registeredLeave(payroll, r.id, month)])), taxRates: Object.fromEntries(rows.map((r) => [r.id, incomeTaxRateOf(payroll, r.id)])), contractEnd: Object.fromEntries(confirmedSubs(subs).map((x) => [x.id, x.configSnapshot.termType === "fixed" && isYmdStr(x.configSnapshot.end) ? x.configSnapshot.end : ""])), checks: payrollChecklist(facts, { month, thisMonth: nowMonth(new Date()), today: todayKst() }) } };
+  return { status: 200, body: { ok: true, month, biz: settings.company.biz, rows, rates: payroll.rates, autoRates: payroll.autoRates !== false, statutory: statutoryRatesFor(month), deductBreak: payroll.deductBreak, premiumPay: payroll.premiumPay === true, premiumRate: payroll.premiumRate ?? DEFAULT_PREMIUM_RATE, absenceDeduct: payroll.absenceDeduct === true, leave: Object.fromEntries(rows.map((r) => [r.id, registeredLeave(payroll, r.id, month)])), leaveInfo, taxRates: Object.fromEntries(rows.map((r) => [r.id, incomeTaxRateOf(payroll, r.id)])), contractEnd: Object.fromEntries(confirmedSubs(subs).map((x) => [x.id, x.configSnapshot.termType === "fixed" && isYmdStr(x.configSnapshot.end) ? x.configSnapshot.end : ""])), checks: payrollChecklist(facts, { month, thisMonth: nowMonth(new Date()), today: todayKst() }) } };
 }
 
 /** 확정된 급여의 지급(이체) 완료를 표시한다. paid=true면 date(없으면 오늘)를 지급일로 적고, false면 지운다. */

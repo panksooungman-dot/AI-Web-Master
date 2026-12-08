@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { adminApi } from "@/lib/contract/client/api";
 import { IncomeTaxRatePanel } from "./IncomeTaxRatePanel";
+import type { LeaveOverview } from "@/lib/contract/leave-overview";
 import { LeaveDaysPanel } from "./LeaveDaysPanel";
 import { MonthStepper } from "./MonthStepper";
 import { PayrollChecklist } from "./PayrollChecklist";
@@ -18,7 +19,7 @@ import type { PayslipRecord } from "@/lib/contract/server/store";
 import { Badge, btnOutline, btnPrimary, Field, FoldPanel, inputCls, Notice, Panel } from "./ui";
 
 type Row = { id: string; name: string; status: "confirmed" | "draft"; gross: number; net: number; blocking: number; revision: number; payDate: string; paidOn: string; payslip: PayslipRecord | null };
-type Data = { month: string; rows: Row[]; rates: PayrollRates; autoRates: boolean; statutory: PayrollRates | null; deductBreak: boolean; premiumPay: boolean; premiumRate: PremiumRate; absenceDeduct: boolean; leave: Record<string, string[]>; taxRates: Record<string, number>; checks: CheckItem[]; contractEnd: Record<string, string> };
+type Data = { month: string; rows: Row[]; rates: PayrollRates; autoRates: boolean; statutory: PayrollRates | null; deductBreak: boolean; premiumPay: boolean; premiumRate: PremiumRate; absenceDeduct: boolean; leave: Record<string, string[]>; leaveInfo: Record<string, LeaveOverview>; taxRates: Record<string, number>; checks: CheckItem[]; contractEnd: Record<string, string> };
 const nowKstMonth = () => toKstLocal(new Date().toISOString()).slice(0, 7);
 
 const RATE_FIELDS: { key: keyof PayrollRates; label: string; hint: string }[] = [
@@ -332,7 +333,7 @@ export function PayrollOverview({ initialMonth }: { initialMonth?: string }) {
 
       <SeverancePanel rows={rows.map((r) => ({ id: r.id, name: r.name }))} contractEnd={data?.contractEnd ?? {}} />
 
-      <LeaveDaysPanel month={month} rows={rows.map((r) => ({ id: r.id, name: r.name }))} leave={data?.leave ?? {}} onChanged={() => void load()} />
+      <LeaveDaysPanel month={month} rows={rows.map((r) => ({ id: r.id, name: r.name }))} leave={data?.leave ?? {}} info={data?.leaveInfo ?? {}} absenceDeduct={data?.absenceDeduct === true} onChanged={() => void load()} />
 
       <IncomeTaxRatePanel rows={rows.map((r) => ({ id: r.id, name: r.name }))} rates={data?.taxRates ?? {}} onChanged={() => void load()} />
 

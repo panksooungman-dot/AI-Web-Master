@@ -429,6 +429,10 @@ export function buildFaq(): FaqItem[] {
       answer: `네이버 예약 또는 이 홈페이지의 예약 문의로 신청할 수 있고, 전화(${CONTACT.phone})로도 가능합니다. 홈페이지 예약 문의는 예약 확정이 아니라 문의 접수이며, 확정은 매장에서 안내드립니다.`,
     },
     {
+      question: "예약 없이 방문해도 되나요?",
+      answer: `네, 예약 없이도 방문하실 수 있습니다. 영업시간은 ${CONTACT.businessHours}이며 라스트오더는 ${CONTACT.lastOrder}입니다. 단체나 룸 이용은 미리 전화(${CONTACT.phone})로 상담해 주시면 좋습니다.`,
+    },
+    {
       question: "가격과 주문 조건이 어떻게 되나요?",
       answer: `${MENU_ORDER_NOTE} 대표 정식은 1인 20,000원부터 28,000원까지입니다.`,
     },

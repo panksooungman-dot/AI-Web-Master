@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { ALIMTALK, alimtalkMissing, clipVar, mobileOf, renderAlimtalk, sendAlimtalk, splitNumbers } from "@/lib/contract/server/alimtalk";
+import { ALIMTALK, alimtalkMissing, clipVar, maskPhone, mobileOf, ownerKakaoNumbers, renderAlimtalk, sendAlimtalk, splitNumbers } from "@/lib/contract/server/alimtalk";
 import { kakaoPeople, runMissingCheckoutAlert } from "@/lib/contract/server/clock-alert";
 import { createMemoryStore } from "@/lib/contract/server/backends";
 import { addEvent } from "@/lib/contract/server/clock";
@@ -183,5 +183,16 @@ describe("퇴근 누락 알림톡", () => {
     const fetchFn = okFetch();
     await sendAlimtalk("contract", { to: "01012345678", vars: { 이름: "홍", 토큰: "t" }, link: "https://x" }, { ...ENV, SOLAPI_TPL_CONTRACT: "T-C" }, fetchFn);
     expect(JSON.stringify((fetchFn.mock.calls[0] as unknown[])[1])).toContain("buttons");
+  });
+});
+
+describe("결근 알림톡 시험 발송 받는 번호", () => {
+  it("SOLAPI_KAKAO_TO가 있으면 그것을, 없으면 SOLAPI_TO를 쓴다", () => {
+    expect(ownerKakaoNumbers({ SOLAPI_KAKAO_TO: "010-1111-2222, 010-3333-4444", SOLAPI_TO: "010-9999-9999" })).toEqual(["01011112222", "01033334444"]);
+    expect(ownerKakaoNumbers({ SOLAPI_TO: "010-9999-9999" })).toEqual(["01099999999"]);
+    expect(ownerKakaoNumbers({})).toEqual([]);
+  });
+  it("화면에는 번호 가운데를 가려 보여 준다", () => {
+    expect(maskPhone("01012345678")).toBe("010-****-5678");
   });
 });

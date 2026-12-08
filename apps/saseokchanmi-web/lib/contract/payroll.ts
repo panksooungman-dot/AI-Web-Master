@@ -502,8 +502,11 @@ export interface PayslipMeta {
   confirmedAt?: string;
   /** 사업주 서명 이미지(PNG data URL). 관리자 화면에서만 넘긴다. 형식이 맞지 않으면 무시하고 빈 서명란을 그린다. */
   ownerSig?: string;
+  /** 워터마크(로고)를 넣을지. 설정의 '워터마크' 값을 따른다. 없으면 넣지 않는다. */
+  watermark?: boolean;
 }
 
+const WATERMARK_SRC = "/images/logo.png";
 const SAFE_SIG = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/;
 
 const dateKo = (d: string) => (/^\d{4}-\d{2}-\d{2}$/.test(d) ? `${d.slice(0, 4)}년 ${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일` : "");
@@ -518,6 +521,7 @@ export function payslipHTML(s: PayStatement, m: PayslipMeta): string {
   const sum = (label: string, v: number, bold = false) => `<tr><td style="${td};background:#f6f6f6;font-weight:700">${label}</td><td style="${td};background:#f6f6f6;text-align:right;${bold ? "font-weight:700;font-size:1.1em" : "font-weight:700"}">${esc(won(v))}</td><td style="${td};background:#f6f6f6"></td></tr>`;
   const scheduled = s.work.scheduledMin == null ? "" : ` / 약정 ${esc(fmtMin(s.work.scheduledMin))}`;
   return (
+    (m.watermark ? `<img class="wm" alt="" src="${WATERMARK_SRC}">` : "") +
     `<p class="ct" style="font-size:1.55em;letter-spacing:.3em;margin:0 0 8px">임 금 명 세 서</p>` +
     `<table style="width:100%;border-collapse:collapse;margin:4px 0 8px;font-size:11.5px"><tbody>` +
     `<tr><td style="${td};background:#eee;width:17%;font-weight:700">사업장</td><td style="${td}">${esc(m.biz)}${m.owner ? ` (대표 ${esc(m.owner)})` : ""}</td><td style="${td};background:#eee;width:17%;font-weight:700">귀속 기간</td><td style="${td}">${esc(monthLabel(s.month))}</td></tr>` +

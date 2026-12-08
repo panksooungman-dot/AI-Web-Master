@@ -506,6 +506,7 @@ export interface PayslipMeta {
   watermark?: boolean;
 }
 
+/** 매장 로고 파일. 명세서 상단 로고와 워터마크가 같은 파일을 쓴다. */
 const WATERMARK_SRC = "/images/logo.png";
 const SAFE_SIG = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/;
 
@@ -522,6 +523,7 @@ export function payslipHTML(s: PayStatement, m: PayslipMeta): string {
   const scheduled = s.work.scheduledMin == null ? "" : ` / 약정 ${esc(fmtMin(s.work.scheduledMin))}`;
   return (
     (m.watermark ? `<img class="wm" alt="" src="${WATERMARK_SRC}">` : "") +
+    `<div style="text-align:center;margin:0 0 6px"><img src="${WATERMARK_SRC}" alt="사색찬미한정식" style="height:42px;width:auto"></div>` +
     `<p class="ct" style="font-size:1.55em;letter-spacing:.3em;margin:0 0 8px">임 금 명 세 서</p>` +
     `<table style="width:100%;border-collapse:collapse;margin:4px 0 8px;font-size:11.5px"><tbody>` +
     `<tr><td style="${td};background:#eee;width:17%;font-weight:700">사업장</td><td style="${td}">${esc(m.biz)}${m.owner ? ` (대표 ${esc(m.owner)})` : ""}</td><td style="${td};background:#eee;width:17%;font-weight:700">귀속 기간</td><td style="${td}">${esc(monthLabel(s.month))}</td></tr>` +

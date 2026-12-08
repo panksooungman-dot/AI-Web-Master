@@ -8,14 +8,14 @@ import { postSolapiMessages, type Env, type NotifyResult } from "./notify";
  * - 환경변수가 없으면 보내지 않고 이유를 돌려준다. 실패해도 예외를 던지지 않는다.
  */
 
-export type AlimtalkKind = "contract" | "payslip" | "payslipLink" | "missing";
+export type AlimtalkKind = "contract" | "payslip" | "payslipLink" | "missing" | "absence";
 
 export interface AlimtalkTemplate {
   label: string;
   /** 템플릿 ID를 담는 환경변수 이름 */
   env: string;
   body: string;
-  /** 웹링크 버튼 이름(템플릿에 등록한 것과 같아야 한다) */
+  /** 웹링크 버튼 이름(템플릿에 등록한 것과 같아야 한다). 버튼이 없는 템플릿이면 빈 문자열 */
   button: string;
   /**
    * SOLAPI에 등록하는 버튼 링크(사이트 주소 뒤 부분). 카카오는 등록한 주소와 보내는 주소가 맞아야 통과시킨다.
@@ -53,6 +53,13 @@ export const ALIMTALK: Record<AlimtalkKind, AlimtalkTemplate> = {
     body: "[사색찬미한정식]\n퇴근 기록이 없는 직원이 #{인원}명 있습니다.\n\n#{직원}\n\n월간 기록부에서 퇴근 시각을 정정해 주세요. 정정 전에는 해당 직원이 출근을 기록할 수 없습니다.",
     button: "출퇴근 관리",
     buttonPath: "/admin/clock",
+  },
+  absence: {
+    label: "출근 기록 확인 요청(직원)",
+    env: "SOLAPI_TPL_ABSENCE",
+    body: "[사색찬미한정식]\n#{이름}님, #{날짜}에 출근 기록이 없습니다.\n\n출근하셨다면 매장으로 알려 주세요. 휴무나 연차로 합의한 날이면 그대로 두셔도 됩니다.",
+    button: "",
+    buttonPath: "",
   },
 };
 
@@ -113,7 +120,8 @@ export async function sendAlimtalk(
           variables,
           // 카카오톡을 쓰지 않는 번호에 문자로 대신 보내지 않는다(요금·내용 노출 방지).
           disableSms: true,
-          buttons: [{ buttonType: "WL", buttonName: ALIMTALK[kind].button, linkMo: args.link, linkPc: args.link }],
+          // 버튼이 없는 템플릿에는 buttons를 보내지 않는다(등록하지 않은 버튼을 붙이면 카카오가 거부한다).
+          ...(ALIMTALK[kind].button ? { buttons: [{ buttonType: "WL", buttonName: ALIMTALK[kind].button, linkMo: args.link, linkPc: args.link }] } : {}),
         },
       },
     ],

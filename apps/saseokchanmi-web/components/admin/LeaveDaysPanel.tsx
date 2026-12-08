@@ -41,15 +41,6 @@ export function LeaveDaysPanel({ month, rows, leave, info, absenceDeduct, onChan
     setNotice(r.ok ? { tone: "ok", text: `${name}님께 출근 기록 확인 알림톡을 보냈습니다.` } : { tone: "error", text: r.error });
   }
 
-  async function testSend() {
-    if (!window.confirm("결근 알림톡을 사장님 번호로 시험 발송합니다. 직원에게는 가지 않습니다. 보낼까요?")) return;
-    setBusy(true);
-    const r = await adminApi<{ sent: string[]; failed: string[] }>("/api/admin/payroll/absence-test", { method: "POST", body: {} });
-    setBusy(false);
-    if (!r.ok) return setNotice({ tone: "error", text: r.error });
-    setNotice({ tone: r.failed.length ? "error" : "ok", text: `시험 알림톡을 보냈습니다: ${r.sent.join(", ")}. 카카오톡에 도착했는지 확인하세요.${r.failed.length ? ` 보내지 못한 번호: ${r.failed.join(" / ")}` : ""}` });
-  }
-
   async function change(empId: string, f: string, t: string, on: boolean) {
     setBusy(true);
     const r = await adminApi("/api/admin/payroll/leave", { method: "PUT", body: { id: empId, from: f, ...(t ? { to: t } : {}), on } });
@@ -95,12 +86,6 @@ export function LeaveDaysPanel({ month, rows, leave, info, absenceDeduct, onChan
         </div>
         {!absenceDeduct ? <p className="text-xs text-muted">월급제 결근 공제가 꺼져 있어 결근 후보가 있어도 급여에서 빼지 않습니다. 아래 &lsquo;결근 공제&rsquo; 설정에서 켜세요.</p> : null}
         {notice ? <Notice tone={notice.tone}>{notice.text}</Notice> : null}
-        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-secondary bg-white px-3 py-2">
-          <p className="min-w-0 flex-1 text-xs text-muted">결근 알림톡 설정이 맞는지, 직원에게 보내기 전에 사장님 번호로 먼저 받아 볼 수 있습니다.</p>
-          <button type="button" disabled={busy} className="text-sm font-semibold text-primary underline disabled:opacity-50" onClick={() => void testSend()}>
-            알림톡 시험 발송 (사장님 번호)
-          </button>
-        </div>
         <div className="flex flex-wrap items-end gap-3">
           <Field id="leave-emp" label="직원" className="w-full sm:w-auto">
             <select id="leave-emp" className={`${inputCls} sm:max-w-48`} value={picked} onChange={(e) => setId(e.target.value)}>

@@ -87,16 +87,6 @@ export function splitNumbers(raw: string | undefined): string[] {
   return [...seen];
 }
 
-/** 사장님이 알림톡을 받는 번호들. SOLAPI_KAKAO_TO가 우선이고 없으면 SOLAPI_TO를 쓴다(clock-alert와 같은 규칙). */
-export function ownerKakaoNumbers(env: Env = process.env): string[] {
-  return splitNumbers(env.SOLAPI_KAKAO_TO?.trim() || env.SOLAPI_TO);
-}
-
-/** 번호 가운데를 가려 화면에 보여 줄 때 쓴다. 010-****-5678 */
-export function maskPhone(digits: string): string {
-  return digits.length >= 8 ? `${digits.slice(0, 3)}-****-${digits.slice(-4)}` : "***";
-}
-
 /** 알림톡을 보내려면 필요한데 비어 있는 환경변수 이름들. 비어 있으면 보낼 수 있다. */
 export function alimtalkMissing(kind: AlimtalkKind, env: Env = process.env): string[] {
   const need = ["SOLAPI_API_KEY", "SOLAPI_API_SECRET", "SOLAPI_FROM", "SOLAPI_KAKAO_PFID", ALIMTALK[kind].env];

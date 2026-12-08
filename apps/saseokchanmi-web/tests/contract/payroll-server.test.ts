@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { buildConfig } from "@/lib/contract";
 import { createMemoryStore } from "@/lib/contract/server/backends";
 import { addEvent } from "@/lib/contract/server/clock";
-import { severanceEstimate, confirmAllClean, confirmPayslip, markPayslipPaid, defaultPayDate, effectiveRates, parsePayrollInput, parsePayrollSettings, payrollEmployee, payrollOverview, defaultPayrollSettings } from "@/lib/contract/server/payroll";
+import { severanceEstimate, confirmAllClean, confirmPayslip, markPayslipPaid, defaultPayDate, effectiveRates, parsePayrollInput, parsePayrollSettings, payrollEmployee, payrollOverview, defaultPayrollSettings, loadPayrollSettings, noticedToday, absenceNoticeOf, recordAbsenceNotice } from "@/lib/contract/server/payroll";
 import { setStoreForTests } from "@/lib/contract/server/select";
 import type { ContractStore, SubmissionRecord } from "@/lib/contract/server/store";
 import { POST as login } from "@/app/api/admin/login/route";
@@ -10,6 +10,7 @@ import { GET as settingsGet, PUT as settingsPut } from "@/app/api/admin/payroll/
 import { GET as overviewGet } from "@/app/api/admin/payroll/overview/route";
 import { GET as employeeGet } from "@/app/api/admin/payroll/employee/route";
 import { POST as confirmPost } from "@/app/api/admin/payroll/confirm/route";
+import { POST as absenceNotifyPost } from "@/app/api/admin/payroll/absence-notify/route";
 import { PUT as leavePut } from "@/app/api/admin/payroll/leave/route";
 import { PUT as taxRatePut } from "@/app/api/admin/payroll/tax-rate/route";
 import { GET as severanceGet } from "@/app/api/admin/payroll/severance/route";
@@ -428,3 +429,40 @@ describe("퇴직금 예상 계산", () => {
   });
 });
 
+describe("출근 기록 확인 알림톡 중복 방지", () => {
+  const body = (extra: Record<string, unknown> = {}) => ({ method: "POST", body: { id: "a", month: "2026-10", ...extra } });
+  beforeEach(() => {
+    for (const k of ["SOLAPI_API_KEY", "SOLAPI_API_SECRET", "SOLAPI_FROM", "SOLAPI_KAKAO_PFID", "SOLAPI_TPL_ABSENCE"]) delete process.env[k];
+  });
+
+  it("로그인과 같은 출처가 필요하다", async () => {
+    expect((await absenceNotifyPost(req("/api/admin/payroll/absence-notify", { ...body(), cookie: null }))).status).toBe(401);
+    expect((await absenceNotifyPost(req("/api/admin/payroll/absence-notify", { ...body(), origin: "http://evil.example" }))).status).toBe(403);
+  });
+  it("오늘 이미 보냈으면 확인(force) 없이는 보내지 않는다", async () => {
+    await recordAbsenceNotice(store, "a", "2026-10", new Date());
+    const blocked = await absenceNotifyPost(req("/api/admin/payroll/absence-notify", body()));
+    expect(blocked.status).toBe(409);
+    // force를 주면 중복 방지는 통과한다(이 시험 환경에는 알림톡 설정이 없어 그다음 단계에서 503).
+    expect((await absenceNotifyPost(req("/api/admin/payroll/absence-notify", body({ force: true })))).status).toBe(503);
+  });
+  it("보낸 적이 없거나 어제 보낸 것이면 중복으로 보지 않는다", async () => {
+    expect((await absenceNotifyPost(req("/api/admin/payroll/absence-notify", body()))).status).toBe(503);
+    const yesterday = new Date(Date.now() - 36 * 3_600_000);
+    await recordAbsenceNotice(store, "a", "2026-10", yesterday);
+    const cur = await loadPayrollSettings(store);
+    expect(noticedToday(cur, "a", "2026-10")).toBe(false);
+    expect(absenceNoticeOf(cur, "a", "2026-10")).toBe(yesterday.toISOString());
+    expect((await absenceNotifyPost(req("/api/admin/payroll/absence-notify", body()))).status).toBe(503);
+  });
+  it("발송 기록은 다른 급여 설정을 지우지 않고, 오래된 것부터 200건까지만 남긴다", async () => {
+    await store.putPayrollSettings({ ...defaultPayrollSettings(), premiumPay: true, updatedAt: NOW.toISOString() });
+    await recordAbsenceNotice(store, "a", "2026-10", NOW);
+    expect(await loadPayrollSettings(store)).toMatchObject({ premiumPay: true });
+    for (let i = 0; i < 205; i++) await recordAbsenceNotice(store, `e${i}`, "2026-10", new Date(NOW.getTime() + (i + 1) * 1000));
+    const n = (await loadPayrollSettings(store)).absenceNotices ?? {};
+    expect(Object.keys(n)).toHaveLength(200);
+    expect(n["a:2026-10"]).toBeUndefined(); // 가장 오래된 기록부터 밀려난다
+    expect(n["e204:2026-10"]).toBeDefined();
+  });
+});

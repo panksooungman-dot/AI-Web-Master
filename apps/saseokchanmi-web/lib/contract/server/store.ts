@@ -51,6 +51,8 @@ export interface PayrollSettingsRecord {
   leaveDays?: Record<string, string[]>;
   /** 직원(계약 제출 id)별 소득세율(%). 없으면 기본 3%(지방소득세 포함 3.3%), 0이면 공제하지 않는다. */
   incomeTaxRates?: Record<string, number>;
+  /** 출근 기록 확인 알림톡을 마지막으로 보낸 시각(키 `직원id:YYYY-MM` → ISO). 같은 날 중복 발송을 막는 데 쓴다. */
+  absenceNotices?: Record<string, string>;
   updatedAt: string;
 }
 

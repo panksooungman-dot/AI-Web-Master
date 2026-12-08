@@ -30,7 +30,8 @@ describe("검색·AI용 구조화 데이터", () => {
     const faq = buildFaq();
     expect(faq.length).toBeGreaterThanOrEqual(5);
     expect(faq.find((f) => f.question.includes("주차"))?.answer).toBe(CONTACT.parkingInfo);
-    expect(faq.map((f) => f.answer).join(" ")).not.toMatch(/유아의자|예약 없이|웨이팅 없/);
+    expect(faq.map((f) => f.answer).join(" ")).not.toMatch(/예약 없이|웨이팅 없/); // 확인되지 않은 항목은 쓰지 않는다
+    expect(faq.some((f) => f.question.includes("유아의자"))).toBe(true);
     expect(faqJsonLd(faq).mainEntity).toHaveLength(faq.length);
   });
 });

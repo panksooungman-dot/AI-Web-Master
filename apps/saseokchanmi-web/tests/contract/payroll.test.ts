@@ -209,6 +209,28 @@ describe("임금명세서 HTML", () => {
   });
 });
 
+describe("임금명세서 사업주 서명", () => {
+  const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  const slip = () => run(cfg({ holiday: "none" }), shift("2026-11-02"), { rates: RATES });
+  const meta = { biz: "사색찬미한정식", owner: "황명분", name: "홍길동", employeeNo: "x", payDate: "2026-12-10" };
+  it("서명이 있으면 사업주 서명란에 이미지를 넣는다", () => {
+    const html = payslipHTML(slip(), { ...meta, ownerSig: PNG });
+    expect(html).toContain(`<img src="${PNG}" alt="사업주 서명"`);
+    expect(html).toContain("근로자 수령 확인"); // 근로자 서명란은 그대로 비워 둔다
+  });
+  it("서명이 없으면 기존처럼 빈 서명란이다", () => {
+    expect(payslipHTML(slip(), meta)).not.toContain("<img");
+    expect(payslipHTML(slip(), { ...meta, ownerSig: "" })).toContain("＿＿＿＿＿＿＿");
+  });
+  it("PNG data URL이 아니거나 속성을 깨뜨릴 값이면 넣지 않는다", () => {
+    for (const bad of ["javascript:alert(1)", "https://x.example/sig.png", 'data:image/png;base64,AAAA" onerror="x', "data:image/svg+xml;base64,AAAA"]) {
+      const html = payslipHTML(slip(), { ...meta, ownerSig: bad });
+      expect(html).not.toContain("<img");
+      expect(html).not.toContain("onerror");
+    }
+  });
+});
+
 describe("월급제 일할 계산", () => {
   const monthly = (over: Parameters<typeof buildConfig>[1] = {}) => cfg({ type: "monthly", wageType: "월급", wage: "", basePay: "3000000", allow: [{ n: "식대", a: "300000" }], ...over });
   const amount = (c: PayrollConfig, key: string) => run(c, []).earnings.find((l) => l.key === key)?.amount;

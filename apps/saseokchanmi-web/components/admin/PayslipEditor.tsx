@@ -126,6 +126,8 @@ export function PayslipEditor({ id, month }: { id: string; month: string }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  // 사업주 서명은 급여 응답이 아니라 관리자 설정에서 따로 가져온다(직원 급여 데이터에는 서명 이미지를 섞지 않는다).
+  const [ownerSig, setOwnerSig] = useState("");
 
   const load = useCallback(async () => {
     if (!id || !isMonth(month)) return setError("직원과 월을 확인해 주세요.");
@@ -140,6 +142,16 @@ export function PayslipEditor({ id, month }: { id: string; month: string }) {
     queueMicrotask(() => void load());
   }, [load]);
 
+  useEffect(() => {
+    let alive = true;
+    void adminApi<{ company: { ownerSig?: string } }>("/api/admin/settings").then((r) => {
+      if (alive && r.ok) setOwnerSig(r.company.ownerSig ?? "");
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   const input = useMemo(() => (draft ? inputOf(draft) : null), [draft]);
   const statement = useMemo(
     () => (bundle && input ? computePayroll({ month, events: bundle.events, config: bundle.config, deductBreak: bundle.deductBreak, premiumPay: bundle.premiumPay, premiumRate: bundle.premiumRate, absenceDeduct: bundle.absenceDeduct, leaveDates: bundle.registeredLeave, incomeTaxRate: bundle.incomeTaxRate, today: toKstLocal(new Date().toISOString()).slice(0, 10), minWage: bundle.minWage, rates: bundle.rates, input }) : null),
@@ -149,9 +161,9 @@ export function PayslipEditor({ id, month }: { id: string; month: string }) {
   const shown = mode === "view" && stored ? stored.statement : statement;
   const html = useMemo(() => {
     if (!bundle || !shown) return "";
-    if (mode === "view" && stored) return payslipHTML(stored.statement, { biz: stored.biz, owner: stored.owner, name: stored.employeeName, employeeNo: stored.employeeNo, payDate: stored.payDate, revision: stored.revision });
-    return payslipHTML(shown, { biz: bundle.biz, owner: bundle.owner, name: bundle.employee.name, employeeNo: bundle.employee.employeeNo, payDate: input?.payDate ?? "" });
-  }, [bundle, shown, mode, stored, input]);
+    if (mode === "view" && stored) return payslipHTML(stored.statement, { biz: stored.biz, owner: stored.owner, name: stored.employeeName, employeeNo: stored.employeeNo, payDate: stored.payDate, revision: stored.revision, ownerSig });
+    return payslipHTML(shown, { biz: bundle.biz, owner: bundle.owner, name: bundle.employee.name, employeeNo: bundle.employee.employeeNo, payDate: input?.payDate ?? "", ownerSig });
+  }, [bundle, shown, mode, stored, input, ownerSig]);
 
   async function sendKakao() {
     setBusy(true);

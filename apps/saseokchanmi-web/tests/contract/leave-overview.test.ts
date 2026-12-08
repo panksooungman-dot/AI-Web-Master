@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { leaveOverviewOf } from "@/lib/contract/leave-overview";
+import { absenceConfirmText, leaveOverviewOf } from "@/lib/contract/leave-overview";
 import type { AbsenceDay } from "@/lib/contract/payroll";
 import type { SchedDay } from "@/lib/contract/types";
 
@@ -29,11 +29,24 @@ describe("직원별 휴무·결근 확인", () => {
     const r = leaveOverviewOf({ useSched: true, sched, wageType: "월급" }, ["2026-12-03"], [day("2026-12-03", { leave: true, registered: true }), day("2026-12-08", { leave: true }), day("2026-12-09"), day("2026-12-10")]);
     expect(r.absent).toEqual(["2026-12-09", "2026-12-10"]);
   });
+  it("이상한 기록이 남은 결근 후보는 따로 표시한다", () => {
+    const r = leaveOverviewOf({ useSched: true, sched, wageType: "월급" }, [], [day("2026-12-09"), day("2026-12-10", { suspect: "출근 기록 없는 퇴근(18:05)이 있습니다." }), day("2026-12-11", { suspect: "x", leave: true })]);
+    expect(r.absent).toEqual(["2026-12-09", "2026-12-10"]);
+    expect(r.suspect).toEqual(["2026-12-10"]);
+  });
   it("근무표가 없으면 쉬는 요일도 결근도 찾지 않는다", () => {
     const r = leaveOverviewOf({ useSched: false, sched, wageType: "월급" }, [], undefined);
     expect(r).toMatchObject({ hasSched: false, weekOff: [], workDays: [], absent: [] });
   });
   it("시급제는 monthly가 false다", () => {
     expect(leaveOverviewOf({ useSched: true, sched, wageType: "시급" }, [], []).monthly).toBe(false);
+  });
+  it("공제 예상 금액은 반올림한 양수로, 음수는 0으로 둔다", () => {
+    expect(leaveOverviewOf({ useSched: true, sched, wageType: "월급" }, [], [], 12345.6).deduction).toBe(12346);
+    expect(leaveOverviewOf({ useSched: true, sched, wageType: "월급" }, [], [], -5).deduction).toBe(0);
+    expect(leaveOverviewOf({ useSched: true, sched, wageType: "월급" }, [], []).deduction).toBe(0);
+  });
+  it("직원 확인 문구에는 이름과 날짜만 넣는다", () => {
+    expect(absenceConfirmText("홍길동", ["2026-12-09", "2026-12-10"])).toBe("[사색찬미] 홍길동님, 12/09, 12/10에 출근 기록이 없습니다. 출근하셨다면 알려 주세요. 휴무나 연차로 합의한 날이면 사장님께 말씀해 주세요.");
   });
 });

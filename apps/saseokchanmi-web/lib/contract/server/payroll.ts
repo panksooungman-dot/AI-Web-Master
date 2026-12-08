@@ -281,6 +281,11 @@ export interface OverviewRow {
   payslip: PayslipRecord | null;
 }
 
+/** 명세서의 결근 공제 금액(원, 양수). 공제가 없으면 0. */
+function absenceAmount(st: PayStatement): number {
+  return -(st.earnings.find((l) => l.key === "absence")?.amount ?? 0);
+}
+
 /** 이 달 전 직원 급여 현황: 확정된 직원은 확정 금액, 나머지는 기본 입력으로 계산한 예상 금액. */
 export async function payrollOverview(store: ContractStore, month: string): Promise<PayrollResult> {
   if (!isMonth(month)) return { status: 400, body: { ok: false, error: "월은 YYYY-MM 형식이어야 합니다." } };
@@ -298,12 +303,14 @@ export async function payrollOverview(store: ContractStore, month: string): Prom
       const leaving = cfg.termType === "fixed" && isYmdStr(cfg.end) && isYmdStr(cfg.start) && cfg.end.startsWith(`${month}-`) && cfg.end >= cfg.start ? { lastDay: cfg.end, tenureDays: tenureDaysOf(cfg.start, cfg.end) } : null;
       const belowMinWage = cfg.wageType !== "월급" && num(cfg.wage) > 0 && settings.minWage > 0 && num(cfg.wage) < settings.minWage;
       if (p) {
-        leaveInfo[s.id] = leaveOverviewOf(cfg, registeredLeave(payroll, s.id, month), p.statement.absence?.days);
+        leaveInfo[s.id] = leaveOverviewOf(cfg, registeredLeave(payroll, s.id, month), p.statement.absence?.days, absenceAmount(p.statement));
         facts.push({ id: s.id, name: s.name, status: "confirmed", blocking: 0, absent: 0, payDate: p.payDate, paidOn: p.paidOn ?? "", noPayDay: false, belowMinWage, leaving });
         return { id: s.id, name: s.name, status: "confirmed" as const, gross: p.statement.gross, net: p.statement.net, blocking: 0, revision: p.revision, payDate: p.payDate, paidOn: p.paidOn ?? "", payslip: p };
       }
       const st = computePayroll({ month, events: bySub.get(s.id) ?? [], config: payrollConfigOf(s.configSnapshot), deductBreak: payroll.deductBreak, premiumPay: payroll.premiumPay === true, premiumRate: payroll.premiumRate, absenceDeduct: payroll.absenceDeduct === true, leaveDates: registeredLeave(payroll, s.id, month), incomeTaxRate: incomeTaxRateOf(payroll, s.id), today: todayKst(), minWage: settings.minWage, rates: eff.rates, input: emptyInput() });
-      leaveInfo[s.id] = leaveOverviewOf(cfg, registeredLeave(payroll, s.id, month), st.absence?.days);
+      // 결근 공제가 꺼져 있어도 켜면 얼마가 빠지는지 보여 주려고, 후보가 있을 때만 켠 상태로 한 번 더 계산한다.
+      const preview = st.absence?.on || !(st.absence?.days ?? []).some((d) => !d.leave && !d.registered) ? st : computePayroll({ month, events: bySub.get(s.id) ?? [], config: payrollConfigOf(s.configSnapshot), deductBreak: payroll.deductBreak, premiumPay: payroll.premiumPay === true, premiumRate: payroll.premiumRate, absenceDeduct: true, leaveDates: registeredLeave(payroll, s.id, month), incomeTaxRate: incomeTaxRateOf(payroll, s.id), today: todayKst(), minWage: settings.minWage, rates: eff.rates, input: emptyInput() });
+      leaveInfo[s.id] = leaveOverviewOf(cfg, registeredLeave(payroll, s.id, month), st.absence?.days, absenceAmount(preview));
       facts.push({ id: s.id, name: s.name, status: "draft", blocking: st.blocking.length, absent: (st.absence?.days ?? []).filter((d) => !d.leave && !d.registered).length, payDate: "", paidOn: "", noPayDay: !defaultPayDate(month, s.configSnapshot.payDay), belowMinWage, leaving });
       return { id: s.id, name: s.name, status: "draft" as const, gross: st.gross, net: st.net, blocking: st.blocking.length, revision: 0, payDate: "", paidOn: "", payslip: null };
     })

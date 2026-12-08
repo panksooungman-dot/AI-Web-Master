@@ -32,6 +32,8 @@ export interface CompanySettings {
   owner: string;
   tel: string;
   addr: string;
+  /** 사업자등록번호(000-00-00000). 없으면 명세서에 표시하지 않는다. */
+  bizNo?: string;
   /** 투명 PNG data URL. 서버에만 저장하고 클라이언트 번들·소스에 넣지 않는다. */
   ownerSig: string;
   watermark: boolean;

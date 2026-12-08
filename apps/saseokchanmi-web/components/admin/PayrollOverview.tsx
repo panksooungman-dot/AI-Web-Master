@@ -14,7 +14,8 @@ import { isMonth, monthLabel, toKstLocal } from "@/lib/contract/clock-sheet";
 import { won } from "@/lib/contract/format";
 import type { CheckItem } from "@/lib/contract/payroll-checklist";
 import { payslipShareText } from "@/lib/contract/payslip-share";
-import { payrollCsv, type PayrollRates, type PremiumRate } from "@/lib/contract/payroll";
+import { downloadPdfBundle } from "@/lib/contract/client/export";
+import { payrollCsv, payslipHTML, type PayrollRates, type PremiumRate } from "@/lib/contract/payroll";
 import type { PayslipRecord } from "@/lib/contract/server/store";
 import { Badge, btnOutline, btnPrimary, Field, FoldPanel, inputCls, Notice, Panel } from "./ui";
 
@@ -45,6 +46,7 @@ export function PayrollOverview({ initialMonth }: { initialMonth?: string }) {
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState("");
   const [bulkBusy, setBulkBusy] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState("");
   const [confirmNotice, setConfirmNotice] = useState<{ tone: "ok" | "error" | "info"; text: string } | null>(null);
 
   const load = useCallback(async () => {
@@ -138,6 +140,43 @@ export function PayrollOverview({ initialMonth }: { initialMonth?: string }) {
     setTimeout(() => URL.revokeObjectURL(url), 30_000);
   }
 
+  /** 이 달에 확정한 명세서 전부를 PDF 한 파일로 내려받는다. 서명·워터마크는 공통 설정 값을 따른다. */
+  async function downloadAllPdf() {
+    const list = (data?.rows ?? []).filter((r) => r.payslip);
+    if (list.length === 0 || pdfBusy) return;
+    setPdfBusy(`0/${list.length}`);
+    setConfirmNotice(null);
+    try {
+      const s = await adminApi<{ company: { ownerSig?: string; watermark?: boolean; bizNo?: string } }>("/api/admin/settings");
+      const sig = s.ok ? (s.company.ownerSig ?? "") : "";
+      const wm = s.ok ? s.company.watermark !== false : true;
+      const items = list.map((r) => {
+        const x = r.payslip as PayslipRecord;
+        return { watermark: wm, html: payslipHTML(x.statement, { biz: x.biz, owner: x.owner, bizNo: x.bizNo ?? (s.ok ? s.company.bizNo : undefined), name: x.employeeName, employeeNo: x.employeeNo, payDate: x.payDate, revision: x.revision, ownerSig: sig, watermark: wm }) };
+      });
+      await downloadPdfBundle(items, `급여명세서_${month}_전체.pdf`, (d, t) => setPdfBusy(`${d}/${t}`));
+      setConfirmNotice({ tone: "ok", text: `${list.length}명의 ${monthLabel(month)} 급여명세서를 PDF 한 파일로 저장했습니다. 직원별로 쪽이 나뉘어 있습니다. 안전한 곳에 보관하세요.` });
+    } catch {
+      setConfirmNotice({ tone: "error", text: "PDF를 만들지 못했습니다. 잠시 뒤 다시 시도해 주세요." });
+    } finally {
+      setPdfBusy("");
+    }
+  }
+
+  /** 법정 요율·최저시급이 해마다 바뀌므로, 요율표에 없는 해이거나 연말이 다가오면 급여 화면 맨 위에서 먼저 알린다. */
+  const rateWarning = (() => {
+    if (!data) return null;
+    const year = Number(month.slice(0, 4));
+    if (!data.statutory) {
+      return { tone: "error" as const, text: `${year}년 법정 4대 보험 요율이 아직 시스템에 반영되지 않았습니다. ${autoRates ? "아래 급여 설정에 직접 입력한 요율로 계산하며, 입력하지 않은 항목은 공제하지 않습니다. " : ""}공단 고시 요율로 확인한 뒤 급여를 확정하세요.` };
+    }
+    const nowMonth = nowKstMonth();
+    if (Number(nowMonth.slice(5, 7)) >= 11 && month.slice(0, 4) === nowMonth.slice(0, 4)) {
+      return { tone: "info" as const, text: `연말입니다. ${year + 1}년 1월 급여부터는 새해 법정 요율과 최저시급이 바뀝니다. 요율이 고시되면 개발자에게 요율표 갱신을 요청하고, 공통 설정의 최저시급도 함께 확인해 주세요.` };
+    }
+    return null;
+  })();
+
   const rows = data?.rows ?? [];
   const confirmed = rows.filter((r) => r.status === "confirmed");
   const drafts = rows.filter((r) => r.status === "draft");
@@ -164,6 +203,8 @@ export function PayrollOverview({ initialMonth }: { initialMonth?: string }) {
         </div>
       </Panel>
 
+      {rateWarning ? <Notice tone={rateWarning.tone}>{rateWarning.text}</Notice> : null}
+
       <PayrollChecklist items={data?.checks ?? []} month={month} />
 
       <Panel
@@ -175,6 +216,9 @@ export function PayrollOverview({ initialMonth }: { initialMonth?: string }) {
             </button>
             <button type="button" className={`${btnOutline} w-full sm:w-auto`} disabled={confirmed.length === 0} onClick={downloadCsv}>
               급여대장(CSV) 내려받기
+            </button>
+            <button type="button" className={`${btnOutline} w-full sm:w-auto`} disabled={confirmed.length === 0 || pdfBusy !== ""} onClick={downloadAllPdf}>
+              {pdfBusy ? `PDF 만드는 중… ${pdfBusy}` : "명세서 전체 PDF 저장"}
             </button>
           </div>
         }

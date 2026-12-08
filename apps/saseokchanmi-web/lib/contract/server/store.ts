@@ -70,6 +70,8 @@ export interface PayslipRecord {
   employeeNo: string;
   biz: string;
   owner: string;
+  /** 확정 시점의 사업자등록번호. 이전에 확정한 명세서에는 없다. */
+  bizNo?: string;
   /** 확정 시점의 계산 결과. 이후 출퇴근 기록을 고쳐도 이 값은 바뀌지 않는다. */
   statement: PayStatement;
   /** 확정할 때 사업주가 넣은 값(조정·직접 입력) */

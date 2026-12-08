@@ -121,6 +121,10 @@ describe("입력 정리(sanitize)", () => {
   });
 
   it("공통 설정: 서명은 PNG data URL만, 최저시급은 정수 범위", () => {
+    const ok = parseCompanySettings({ bizNo: "1234567890" });
+    expect(ok.ok && ok.value.bizNo).toBe("123-45-67890"); // 숫자만 넣어도 000-00-00000으로 맞춘다
+    expect(parseCompanySettings({ bizNo: "" }).ok).toBe(true); // 비우면 표시하지 않는다
+    expect(parseCompanySettings({ bizNo: "12345" }).ok).toBe(false);
     expect(parseCompanySettings({ ownerSig: "data:image/svg+xml;base64,AAAA" }).ok).toBe(false);
     expect(parseCompanySettings({ ownerSig: "data:image/png;base64,AAAA" }).ok).toBe(true);
     expect(parseCompanySettings({ ownerSig: "" }).ok).toBe(true);

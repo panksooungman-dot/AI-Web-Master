@@ -168,6 +168,13 @@ export function parseCompanySettings(input: unknown): ParseResult<Partial<Compan
     if (c.has(k) && !(c.out[k] as string)) c.errors.push(`${k}: 비워 둘 수 없습니다.`);
   }
   c.bool("watermark");
+  if (c.has("bizNo")) {
+    const v = input.bizNo;
+    const d = typeof v === "string" ? v.replace(/\D/g, "") : "";
+    if (v === "" || v === null) c.out.bizNo = "";
+    else if (typeof v === "string" && d.length === 10) c.out.bizNo = `${d.slice(0, 3)}-${d.slice(3, 5)}-${d.slice(5)}`;
+    else c.errors.push("bizNo: 사업자등록번호는 숫자 10자리여야 합니다.");
+  }
   if (c.has("ownerSig")) {
     const v = input.ownerSig;
     if (v === "" || v === null) c.out.ownerSig = "";

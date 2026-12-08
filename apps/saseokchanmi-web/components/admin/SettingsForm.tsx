@@ -15,6 +15,7 @@ export function SettingsForm() {
   const [owner, setOwner] = useState("");
   const [tel, setTel] = useState("");
   const [addr, setAddr] = useState("");
+  const [bizNo, setBizNo] = useState("");
   const [watermark, setWatermark] = useState(true);
   const [minWage, setMinWage] = useState(String(DEFAULT_MIN_WAGE));
   const [ownerSig, setOwnerSig] = useState("");
@@ -35,6 +36,7 @@ export function SettingsForm() {
       setOwner(r.company.owner);
       setTel(r.company.tel);
       setAddr(r.company.addr);
+      setBizNo(r.company.bizNo ?? "");
       setWatermark(r.company.watermark !== false);
       setOwnerSig(r.company.ownerSig ?? "");
       setMinWage(String(r.minWage));
@@ -51,7 +53,7 @@ export function SettingsForm() {
     setBusy(true);
     setError("");
     setSaved("");
-    const body: Record<string, unknown> = { biz, owner, tel, addr, watermark, minWage: Number(minWage.replace(/\D/g, "")) };
+    const body: Record<string, unknown> = { biz, owner, tel, addr, bizNo, watermark, minWage: Number(minWage.replace(/\D/g, "")) };
     if (sigDirty) body.ownerSig = ownerSig;
     const r = await adminApi<{ company: CompanySettings }>("/api/admin/settings", { method: "PUT", body });
     setBusy(false);
@@ -85,6 +87,9 @@ export function SettingsForm() {
           </Field>
           <Field id="s-tel" label="전화번호">
             <input id="s-tel" className={inputCls} value={tel} onChange={(e) => setTel(e.target.value)} inputMode="tel" maxLength={100} />
+          </Field>
+          <Field id="s-bizno" label="사업자등록번호" hint="임금명세서 사업장 칸에 표시됩니다. 숫자 10자리(예: 123-45-67890).">
+            <input id="s-bizno" className={inputCls} value={bizNo} onChange={(e) => setBizNo(e.target.value)} inputMode="numeric" maxLength={20} placeholder="000-00-00000" />
           </Field>
           <Field id="s-addr" label="사업장 주소">
             <input id="s-addr" className={inputCls} value={addr} onChange={(e) => setAddr(e.target.value)} maxLength={100} />

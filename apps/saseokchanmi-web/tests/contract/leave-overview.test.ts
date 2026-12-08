@@ -29,6 +29,11 @@ describe("직원별 휴무·결근 확인", () => {
     const r = leaveOverviewOf({ useSched: true, sched, wageType: "월급" }, ["2026-12-03"], [day("2026-12-03", { leave: true, registered: true }), day("2026-12-08", { leave: true }), day("2026-12-09"), day("2026-12-10")]);
     expect(r.absent).toEqual(["2026-12-09", "2026-12-10"]);
   });
+  it("이상한 기록이 남은 결근 후보는 따로 표시한다", () => {
+    const r = leaveOverviewOf({ useSched: true, sched, wageType: "월급" }, [], [day("2026-12-09"), day("2026-12-10", { suspect: "출근 기록 없는 퇴근(18:05)이 있습니다." }), day("2026-12-11", { suspect: "x", leave: true })]);
+    expect(r.absent).toEqual(["2026-12-09", "2026-12-10"]);
+    expect(r.suspect).toEqual(["2026-12-10"]);
+  });
   it("근무표가 없으면 쉬는 요일도 결근도 찾지 않는다", () => {
     const r = leaveOverviewOf({ useSched: false, sched, wageType: "월급" }, [], undefined);
     expect(r).toMatchObject({ hasSched: false, weekOff: [], workDays: [], absent: [] });

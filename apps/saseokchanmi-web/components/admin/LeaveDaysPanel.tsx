@@ -55,7 +55,7 @@ export function LeaveDaysPanel({ month, rows, leave, info, absenceDeduct, onChan
                     <td className="px-3 py-2 text-foreground">{!i ? "-" : i.hasSched ? (i.weekOff.length ? i.weekOff.map((d) => `${d}요일`).join(", ") : "쉬는 요일 없음") : <span className="text-muted">근무표 없음</span>}</td>
                     <td className="px-3 py-2 text-foreground">{i && i.registered.length ? i.registered.map((d) => `${md(d)}(${dow(d)})`).join(", ") : <span className="text-muted">없음</span>}</td>
                     <td className="px-3 py-2">
-                      {!i ? "-" : !i.hasSched ? <span className="text-muted">근무표가 없어 찾을 수 없음</span> : !i.monthly ? <span className="text-muted">시급제: 일한 시간만큼만 지급</span> : i.absent.length ? <span className="font-semibold text-foreground">{i.absent.length}일 ({i.absent.map(md).join(", ")}){absenceDeduct ? " · 공제됨" : " · 공제 꺼짐"}</span> : <span className="text-muted">없음</span>}
+                      {!i ? "-" : !i.hasSched ? <span className="text-muted">근무표가 없어 찾을 수 없음</span> : !i.monthly ? <span className="text-muted">시급제: 일한 시간만큼만 지급</span> : i.absent.length ? <span className="font-semibold text-foreground">{i.absent.length}일 ({i.absent.map(md).join(", ")}){absenceDeduct ? " · 공제됨" : " · 공제 꺼짐"}{i.suspect.length ? <span className="mt-1 block text-xs font-normal text-foreground">⚠ {i.suspect.map(md).join(", ")}: 퇴근 기록만 있음 — 출근 기록이 빠졌는지 먼저 확인하세요</span> : null}</span> : <span className="text-muted">없음</span>}
                     </td>
                   </tr>
                 );

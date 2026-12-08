@@ -20,6 +20,8 @@ export interface LeaveOverview {
   registered: string[];
   /** 결근 후보 날짜(휴무로 지정되지 않은 날) */
   absent: string[];
+  /** 결근 후보 중 이상한 기록(출근 없는 퇴근 등)이 남은 날 → 출근 기록 누락일 수 있어 먼저 확인할 날 */
+  suspect: string[];
 }
 
 export function leaveOverviewOf(config: Pick<ContractConfig, "useSched" | "sched" | "wageType">, registered: string[], absenceDays: AbsenceDay[] | undefined): LeaveOverview {
@@ -36,5 +38,6 @@ export function leaveOverviewOf(config: Pick<ContractConfig, "useSched" | "sched
     workDays,
     registered: [...registered].sort(),
     absent: (absenceDays ?? []).filter((d) => !d.leave && !d.registered).map((d) => d.date),
+    suspect: (absenceDays ?? []).filter((d) => !d.leave && !d.registered && d.suspect).map((d) => d.date),
   };
 }

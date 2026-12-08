@@ -115,6 +115,8 @@ export interface AbsenceDay {
   leave: boolean;
   /** 사업주가 급여 화면에서 미리 지정해 둔 휴무일(명세서에서는 바꾸지 않는다) */
   registered?: boolean;
+  /** 기록이 아예 없는 날이 아니라 이상한 기록(출근 없는 퇴근 등)이 남은 날이면 그 내용. 출근 기록이 빠진 것일 수 있어 결근으로 단정하면 안 된다. */
+  suspect?: string;
 }
 
 const DAY_MS = 86_400_000;
@@ -239,7 +241,7 @@ export function scheduledWeekHours(config: PayrollConfig): number | null {
 }
 
 /** 결근 후보: 근무표상 출근해야 하는 날(근로 기간 안, 오늘 이전)인데 출퇴근 기록이 하나도 없는 날. 요일별 근무표가 없으면 찾을 수 없다. */
-function absenceCandidates(rows: DayRow[], config: PayrollConfig, today?: string): { date: string; min: number }[] {
+function absenceCandidates(rows: DayRow[], config: PayrollConfig, today?: string): { date: string; min: number; suspect?: string }[] {
   if (!config.useSched) return [];
   return rows
     .filter((r) => {
@@ -249,7 +251,7 @@ function absenceCandidates(rows: DayRow[], config: PayrollConfig, today?: string
       if (isYmd(today) && r.date > today) return false;
       return true;
     })
-    .map((r) => ({ date: r.date, min: r.scheduledMin }));
+    .map((r) => ({ date: r.date, min: r.scheduledMin, ...(r.flags.length ? { suspect: r.flags.join(" ") } : {}) }));
 }
 
 export interface ComputeArgs {
@@ -397,6 +399,8 @@ export function computePayroll(a: ComputeArgs): PayStatement {
     absenceInfo = { on, weeklyHoliday, days };
     const absent = days.filter((d) => !d.leave);
     const md = (d: string) => d.slice(5).replace("-", "/");
+    const suspects = absent.filter((d) => d.suspect);
+    if (suspects.length) notes.push(`결근 후보 중 ${suspects.map((d) => md(d.date)).join(", ")}은(는) 퇴근 기록만 있고 출근 기록이 없습니다. 출근 기록이 빠진 것일 수 있으니 월간 기록부에서 확인한 뒤 확정하세요.`);
     if (!config.useSched) {
       if (on) notes.push("계약서에 요일별 근무표가 없어 결근을 자동으로 찾지 못했습니다. 결근 공제가 필요하면 '기타 공제'에 직접 넣어 주세요.");
     } else if (!on) {

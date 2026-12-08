@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import { Container } from "@cnbiz/layout-primitives";
 import { LinkButton } from "@cnbiz/ui";
 import { MenuTabs } from "@/components/ui/MenuTabs";
+import { JsonLd } from "@/components/seo/JsonLd";
 import { PageHero } from "@/components/ui/PageHero";
+import { menuJsonLd } from "@/lib/seo";
 import { ADDITIONAL_MENU, MENU_ORDER_NOTE, SIGNATURE_MENU } from "@/lib/content";
 import { OG_DEFAULTS, OG_IMAGE, RESERVATION_HREF, seoKeywords } from "@/lib/site-config";
 
@@ -21,6 +23,7 @@ export const metadata: Metadata = {
 export default function MenuPage() {
   return (
     <>
+      <JsonLd data={menuJsonLd()} />
       <PageHero
         eyebrow="Menu"
         title="사색찬미의 대표 한정식"

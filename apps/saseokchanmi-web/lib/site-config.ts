@@ -58,7 +58,9 @@ export const CONTACT = {
    * (원본 폭 381px) 정확히 읽을 수 없어 지어내지 않고, 이 집계 수치만 사실로 채운다.
    * 평점이 바뀌면 이 값도 주기적으로 재확인해 갱신 필요.
    */
-  naverAverageRating: 4.2 as number | null,
+  naverAverageRating: 4.16 as number | null,
+  /** 2026-12-08 — 네이버 플레이스에 표시된 리뷰 수(평점 4.16과 함께 확인). 평점·리뷰 수는 함께 갱신한다. */
+  naverReviewCount: 633 as number | null,
   /**
    * 네이버 스마트콜(네이버가 무료 제공하는 가상 전화번호 — 통화 연결·스마트 ARS·발신자
    * 검색정보 분석·통화/검색 통계를 지원) 연동 준비 자리. 이 서비스는 별도 API 연동이
@@ -69,6 +71,12 @@ export const CONTACT = {
    */
   smartCallNumber: null as string | null,
 } as const;
+
+/** 지도 좌표(구조화 데이터용). 2026-12-08 매장주가 전달한 값. */
+export const GEO = { latitude: 37.7991695, longitude: 126.8744092 } as const;
+
+/** 영업 시작·마감(구조화 데이터용). CONTACT.businessHours("매일 10:00 ~ 20:00")와 항상 같은 값으로 유지한다. */
+export const OPENING = { opens: "10:00", closes: "20:00" } as const;
 
 /** 2026-09-21 — 네이버플레이스 캡처의 "SNS"·"결제수단" 항목에서 그대로 확인된 값. */
 export const BLOG_URL = "https://blog.naver.com/4s_chanmihanjeongsik";

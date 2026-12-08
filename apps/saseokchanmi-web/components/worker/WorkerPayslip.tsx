@@ -33,7 +33,7 @@ export function WorkerPayslip({ id }: { id: string }) {
   }
 
   const slip = data?.payslips.find((p) => p.month === month) ?? null;
-  const html = useMemo(() => (slip ? payslipHTML(slip.statement, { biz: slip.biz, owner: slip.owner, name: slip.employeeName, employeeNo: slip.employeeNo, payDate: slip.payDate, revision: slip.revision, watermark: data?.watermark !== false }) : ""), [slip, data?.watermark]);
+  const html = useMemo(() => (slip ? payslipHTML(slip.statement, { biz: slip.biz, owner: slip.owner, bizNo: slip.bizNo, name: slip.employeeName, employeeNo: slip.employeeNo, payDate: slip.payDate, revision: slip.revision, watermark: data?.watermark !== false }) : ""), [slip, data?.watermark]);
 
   async function save(kind: "pdf" | "png") {
     if (!slip) return;

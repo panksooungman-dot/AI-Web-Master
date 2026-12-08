@@ -17,6 +17,7 @@ type Bundle = {
   employee: { id: string; name: string; employeeNo: string };
   biz: string;
   owner: string;
+  bizNo?: string;
   minWage: number;
   config: PayrollConfig;
   defaultPayDate: string;
@@ -164,8 +165,8 @@ export function PayslipEditor({ id, month }: { id: string; month: string }) {
   const shown = mode === "view" && stored ? stored.statement : statement;
   const html = useMemo(() => {
     if (!bundle || !shown) return "";
-    if (mode === "view" && stored) return payslipHTML(stored.statement, { biz: stored.biz, owner: stored.owner, name: stored.employeeName, employeeNo: stored.employeeNo, payDate: stored.payDate, revision: stored.revision, ownerSig, watermark });
-    return payslipHTML(shown, { biz: bundle.biz, owner: bundle.owner, name: bundle.employee.name, employeeNo: bundle.employee.employeeNo, payDate: input?.payDate ?? "", ownerSig, watermark });
+    if (mode === "view" && stored) return payslipHTML(stored.statement, { biz: stored.biz, owner: stored.owner, bizNo: stored.bizNo ?? bundle?.bizNo, name: stored.employeeName, employeeNo: stored.employeeNo, payDate: stored.payDate, revision: stored.revision, ownerSig, watermark });
+    return payslipHTML(shown, { biz: bundle.biz, owner: bundle.owner, bizNo: bundle.bizNo, name: bundle.employee.name, employeeNo: bundle.employee.employeeNo, payDate: input?.payDate ?? "", ownerSig, watermark });
   }, [bundle, shown, mode, stored, input, ownerSig, watermark]);
 
   async function sendKakao() {

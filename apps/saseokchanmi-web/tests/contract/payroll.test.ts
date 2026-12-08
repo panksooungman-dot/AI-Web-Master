@@ -218,6 +218,11 @@ describe("임금명세서 사업주 서명", () => {
     expect(html).toContain(`<span class="sgw">(서명)<img class="sg" src="${PNG}" alt="사업주 서명">`); // (서명) 글자 위에 겹쳐 찍는다
     expect(html).toContain("근로자 수령 확인"); // 근로자 서명란은 그대로 비워 둔다
   });
+  it("사업자등록번호가 있으면 사업장 칸에 함께 표시하고, 없으면 표시하지 않는다", () => {
+    expect(payslipHTML(slip(), { ...meta, bizNo: "123-45-67890" })).toContain("사업자등록번호 123-45-67890");
+    expect(payslipHTML(slip(), meta)).not.toContain("사업자등록번호");
+    expect(payslipHTML(slip(), { ...meta, bizNo: "<b>1</b>" })).not.toContain("<b>1</b>");
+  });
   it("상단에는 설정과 상관없이 매장 로고가 제목 위에 들어간다", () => {
     for (const watermark of [true, false, undefined]) {
       const html = payslipHTML(slip(), { ...meta, watermark });

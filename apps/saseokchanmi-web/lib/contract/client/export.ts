@@ -147,6 +147,24 @@ export async function downloadPdf(html: string, watermark: boolean, filename: st
   save(doc.output("blob"), filename);
 }
 
+/** 여러 문서를 한 PDF 파일로 합쳐 저장한다(문서마다 새 쪽에서 시작). onProgress는 한 문서를 마칠 때마다 (완료 수, 전체 수)로 부른다. */
+export async function downloadPdfBundle(items: { html: string; watermark: boolean }[], filename: string, onProgress?: (done: number, total: number) => void): Promise<void> {
+  const { jsPDF } = await import("jspdf");
+  const doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
+  let first = true;
+  let done = 0;
+  for (const it of items) {
+    const pages = await renderPages(it.html, it.watermark);
+    for (const p of pages) {
+      if (!first) doc.addPage();
+      first = false;
+      doc.addImage(p.toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, 210, 297, undefined, "FAST");
+    }
+    onProgress?.(++done, items.length);
+  }
+  save(doc.output("blob"), filename);
+}
+
 /** 모든 쪽을 세로로 이어 붙인 PNG 한 장으로 저장한다. */
 export async function downloadImage(html: string, watermark: boolean, filename: string): Promise<void> {
   const pages = await renderPages(html, watermark);

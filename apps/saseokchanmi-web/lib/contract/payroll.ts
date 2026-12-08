@@ -494,6 +494,8 @@ const td = "border:1px solid #999;padding:4px 6px";
 export interface PayslipMeta {
   biz: string;
   owner: string;
+  /** 사업자등록번호(000-00-00000). 있으면 사업장 칸에 함께 표시한다. */
+  bizNo?: string;
   name: string;
   /** 근로 개시일(YYYY-MM-DD)이나 관리번호 등 근로자를 특정하는 정보 */
   employeeNo: string;
@@ -526,7 +528,7 @@ export function payslipHTML(s: PayStatement, m: PayslipMeta): string {
     `<div style="text-align:center;margin:0 0 6px"><img src="${WATERMARK_SRC}" alt="사색찬미한정식" style="height:42px;width:auto"></div>` +
     `<p class="ct" style="font-size:1.55em;letter-spacing:.3em;margin:0 0 8px">임 금 명 세 서</p>` +
     `<table style="width:100%;border-collapse:collapse;margin:4px 0 8px;font-size:11.5px"><tbody>` +
-    `<tr><td style="${td};background:#eee;width:17%;font-weight:700">사업장</td><td style="${td}">${esc(m.biz)}${m.owner ? ` (대표 ${esc(m.owner)})` : ""}</td><td style="${td};background:#eee;width:17%;font-weight:700">귀속 기간</td><td style="${td}">${esc(monthLabel(s.month))}</td></tr>` +
+    `<tr><td style="${td};background:#eee;width:17%;font-weight:700">사업장</td><td style="${td}">${esc(m.biz)}${m.owner ? ` (대표 ${esc(m.owner)})` : ""}${m.bizNo ? `<br><span style="font-size:10px;color:#444">사업자등록번호 ${esc(m.bizNo)}</span>` : ""}</td><td style="${td};background:#eee;width:17%;font-weight:700">귀속 기간</td><td style="${td}">${esc(monthLabel(s.month))}</td></tr>` +
     `<tr><td style="${td};background:#eee;font-weight:700">성명</td><td style="${td}">${esc(m.name)}</td><td style="${td};background:#eee;font-weight:700">임금 지급일</td><td style="${td}">${esc(dateKo(m.payDate) || "")}</td></tr>` +
     `<tr><td style="${td};background:#eee;font-weight:700">식별 정보</td><td style="${td}" colspan="3">${esc(m.employeeNo)}</td></tr>` +
     `</tbody></table>` +

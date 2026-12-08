@@ -15,7 +15,7 @@ const LOCK_MS = 10 * 60 * 1000;
 const MAX_MONTHS = 24;
 
 export type PayslipViewResult = { status: number; body: Record<string, unknown> };
-export type EmployeePayslip = Pick<PayslipRecord, "month" | "revision" | "confirmedAt" | "payDate" | "employeeName" | "employeeNo" | "biz" | "owner" | "statement">;
+export type EmployeePayslip = Pick<PayslipRecord, "month" | "revision" | "confirmedAt" | "payDate" | "employeeName" | "employeeNo" | "biz" | "owner" | "bizNo" | "statement">;
 
 export async function employeePayslips(store: ContractStore, input: unknown, now: Date = new Date()): Promise<PayslipViewResult> {
   const b = typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
@@ -44,7 +44,7 @@ export async function employeePayslips(store: ContractStore, input: unknown, now
   const list = (await store.listPayslips({ submissionId: id }))
     .sort((a, c) => c.month.localeCompare(a.month))
     .slice(0, MAX_MONTHS)
-    .map(({ month, revision, confirmedAt, payDate, employeeName, employeeNo, biz, owner, statement }): EmployeePayslip => ({ month, revision, confirmedAt, payDate, employeeName, employeeNo, biz, owner, statement }));
+    .map(({ month, revision, confirmedAt, payDate, employeeName, employeeNo, biz, owner, bizNo, statement }): EmployeePayslip => ({ month, revision, confirmedAt, payDate, employeeName, employeeNo, biz, owner, bizNo, statement }));
   const { company } = await loadSettings(store);
   return { status: 200, body: { ok: true, name: sub.name, watermark: company.watermark !== false, payslips: list } };
 }

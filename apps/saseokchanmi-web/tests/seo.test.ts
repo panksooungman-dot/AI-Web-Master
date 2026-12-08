@@ -17,6 +17,7 @@ describe("검색·AI용 구조화 데이터", () => {
     expect(r.priceRange).toBe("₩15,000 - ₩30,000");
     expect(CONTACT.businessHours).toContain(OPENING.opens);
     expect(CONTACT.businessHours).toContain(OPENING.closes);
+    expect(CONTACT.lastOrder).toBe("18:30"); // 2026-12-08 매장주 확인: 마감 20:00, 마지막 주문 18:30
   });
 
   it("메뉴 구조화 데이터는 가격이 있는 항목마다 Offer를 가진다", () => {

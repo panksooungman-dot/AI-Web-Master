@@ -17,7 +17,7 @@
   word-break: keep-all;
 }
 .paper > * { position: relative; z-index: 1; }
-.paper > .wm { position: absolute; z-index: 0; left: 21%; top: 30%; width: 58%; height: auto; opacity: 0.12; pointer-events: none; }
+.paper > .wm { position: absolute; z-index: 0; left: 15%; top: 26%; width: 70%; height: auto; opacity: 0.18; pointer-events: none; }
 .paper p { margin: 0 0 5px; }
 .paper .sub { padding-left: 1.1em; margin: 0 0 3px; }
 .paper .ct { font-size: 1.7em; letter-spacing: 0.22em; text-align: center; margin: 2px 0 14px; font-weight: 700; }

@@ -215,7 +215,7 @@ describe("임금명세서 사업주 서명", () => {
   const meta = { biz: "사색찬미한정식", owner: "황명분", name: "홍길동", employeeNo: "x", payDate: "2026-12-10" };
   it("서명이 있으면 사업주 서명란에 이미지를 넣는다", () => {
     const html = payslipHTML(slip(), { ...meta, ownerSig: PNG });
-    expect(html).toContain(`<img src="${PNG}" alt="사업주 서명"`);
+    expect(html).toContain(`<span class="sgw">(서명)<img class="sg" src="${PNG}" alt="사업주 서명">`); // (서명) 글자 위에 겹쳐 찍는다
     expect(html).toContain("근로자 수령 확인"); // 근로자 서명란은 그대로 비워 둔다
   });
   it("상단에는 설정과 상관없이 매장 로고가 제목 위에 들어간다", () => {

@@ -1,4 +1,5 @@
 import { isValidPin, pinMatches } from "./clock";
+import { loadSettings } from "./service";
 import { isOwnerSigned } from "./status";
 import type { ContractStore, PayslipRecord } from "./store";
 
@@ -44,5 +45,6 @@ export async function employeePayslips(store: ContractStore, input: unknown, now
     .sort((a, c) => c.month.localeCompare(a.month))
     .slice(0, MAX_MONTHS)
     .map(({ month, revision, confirmedAt, payDate, employeeName, employeeNo, biz, owner, statement }): EmployeePayslip => ({ month, revision, confirmedAt, payDate, employeeName, employeeNo, biz, owner, statement }));
-  return { status: 200, body: { ok: true, name: sub.name, payslips: list } };
+  const { company } = await loadSettings(store);
+  return { status: 200, body: { ok: true, name: sub.name, watermark: company.watermark !== false, payslips: list } };
 }

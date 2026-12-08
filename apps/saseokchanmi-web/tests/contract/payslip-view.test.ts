@@ -61,6 +61,7 @@ describe("직원 급여명세서 조회", () => {
     const r = await employeePayslips(store, { id: "a", pin: "1234" }, NOW);
     expect(r.status).toBe(200);
     const list = r.body.payslips as Record<string, unknown>[];
+    expect(r.body.watermark).toBe(true); // 설정의 워터마크 값(기본 켜짐)
     expect(list.map((p) => p.month)).toEqual(["2026-11", "2026-10"]); // 다른 직원(b)의 명세서는 없다
     expect(list.every((p) => p.employeeName === "홍길동")).toBe(true);
     expect(JSON.stringify(r.body)).not.toContain("사업주가 넣은 조정 메모");

@@ -9,7 +9,7 @@ import { monthLabel } from "@/lib/contract/clock-sheet";
 import { payslipHTML } from "@/lib/contract/payroll";
 import type { EmployeePayslip } from "@/lib/contract/server/payslip-view";
 
-type Loaded = { name: string; payslips: EmployeePayslip[] };
+type Loaded = { name: string; watermark: boolean; payslips: EmployeePayslip[] };
 
 /** 직원용 급여명세서 확인: 출퇴근 PIN 4자리로 본인 확인을 하면 확정된 명세서를 보고 PDF·이미지로 저장할 수 있다. */
 export function WorkerPayslip({ id }: { id: string }) {
@@ -28,12 +28,12 @@ export function WorkerPayslip({ id }: { id: string }) {
     setBusy(false);
     setPin("");
     if (!r.ok) return setError(r.error);
-    setData({ name: r.name, payslips: r.payslips });
+    setData({ name: r.name, watermark: r.watermark !== false, payslips: r.payslips });
     setMonth(r.payslips[0]?.month ?? "");
   }
 
   const slip = data?.payslips.find((p) => p.month === month) ?? null;
-  const html = useMemo(() => (slip ? payslipHTML(slip.statement, { biz: slip.biz, owner: slip.owner, name: slip.employeeName, employeeNo: slip.employeeNo, payDate: slip.payDate, revision: slip.revision }) : ""), [slip]);
+  const html = useMemo(() => (slip ? payslipHTML(slip.statement, { biz: slip.biz, owner: slip.owner, name: slip.employeeName, employeeNo: slip.employeeNo, payDate: slip.payDate, revision: slip.revision, watermark: data?.watermark !== false }) : ""), [slip, data?.watermark]);
 
   async function save(kind: "pdf" | "png") {
     if (!slip) return;
@@ -41,8 +41,8 @@ export function WorkerPayslip({ id }: { id: string }) {
     setError("");
     try {
       const name = `${safeFileName(`급여명세서_${slip.employeeName}_${slip.month}`)}.${kind}`;
-      if (kind === "pdf") await downloadPdf(html, false, name);
-      else await downloadImage(html, false, name);
+      if (kind === "pdf") await downloadPdf(html, data?.watermark !== false, name);
+      else await downloadImage(html, data?.watermark !== false, name);
     } catch {
       setError("파일을 만들지 못했습니다. 잠시 후 다시 시도해 주세요.");
     } finally {

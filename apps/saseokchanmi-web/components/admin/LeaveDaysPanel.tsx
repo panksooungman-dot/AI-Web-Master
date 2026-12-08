@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { adminApi } from "@/lib/contract/client/api";
-import type { LeaveOverview } from "@/lib/contract/leave-overview";
+import { absenceConfirmText, type LeaveOverview } from "@/lib/contract/leave-overview";
+import { won } from "@/lib/contract/format";
 import { Field, inputCls, Notice, Panel, btnPrimary } from "./ui";
 
 const md = (d: string) => d.slice(5).replace("-", "/");
@@ -19,6 +20,15 @@ export function LeaveDaysPanel({ month, rows, leave, info, absenceDeduct, onChan
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const picked = id || rows[0]?.id || "";
+
+  async function copyConfirm(name: string, dates: string[]) {
+    try {
+      await navigator.clipboard.writeText(absenceConfirmText(name, dates));
+      setNotice({ tone: "ok", text: `${name}님께 보낼 확인 문구를 복사했습니다. 문자나 카카오톡에 붙여넣어 보내세요.` });
+    } catch {
+      setNotice({ tone: "error", text: "복사하지 못했습니다. 브라우저의 클립보드 권한을 확인하세요." });
+    }
+  }
 
   async function change(empId: string, f: string, t: string, on: boolean) {
     setBusy(true);
@@ -55,7 +65,7 @@ export function LeaveDaysPanel({ month, rows, leave, info, absenceDeduct, onChan
                     <td className="px-3 py-2 text-foreground">{!i ? "-" : i.hasSched ? (i.weekOff.length ? i.weekOff.map((d) => `${d}요일`).join(", ") : "쉬는 요일 없음") : <span className="text-muted">근무표 없음</span>}</td>
                     <td className="px-3 py-2 text-foreground">{i && i.registered.length ? i.registered.map((d) => `${md(d)}(${dow(d)})`).join(", ") : <span className="text-muted">없음</span>}</td>
                     <td className="px-3 py-2">
-                      {!i ? "-" : !i.hasSched ? <span className="text-muted">근무표가 없어 찾을 수 없음</span> : !i.monthly ? <span className="text-muted">시급제: 일한 시간만큼만 지급</span> : i.absent.length ? <span className="font-semibold text-foreground">{i.absent.length}일 ({i.absent.map(md).join(", ")}){absenceDeduct ? " · 공제됨" : " · 공제 꺼짐"}{i.suspect.length ? <span className="mt-1 block text-xs font-normal text-foreground">⚠ {i.suspect.map(md).join(", ")}: 퇴근 기록만 있음 — 출근 기록이 빠졌는지 먼저 확인하세요</span> : null}</span> : <span className="text-muted">없음</span>}
+                      {!i ? "-" : !i.hasSched ? <span className="text-muted">근무표가 없어 찾을 수 없음</span> : !i.monthly ? <span className="text-muted">시급제: 일한 시간만큼만 지급</span> : i.absent.length ? <span className="font-semibold text-foreground">{i.absent.length}일 ({i.absent.map(md).join(", ")}){absenceDeduct ? " · 공제됨" : " · 공제 꺼짐"}{i.deduction > 0 ? <span className="block text-xs font-normal text-foreground">{absenceDeduct ? "공제 금액" : "켜면 공제될 예상 금액"} −{won(i.deduction)}</span> : null}<button type="button" className="mt-1 block text-xs font-semibold text-primary underline" onClick={() => void copyConfirm(r.name, i.absent)}>직원 확인 문구 복사</button>{i.suspect.length ? <span className="mt-1 block text-xs font-normal text-foreground">⚠ {i.suspect.map(md).join(", ")}: 퇴근 기록만 있음 — 출근 기록이 빠졌는지 먼저 확인하세요</span> : null}</span> : <span className="text-muted">없음</span>}
                     </td>
                   </tr>
                 );

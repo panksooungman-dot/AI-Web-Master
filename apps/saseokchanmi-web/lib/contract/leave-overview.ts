@@ -22,9 +22,18 @@ export interface LeaveOverview {
   absent: string[];
   /** 결근 후보 중 이상한 기록(출근 없는 퇴근 등)이 남은 날 → 출근 기록 누락일 수 있어 먼저 확인할 날 */
   suspect: string[];
+  /** 결근 후보 때문에 급여에서 빠지는(켜져 있으면) 또는 켜면 빠질 예상 금액(원, 양수). 계산할 수 없으면 0 */
+  deduction: number;
 }
 
-export function leaveOverviewOf(config: Pick<ContractConfig, "useSched" | "sched" | "wageType">, registered: string[], absenceDays: AbsenceDay[] | undefined): LeaveOverview {
+const md = (d: string) => d.slice(5).replace("-", "/");
+
+/** 결근 후보 날짜를 직원에게 확인받는 문자 문구. 개인정보는 이름과 날짜만 넣는다. */
+export function absenceConfirmText(name: string, dates: string[]): string {
+  return `[사색찬미] ${name}님, ${dates.map(md).join(", ")}에 출근 기록이 없습니다. 출근하셨다면 알려 주세요. 휴무나 연차로 합의한 날이면 사장님께 말씀해 주세요.`;
+}
+
+export function leaveOverviewOf(config: Pick<ContractConfig, "useSched" | "sched" | "wageType">, registered: string[], absenceDays: AbsenceDay[] | undefined, deduction = 0): LeaveOverview {
   const hasSched = !!config.useSched;
   const weekOff: string[] = [];
   const workDays: string[] = [];
@@ -39,5 +48,6 @@ export function leaveOverviewOf(config: Pick<ContractConfig, "useSched" | "sched
     registered: [...registered].sort(),
     absent: (absenceDays ?? []).filter((d) => !d.leave && !d.registered).map((d) => d.date),
     suspect: (absenceDays ?? []).filter((d) => !d.leave && !d.registered && d.suspect).map((d) => d.date),
+    deduction: Math.max(0, Math.round(deduction)),
   };
 }

@@ -535,7 +535,7 @@ export function payslipHTML(s: PayStatement, m: PayslipMeta): string {
     `<table style="width:100%;border-collapse:collapse;margin:8px 0;font-size:12px"><tbody><tr><td style="${td};background:#eee;font-weight:700;width:26%">실수령액</td><td style="${td};text-align:right;font-weight:700;font-size:1.2em;width:22%">${esc(won(s.net))}</td><td style="${td};font-size:10px">임금 총액 − 공제 총액</td></tr></tbody></table>` +
     `<p style="margin:4px 0;font-size:11px"><b>근무 내역</b> : 근무일 ${s.work.workedDays}일 / 실제 근무 ${esc(fmtMin(s.work.workedMin))}${scheduled}. 연장·야간·휴일 근로에 대한 가산수당은 상시 근로자 5인 미만 사업장으로 해당 없습니다.</p>` +
     `<p style="margin:6px 0 0;font-size:10px;color:#555;line-height:1.45">※ 근무시간은 출퇴근 기록(서버 시각, 한국 시간) 기준이며 ${s.work.deductBreak ? "약정 휴게시간을 차감했습니다" : "휴게시간을 차감하지 않았습니다"}. 4대 보험·세금 공제는 사업주가 설정한 비율 또는 입력한 금액입니다. 이 명세서는 근로기준법 제48조에 따라 임금 지급 시 교부합니다.${m.revision && m.revision > 1 ? ` (정정 발행 ${m.revision}차)` : ""}</p>` +
-    `<div class="ln" style="padding-left:0;margin-top:12px"><b>사업주</b>&nbsp;(서명)&nbsp;${m.ownerSig && SAFE_SIG.test(m.ownerSig) ? `<img src="${m.ownerSig}" alt="사업주 서명" style="height:34px;max-width:140px;vertical-align:middle;object-fit:contain">` : "＿＿＿＿＿＿＿"} &nbsp;&nbsp;&nbsp; <b>근로자 수령 확인</b>&nbsp;(서명)&nbsp;＿＿＿＿＿＿＿</div>`
+    `<div class="ln" style="padding-left:0;margin-top:12px"><b>사색찬미한정식</b>&nbsp;(서명)&nbsp;${m.ownerSig && SAFE_SIG.test(m.ownerSig) ? `<img src="${m.ownerSig}" alt="사업주 서명" style="height:34px;max-width:140px;vertical-align:middle;object-fit:contain">` : "＿＿＿＿＿＿＿"} &nbsp;&nbsp;&nbsp; <b>근로자 수령 확인</b>&nbsp;(서명)&nbsp;＿＿＿＿＿＿＿</div>`
   );
 }
 

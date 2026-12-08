@@ -4,6 +4,7 @@ import { useState } from "react";
 import { adminApi } from "@/lib/contract/client/api";
 import { absenceConfirmText, type LeaveOverview } from "@/lib/contract/leave-overview";
 import { won } from "@/lib/contract/format";
+import { toKstLocal } from "@/lib/contract/clock-sheet";
 import { Field, inputCls, Notice, Panel, btnPrimary } from "./ui";
 
 const md = (d: string) => d.slice(5).replace("-", "/");
@@ -30,10 +31,12 @@ export function LeaveDaysPanel({ month, rows, leave, info, absenceDeduct, onChan
     }
   }
 
-  async function sendNotice(empId: string, name: string, count: number) {
-    if (!window.confirm(`${name}님께 ${count}일의 출근 기록 확인 알림톡을 보낼까요?`)) return;
+  async function sendNotice(empId: string, name: string, count: number, noticedAt: string) {
+    const again = !!noticedAt && toKstLocal(noticedAt).slice(0, 10) === toKstLocal(new Date().toISOString()).slice(0, 10);
+    const ask = again ? `${name}님께 오늘 ${toKstLocal(noticedAt).slice(11, 16)}에 이미 보냈습니다. 같은 알림톡을 또 보낼까요?` : `${name}님께 ${count}일의 출근 기록 확인 알림톡을 보낼까요?`;
+    if (!window.confirm(ask)) return;
     setBusy(true);
-    const r = await adminApi("/api/admin/payroll/absence-notify", { method: "POST", body: { id: empId, month } });
+    const r = await adminApi("/api/admin/payroll/absence-notify", { method: "POST", body: { id: empId, month, force: again } });
     setBusy(false);
     setNotice(r.ok ? { tone: "ok", text: `${name}님께 출근 기록 확인 알림톡을 보냈습니다.` } : { tone: "error", text: r.error });
   }
@@ -73,7 +76,7 @@ export function LeaveDaysPanel({ month, rows, leave, info, absenceDeduct, onChan
                     <td className="px-3 py-2 text-foreground">{!i ? "-" : i.hasSched ? (i.weekOff.length ? i.weekOff.map((d) => `${d}요일`).join(", ") : "쉬는 요일 없음") : <span className="text-muted">근무표 없음</span>}</td>
                     <td className="px-3 py-2 text-foreground">{i && i.registered.length ? i.registered.map((d) => `${md(d)}(${dow(d)})`).join(", ") : <span className="text-muted">없음</span>}</td>
                     <td className="px-3 py-2">
-                      {!i ? "-" : !i.hasSched ? <span className="text-muted">근무표가 없어 찾을 수 없음</span> : !i.monthly ? <span className="text-muted">시급제: 일한 시간만큼만 지급</span> : i.absent.length ? <span className="font-semibold text-foreground">{i.absent.length}일 ({i.absent.map(md).join(", ")}){absenceDeduct ? " · 공제됨" : " · 공제 꺼짐"}{i.deduction > 0 ? <span className="block text-xs font-normal text-foreground">{absenceDeduct ? "공제 금액" : "켜면 공제될 예상 금액"} −{won(i.deduction)}</span> : null}<button type="button" className="mt-1 block text-xs font-semibold text-primary underline" onClick={() => void copyConfirm(r.name, i.absent)}>직원 확인 문구 복사</button><button type="button" disabled={busy} className="mt-1 block text-xs font-semibold text-primary underline disabled:opacity-50" onClick={() => void sendNotice(r.id, r.name, i.absent.length)}>알림톡으로 보내기</button>{i.suspect.length ? <span className="mt-1 block text-xs font-normal text-foreground">⚠ {i.suspect.map(md).join(", ")}: 퇴근 기록만 있음 — 출근 기록이 빠졌는지 먼저 확인하세요</span> : null}</span> : <span className="text-muted">없음</span>}
+                      {!i ? "-" : !i.hasSched ? <span className="text-muted">근무표가 없어 찾을 수 없음</span> : !i.monthly ? <span className="text-muted">시급제: 일한 시간만큼만 지급</span> : i.absent.length ? <span className="font-semibold text-foreground">{i.absent.length}일 ({i.absent.map(md).join(", ")}){absenceDeduct ? " · 공제됨" : " · 공제 꺼짐"}{i.deduction > 0 ? <span className="block text-xs font-normal text-foreground">{absenceDeduct ? "공제 금액" : "켜면 공제될 예상 금액"} −{won(i.deduction)}</span> : null}<button type="button" className="mt-1 block text-xs font-semibold text-primary underline" onClick={() => void copyConfirm(r.name, i.absent)}>직원 확인 문구 복사</button><button type="button" disabled={busy} className="mt-1 block text-xs font-semibold text-primary underline disabled:opacity-50" onClick={() => void sendNotice(r.id, r.name, i.absent.length, i.noticedAt)}>알림톡으로 보내기</button>{i.noticedAt ? <span className="block text-xs font-normal text-muted">마지막 발송 {toKstLocal(i.noticedAt).slice(5, 16).replace("-", "/").replace("T", " ")}</span> : null}{i.suspect.length ? <span className="mt-1 block text-xs font-normal text-foreground">⚠ {i.suspect.map(md).join(", ")}: 퇴근 기록만 있음 — 출근 기록이 빠졌는지 먼저 확인하세요</span> : null}</span> : <span className="text-muted">없음</span>}
                     </td>
                   </tr>
                 );

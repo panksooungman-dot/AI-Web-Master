@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { adminApi } from "@/lib/contract/client/api";
+import type { LeaveOverview } from "@/lib/contract/leave-overview";
 import { Field, inputCls, Notice, Panel, btnPrimary } from "./ui";
 
 const md = (d: string) => d.slice(5).replace("-", "/");
@@ -11,7 +12,7 @@ const dow = (d: string) => new Date(`${d}T12:00:00+09:00`).toLocaleDateString("k
  * 직원별 휴무일 미리 지정. 여기서 지정한 날은 월급제 결근 공제 후보에서 자동으로 빠진다.
  * 매주 쉬는 요일은 계약서의 요일별 근무표에서 정하고, 이 화면은 그 밖에 사업주가 정해 주는 휴무일(가게 휴무, 연차, 합의된 병가 등)에 쓴다.
  */
-export function LeaveDaysPanel({ month, rows, leave, onChanged }: { month: string; rows: { id: string; name: string }[]; leave: Record<string, string[]>; onChanged: () => void }) {
+export function LeaveDaysPanel({ month, rows, leave, info, absenceDeduct, onChanged }: { month: string; rows: { id: string; name: string }[]; leave: Record<string, string[]>; info: Record<string, LeaveOverview>; absenceDeduct: boolean; onChanged: () => void }) {
   const [id, setId] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -34,6 +35,35 @@ export function LeaveDaysPanel({ month, rows, leave, onChanged }: { month: strin
     <Panel title="휴무일 지정">
       <div className="space-y-4">
         <p className="text-sm text-muted">사업주가 정해 주는 휴무일(가게 휴무, 연차, 합의된 병가 등)을 직원별로 미리 지정해 두면, 월급제 결근 공제에서 자동으로 빠집니다. 매주 쉬는 요일은 계약서의 요일별 근무표에서 정합니다.</p>
+        <div className="overflow-x-auto rounded-lg border border-secondary bg-white">
+          <table className="w-full min-w-[640px] text-left text-sm">
+            <caption className="sr-only">직원별 고정 휴무 요일, 이번 달 지정 휴무일, 결근 후보</caption>
+            <thead className="bg-secondary/40 text-xs text-muted">
+              <tr>
+                <th scope="col" className="px-3 py-2 font-semibold">직원</th>
+                <th scope="col" className="px-3 py-2 font-semibold">매주 쉬는 요일 (계약서)</th>
+                <th scope="col" className="px-3 py-2 font-semibold">이번 달 지정 휴무일</th>
+                <th scope="col" className="px-3 py-2 font-semibold">결근 후보 (기록 없음)</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-secondary">
+              {rows.map((r) => {
+                const i = info[r.id];
+                return (
+                  <tr key={r.id}>
+                    <th scope="row" className="px-3 py-2 font-semibold text-foreground">{r.name}</th>
+                    <td className="px-3 py-2 text-foreground">{!i ? "-" : i.hasSched ? (i.weekOff.length ? i.weekOff.map((d) => `${d}요일`).join(", ") : "쉬는 요일 없음") : <span className="text-muted">근무표 없음</span>}</td>
+                    <td className="px-3 py-2 text-foreground">{i && i.registered.length ? i.registered.map((d) => `${md(d)}(${dow(d)})`).join(", ") : <span className="text-muted">없음</span>}</td>
+                    <td className="px-3 py-2">
+                      {!i ? "-" : !i.hasSched ? <span className="text-muted">근무표가 없어 찾을 수 없음</span> : !i.monthly ? <span className="text-muted">시급제: 일한 시간만큼만 지급</span> : i.absent.length ? <span className="font-semibold text-foreground">{i.absent.length}일 ({i.absent.map(md).join(", ")}){absenceDeduct ? " · 공제됨" : " · 공제 꺼짐"}</span> : <span className="text-muted">없음</span>}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        {!absenceDeduct ? <p className="text-xs text-muted">월급제 결근 공제가 꺼져 있어 결근 후보가 있어도 급여에서 빼지 않습니다. 아래 &lsquo;결근 공제&rsquo; 설정에서 켜세요.</p> : null}
         {notice ? <Notice tone={notice.tone}>{notice.text}</Notice> : null}
         <div className="flex flex-wrap items-end gap-3">
           <Field id="leave-emp" label="직원" className="w-full sm:w-auto">

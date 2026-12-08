@@ -218,6 +218,13 @@ describe("임금명세서 사업주 서명", () => {
     expect(html).toContain(`<img src="${PNG}" alt="사업주 서명"`);
     expect(html).toContain("근로자 수령 확인"); // 근로자 서명란은 그대로 비워 둔다
   });
+  it("상단에는 설정과 상관없이 매장 로고가 제목 위에 들어간다", () => {
+    for (const watermark of [true, false, undefined]) {
+      const html = payslipHTML(slip(), { ...meta, watermark });
+      expect(html).toContain('<img src="/images/logo.png" alt="사색찬미한정식"');
+      expect(html.indexOf('alt="사색찬미한정식"')).toBeLessThan(html.indexOf("임 금 명 세 서"));
+    }
+  });
   it("워터마크는 설정이 켜진 경우에만 맨 앞에 넣는다", () => {
     const on = payslipHTML(slip(), { ...meta, watermark: true });
     expect(on.startsWith('<img class="wm" alt="" src="/images/logo.png">')).toBe(true);
@@ -225,13 +232,13 @@ describe("임금명세서 사업주 서명", () => {
     expect(payslipHTML(slip(), meta)).not.toContain('class="wm"');
   });
   it("서명이 없으면 기존처럼 빈 서명란이다", () => {
-    expect(payslipHTML(slip(), meta)).not.toContain("<img");
+    expect(payslipHTML(slip(), meta)).not.toContain('alt="사업주 서명"');
     expect(payslipHTML(slip(), { ...meta, ownerSig: "" })).toContain("＿＿＿＿＿＿＿");
   });
   it("PNG data URL이 아니거나 속성을 깨뜨릴 값이면 넣지 않는다", () => {
     for (const bad of ["javascript:alert(1)", "https://x.example/sig.png", 'data:image/png;base64,AAAA" onerror="x', "data:image/svg+xml;base64,AAAA"]) {
       const html = payslipHTML(slip(), { ...meta, ownerSig: bad });
-      expect(html).not.toContain("<img");
+      expect(html).not.toContain('alt="사업주 서명"');
       expect(html).not.toContain("onerror");
     }
   });

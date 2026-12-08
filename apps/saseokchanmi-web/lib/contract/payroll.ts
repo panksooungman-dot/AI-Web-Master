@@ -506,6 +506,7 @@ export interface PayslipMeta {
   watermark?: boolean;
 }
 
+/** 매장 로고 파일. 명세서 상단 로고와 워터마크가 같은 파일을 쓴다. */
 const WATERMARK_SRC = "/images/logo.png";
 const SAFE_SIG = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/;
 
@@ -522,6 +523,7 @@ export function payslipHTML(s: PayStatement, m: PayslipMeta): string {
   const scheduled = s.work.scheduledMin == null ? "" : ` / 약정 ${esc(fmtMin(s.work.scheduledMin))}`;
   return (
     (m.watermark ? `<img class="wm" alt="" src="${WATERMARK_SRC}">` : "") +
+    `<div style="text-align:center;margin:0 0 6px"><img src="${WATERMARK_SRC}" alt="사색찬미한정식" style="height:42px;width:auto"></div>` +
     `<p class="ct" style="font-size:1.55em;letter-spacing:.3em;margin:0 0 8px">임 금 명 세 서</p>` +
     `<table style="width:100%;border-collapse:collapse;margin:4px 0 8px;font-size:11.5px"><tbody>` +
     `<tr><td style="${td};background:#eee;width:17%;font-weight:700">사업장</td><td style="${td}">${esc(m.biz)}${m.owner ? ` (대표 ${esc(m.owner)})` : ""}</td><td style="${td};background:#eee;width:17%;font-weight:700">귀속 기간</td><td style="${td}">${esc(monthLabel(s.month))}</td></tr>` +
@@ -533,7 +535,7 @@ export function payslipHTML(s: PayStatement, m: PayslipMeta): string {
     `<table style="width:100%;border-collapse:collapse;margin:8px 0;font-size:12px"><tbody><tr><td style="${td};background:#eee;font-weight:700;width:26%">실수령액</td><td style="${td};text-align:right;font-weight:700;font-size:1.2em;width:22%">${esc(won(s.net))}</td><td style="${td};font-size:10px">임금 총액 − 공제 총액</td></tr></tbody></table>` +
     `<p style="margin:4px 0;font-size:11px"><b>근무 내역</b> : 근무일 ${s.work.workedDays}일 / 실제 근무 ${esc(fmtMin(s.work.workedMin))}${scheduled}. 연장·야간·휴일 근로에 대한 가산수당은 상시 근로자 5인 미만 사업장으로 해당 없습니다.</p>` +
     `<p style="margin:6px 0 0;font-size:10px;color:#555;line-height:1.45">※ 근무시간은 출퇴근 기록(서버 시각, 한국 시간) 기준이며 ${s.work.deductBreak ? "약정 휴게시간을 차감했습니다" : "휴게시간을 차감하지 않았습니다"}. 4대 보험·세금 공제는 사업주가 설정한 비율 또는 입력한 금액입니다. 이 명세서는 근로기준법 제48조에 따라 임금 지급 시 교부합니다.${m.revision && m.revision > 1 ? ` (정정 발행 ${m.revision}차)` : ""}</p>` +
-    `<div class="ln" style="padding-left:0;margin-top:12px"><b>사업주</b>&nbsp;(서명)&nbsp;${m.ownerSig && SAFE_SIG.test(m.ownerSig) ? `<img src="${m.ownerSig}" alt="사업주 서명" style="height:34px;max-width:140px;vertical-align:middle;object-fit:contain">` : "＿＿＿＿＿＿＿"} &nbsp;&nbsp;&nbsp; <b>근로자 수령 확인</b>&nbsp;(서명)&nbsp;＿＿＿＿＿＿＿</div>`
+    `<div class="ln" style="padding-left:0;margin-top:12px"><b>사색찬미한정식</b>&nbsp;(서명)&nbsp;${m.ownerSig && SAFE_SIG.test(m.ownerSig) ? `<img src="${m.ownerSig}" alt="사업주 서명" style="margin-left:18px;height:34px;max-width:140px;vertical-align:middle;object-fit:contain">` : "＿＿＿＿＿＿＿"} &nbsp;&nbsp;&nbsp; <b>근로자 수령 확인</b>&nbsp;(서명)&nbsp;＿＿＿＿＿＿＿</div>`
   );
 }
 

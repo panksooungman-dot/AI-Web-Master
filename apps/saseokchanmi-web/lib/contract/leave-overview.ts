@@ -51,3 +51,15 @@ export function leaveOverviewOf(config: Pick<ContractConfig, "useSched" | "sched
     deduction: Math.max(0, Math.round(deduction)),
   };
 }
+
+/** 알림톡 변수(40자 제한)에 넣을 날짜 요약("12/09, 12/10 외 1일"). */
+export function absenceDateVar(dates: string[], max = 40): string {
+  const list = dates.map(md);
+  let shown = list[0] ?? "";
+  let n = 1;
+  while (n < list.length && `${shown}, ${list[n]} 외 ${list.length - n - 1}일`.length <= max) {
+    shown += `, ${list[n]}`;
+    n++;
+  }
+  return n < list.length ? `${shown} 외 ${list.length - n}일` : shown;
+}

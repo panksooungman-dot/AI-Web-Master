@@ -45,6 +45,7 @@ describe("알림톡 도우미", () => {
     expect(vars("contract")).toEqual(["이름"]);
     expect(vars("payslip")).toEqual(["귀속월", "이름", "지급일"]);
     expect(vars("missing")).toEqual(["인원", "직원"]);
+    expect(vars("absence")).toEqual(["날짜", "이름"]);
   });
 
   it("버튼 링크 변수는 템플릿 본문 변수와 별개로 보낸다", () => {
@@ -52,6 +53,7 @@ describe("알림톡 도우미", () => {
     expect(pathVars("contract")).toEqual(["토큰"]);
     expect(pathVars("payslip")).toEqual([]);
     expect(pathVars("missing")).toEqual([]);
+    expect(pathVars("absence")).toEqual([]);
   });
 
   it("설정이 비어 있으면 보내지 않고 비어 있는 이름을 알려 준다", async () => {
@@ -166,5 +168,20 @@ describe("퇴근 누락 알림톡", () => {
     void _omit;
     const r2 = await runMissingCheckoutAlert(store, rest, NOW, noKakao);
     expect(r2.sent.map((s) => s.channel)).toEqual(["solapi"]);
+  });
+
+  it("버튼 없는 템플릿(출근 기록 확인)은 buttons를 보내지 않는다", async () => {
+    const fetchFn = okFetch();
+    const r = await sendAlimtalk("absence", { to: "01012345678", vars: { 이름: "홍길동", 날짜: "12/09" }, link: "https://x" }, { ...ENV, SOLAPI_TPL_ABSENCE: "T-ABS" }, fetchFn);
+    expect(r.ok).toBe(true);
+    const sent = JSON.stringify((fetchFn.mock.calls[0] as unknown[])[1]);
+    expect(sent).toContain("T-ABS");
+    expect(sent).not.toContain("buttons");
+    expect(renderAlimtalk("absence", { 이름: "홍길동", 날짜: "12/09" })).toContain("홍길동님, 12/09에 출근 기록이 없습니다.");
+  });
+  it("버튼이 있는 템플릿은 그대로 buttons를 보낸다", async () => {
+    const fetchFn = okFetch();
+    await sendAlimtalk("contract", { to: "01012345678", vars: { 이름: "홍", 토큰: "t" }, link: "https://x" }, { ...ENV, SOLAPI_TPL_CONTRACT: "T-C" }, fetchFn);
+    expect(JSON.stringify((fetchFn.mock.calls[0] as unknown[])[1])).toContain("buttons");
   });
 });

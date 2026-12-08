@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { absenceConfirmText, leaveOverviewOf } from "@/lib/contract/leave-overview";
+import { absenceConfirmText, absenceDateVar, leaveOverviewOf } from "@/lib/contract/leave-overview";
 import type { AbsenceDay } from "@/lib/contract/payroll";
 import type { SchedDay } from "@/lib/contract/types";
 
@@ -48,5 +48,14 @@ describe("직원별 휴무·결근 확인", () => {
   });
   it("직원 확인 문구에는 이름과 날짜만 넣는다", () => {
     expect(absenceConfirmText("홍길동", ["2026-12-09", "2026-12-10"])).toBe("[사색찬미] 홍길동님, 12/09, 12/10에 출근 기록이 없습니다. 출근하셨다면 알려 주세요. 휴무나 연차로 합의한 날이면 사장님께 말씀해 주세요.");
+  });
+  it("알림톡 날짜 변수는 40자 안에 들어가게 줄인다", () => {
+    expect(absenceDateVar(["2026-12-09"])).toBe("12/09");
+    expect(absenceDateVar(["2026-12-09", "2026-12-10"])).toBe("12/09, 12/10");
+    const many = Array.from({ length: 12 }, (_, i) => `2026-12-${String(i + 1).padStart(2, "0")}`);
+    const v = absenceDateVar(many);
+    expect(v.length).toBeLessThanOrEqual(40);
+    expect(v).toMatch(/ 외 \d+일$/);
+    expect(absenceDateVar([])).toBe("");
   });
 });

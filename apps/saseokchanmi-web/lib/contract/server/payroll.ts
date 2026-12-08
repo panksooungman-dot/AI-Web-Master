@@ -281,6 +281,15 @@ export interface OverviewRow {
   payslip: PayslipRecord | null;
 }
 
+/** 이 직원의 이 달 결근 후보 날짜(휴무로 지정·합의되지 않은 날). 알림톡을 보내기 직전에 서버가 다시 계산한다. */
+export async function absenceDatesOf(store: ContractStore, id: string, month: string): Promise<{ name: string; phone: string; dates: string[] } | null> {
+  const sub = await store.getSubmission(id);
+  if (!sub || !isOwnerSigned(sub)) return null;
+  const [settings, payroll, events] = await Promise.all([loadSettings(store), loadPayrollSettings(store), windowEvents(store, month, id)]);
+  const st = computePayroll({ month, events, config: payrollConfigOf(sub.configSnapshot), deductBreak: payroll.deductBreak, premiumPay: payroll.premiumPay === true, premiumRate: payroll.premiumRate, absenceDeduct: payroll.absenceDeduct === true, leaveDates: registeredLeave(payroll, id, month), incomeTaxRate: incomeTaxRateOf(payroll, id), today: todayKst(), minWage: settings.minWage, rates: effectiveRates(payroll, month).rates, input: emptyInput() });
+  return { name: sub.name, phone: sub.phone, dates: (st.absence?.days ?? []).filter((d) => !d.leave && !d.registered).map((d) => d.date) };
+}
+
 /** 명세서의 결근 공제 금액(원, 양수). 공제가 없으면 0. */
 function absenceAmount(st: PayStatement): number {
   return -(st.earnings.find((l) => l.key === "absence")?.amount ?? 0);

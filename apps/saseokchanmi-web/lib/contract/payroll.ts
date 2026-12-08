@@ -240,7 +240,7 @@ export function scheduledWeekHours(config: PayrollConfig): number | null {
   return config.useSched ? calc(config).weekMin / 60 : null;
 }
 
-/** 결근 후보: 근무표상 출근해야 하는 날(근로 기간 안, 오늘 이전)인데 출퇴근 기록이 하나도 없는 날. 요일별 근무표가 없으면 찾을 수 없다. */
+/** 결근 후보: 근무표상 출근해야 하는 날(근로 기간 안, 어제까지)인데 출퇴근 기록이 하나도 없는 날. 요일별 근무표가 없으면 찾을 수 없다. */
 function absenceCandidates(rows: DayRow[], config: PayrollConfig, today?: string): { date: string; min: number; suspect?: string }[] {
   if (!config.useSched) return [];
   return rows
@@ -248,7 +248,7 @@ function absenceCandidates(rows: DayRow[], config: PayrollConfig, today?: string
       if (r.scheduledMin <= 0 || r.shifts.length > 0) return false;
       if (isYmd(config.start) && r.date < config.start) return false;
       if (config.termType === "fixed" && isYmd(config.end) && r.date > config.end) return false;
-      if (isYmd(today) && r.date > today) return false;
+      if (isYmd(today) && r.date >= today) return false; // 오늘은 아직 끝나지 않았다(출근 전일 수 있다)
       return true;
     })
     .map((r) => ({ date: r.date, min: r.scheduledMin, ...(r.flags.length ? { suspect: r.flags.join(" ") } : {}) }));
@@ -265,7 +265,7 @@ export interface ComputeArgs {
   leaveDates?: string[];
   /** 이 직원의 소득세율(%). 0보다 크면 총지급액에 곱해 소득세를 자동 계산한다(지방소득세는 그 10%가 따로 붙는다). 명세서에서 직접 넣은 소득세 금액이 있으면 그쪽이 우선한다. */
   incomeTaxRate?: number;
-  /** 오늘(한국 날짜 YYYY-MM-DD). 아직 오지 않은 날은 결근으로 세지 않는다. 없으면 이 달 전체를 지난 것으로 본다. */
+  /** 오늘(한국 날짜 YYYY-MM-DD). 오늘과 아직 오지 않은 날은 결근으로 세지 않는다(오늘은 아직 출근 전일 수 있다). 없으면 이 달 전체를 지난 것으로 본다. */
   today?: string;
   month: string;
   events: SheetEvent[];

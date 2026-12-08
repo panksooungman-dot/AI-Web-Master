@@ -43,7 +43,9 @@ export default function ReviewPage() {
                     {CONTACT.naverAverageRating.toFixed(1)}
                   </p>
                   <StarRating rating={CONTACT.naverAverageRating} className="flex gap-0.5" />
-                  <p className="text-xs text-muted">네이버 플레이스 평균 평점</p>
+                  <p className="text-xs text-muted">
+                    네이버 플레이스 평균 평점{CONTACT.naverReviewCount != null ? ` · 리뷰 ${CONTACT.naverReviewCount}건` : ""}
+                  </p>
                 </Card>
               )}
 

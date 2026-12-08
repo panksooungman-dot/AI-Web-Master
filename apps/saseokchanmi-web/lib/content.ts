@@ -1,3 +1,5 @@
+import { CONTACT } from "./site-config";
+
 /**
  * 사색찬미한정식 콘텐츠 데이터.
  *
@@ -394,3 +396,45 @@ export const SPACE_PHOTOS: SpacePhoto[] = [
     caption: "여유롭게 세우고 편안하게 드시는 하루",
   },
 ];
+
+
+export interface FaqItem {
+  question: string;
+  answer: string;
+}
+
+/**
+ * 자주 묻는 질문. 매장에서 확인된 값(영업시간·주차·좌석·예약 방법·주문 조건)만 답한다.
+ * 확인되지 않은 항목(유아의자 유무, 예약 없이 방문 가능 여부 등)은 지어내지 않고 전화 안내로 돌린다.
+ * 숫자·시간은 CONTACT·SEATING_OPTIONS와 같은 값을 쓰므로 그쪽이 바뀌면 이 답변도 같이 바뀐다.
+ */
+export function buildFaq(): FaqItem[] {
+  const group = SEATING_OPTIONS.find((o) => o.label.includes("단체석"));
+  const room = SEATING_OPTIONS.find((o) => o.label.includes("룸"));
+  return [
+    {
+      question: "파주 광탄에서 단체 식사가 가능한 한정식집인가요?",
+      answer: `네. ${group ? `좌식 단체석은 ${group.capacity}` : "단체석"}까지 이용할 수 있고, ${room ? `프라이빗 룸은 ${room.capacity}` : "프라이빗 룸"}까지 이용할 수 있습니다. 단체·룸 예약은 전화(${CONTACT.phone})로 상담해 주세요.`,
+    },
+    {
+      question: "주차는 가능한가요?",
+      answer: CONTACT.parkingInfo,
+    },
+    {
+      question: "영업시간과 휴무일은 어떻게 되나요?",
+      answer: `${CONTACT.businessHours}에 영업하며 라스트오더는 ${CONTACT.lastOrder}입니다. ${CONTACT.closedDays}입니다.`,
+    },
+    {
+      question: "예약은 어떻게 하나요?",
+      answer: `네이버 예약 또는 이 홈페이지의 예약 문의로 신청할 수 있고, 전화(${CONTACT.phone})로도 가능합니다. 홈페이지 예약 문의는 예약 확정이 아니라 문의 접수이며, 확정은 매장에서 안내드립니다.`,
+    },
+    {
+      question: "가격과 주문 조건이 어떻게 되나요?",
+      answer: `${MENU_ORDER_NOTE} 대표 정식은 1인 20,000원부터 28,000원까지입니다.`,
+    },
+    {
+      question: "상견례나 부모님 생신 같은 모임에 어울리나요?",
+      answer: "네. 가족모임·부모님 식사·생신·상견례·단체식사 모임을 준비하고 있습니다. 모임 성격과 인원을 알려주시면 좌석과 상차림을 상담해 드립니다.",
+    },
+  ];
+}

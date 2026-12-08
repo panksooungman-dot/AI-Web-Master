@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { Container } from "@cnbiz/layout-primitives";
 import { Card, LinkButton } from "@cnbiz/ui";
 import { PageHero } from "@/components/ui/PageHero";
-import { OCCASIONS } from "@/lib/content";
+import { FaqSection } from "@/components/sections/FaqSection";
+import { buildFaq, OCCASIONS } from "@/lib/content";
 import { OG_DEFAULTS, OG_IMAGE, RESERVATION_HREF, seoKeywords } from "@/lib/site-config";
 
 const TITLE = "모임 안내";
@@ -34,6 +35,7 @@ export default function OccasionPage() {
           ))}
         </Container>
       </section>
+      <FaqSection items={buildFaq()} />
     </>
   );
 }

@@ -61,7 +61,9 @@ echo "배포 중 (railway up, 몇 분 걸릴 수 있습니다)..."
 railway up --ci
 
 echo "도메인 생성..."
-railway domain --port 4000
+# --port를 지정하지 않으면 Railway가 컨테이너가 실제 리스닝하는 $PORT를 감지해 연결한다
+# (CMD가 next start -p ${PORT:-4000}로 Railway의 PORT 값을 그대로 쓰므로 자동 감지가 정확함).
+railway domain
 
 echo ""
 echo "=================================================="

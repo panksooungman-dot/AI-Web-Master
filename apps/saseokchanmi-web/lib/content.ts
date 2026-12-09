@@ -63,7 +63,7 @@ export const SIGNATURE_MENU: MenuItem[] = [
     price: "1인 23,000원",
     description: "양념해 구워낸 명태 양념구이와 노릇한 조기, 담백한 가자미구이를 한 상에 담았습니다.",
     minPeople: 2,
-    image: "/images/menu/sotbap-jeyuk-kodari.jpg",
+    image: "/images/menu/sotbap-myeongtae.jpg",
   },
   {
     name: "고등어 + 조기·가자미 정식",
@@ -135,6 +135,12 @@ export const ADDITIONAL_MENU: MenuItem[] = [
     price: "15,000원",
     description: "노릇하게 구운 밥도둑, 한 토막 더.",
     image: "/images/menu/add-godeungeo.jpg",
+  },
+  {
+    name: "명태 양념구이",
+    price: "18,000원",
+    description: "양념을 발라 노릇하게 구워낸 명태 양념구이, 한 접시 더.",
+    image: "/images/menu/add-myeongtae-yangnyeom.jpg",
   },
   {
     name: "더덕",

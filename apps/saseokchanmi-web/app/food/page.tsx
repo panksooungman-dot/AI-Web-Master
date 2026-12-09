@@ -2,10 +2,10 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import { Container } from "@cnbiz/layout-primitives";
 import { PageHero } from "@/components/ui/PageHero";
-import { OG_DEFAULTS, OG_IMAGE, seoKeywords } from "@/lib/site-config";
+import { OG_DEFAULTS, OG_IMAGE, PAGE_DESCRIPTIONS, seoKeywords } from "@/lib/site-config";
 
 const TITLE = "음식·솥밥 이야기";
-const DESCRIPTION = "사색찬미한정식이 한 상에 담는 솥밥과 음식 이야기.";
+const DESCRIPTION = PAGE_DESCRIPTIONS.food;
 
 export const metadata: Metadata = {
   title: TITLE,

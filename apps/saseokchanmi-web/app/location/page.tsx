@@ -4,20 +4,11 @@ import { Container } from "@cnbiz/layout-primitives";
 import { PageHero } from "@/components/ui/PageHero";
 import { LocationMap } from "@/components/ui/LocationMap";
 import { TodoBadge } from "@/components/ui/TodoBadge";
-import {
-  ADDRESS,
-  BLOG_URL,
-  CONTACT,
-  OG_DEFAULTS,
-  OG_IMAGE,
-  PAYMENT_METHODS,
-  RESERVATION_HREF,
-  seoKeywords,
-} from "@/lib/site-config";
+import { ADDRESS, BLOG_URL, CONTACT, OG_DEFAULTS, OG_IMAGE, PAGE_DESCRIPTIONS, PAYMENT_METHODS, RESERVATION_HREF, seoKeywords } from "@/lib/site-config";
 import { naverMapUrl, telUrl } from "@/lib/links";
 
 const TITLE = "오시는 길";
-const DESCRIPTION = "사색찬미한정식 오시는 길, 주소와 연락처 안내.";
+const DESCRIPTION = PAGE_DESCRIPTIONS.location;
 
 export const metadata: Metadata = {
   title: TITLE,

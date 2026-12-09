@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildFaq } from "@/lib/content";
 import { faqJsonLd, menuJsonLd, priceNumber, restaurantJsonLd } from "@/lib/seo";
-import { CONTACT, OPENING } from "@/lib/site-config";
+import { CONTACT, OPENING, PAGE_DESCRIPTIONS } from "@/lib/site-config";
 
 describe("검색·AI용 구조화 데이터", () => {
   it("가격 문자열을 숫자로 읽는다", () => {
@@ -35,5 +35,20 @@ describe("검색·AI용 구조화 데이터", () => {
     expect(faq.some((f) => f.question.includes("예약 없이"))).toBe(true); // 2026-12-08 매장주 확인
     expect(faq.some((f) => f.question.includes("유아의자"))).toBe(true);
     expect(faqJsonLd(faq).mainEntity).toHaveLength(faq.length);
+  });
+});
+
+describe("페이지별 메타 설명", () => {
+  it("검색 결과에 잘리지 않을 길이(40~120자)이고 지역·상호가 들어 있다", () => {
+    for (const [page, d] of Object.entries(PAGE_DESCRIPTIONS)) {
+      expect(d.length, page).toBeGreaterThanOrEqual(40);
+      expect(d.length, page).toBeLessThanOrEqual(120);
+      expect(d, page).toContain("사색찬미한정식");
+    }
+  });
+
+  it("영업시간·전화는 설정값과 같다(오시는 길)", () => {
+    expect(PAGE_DESCRIPTIONS.location).toContain(CONTACT.phone);
+    expect(PAGE_DESCRIPTIONS.location).toContain(CONTACT.lastOrder);
   });
 });

@@ -2,10 +2,10 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import { Container } from "@cnbiz/layout-primitives";
 import { PageHero } from "@/components/ui/PageHero";
-import { OG_DEFAULTS, OG_IMAGE, seoKeywords } from "@/lib/site-config";
+import { OG_DEFAULTS, OG_IMAGE, PAGE_DESCRIPTIONS, seoKeywords } from "@/lib/site-config";
 
 const TITLE = "사색찬미 이야기";
-const DESCRIPTION = "정갈함과 정성을 우선하는 사색찬미한정식의 브랜드 철학을 소개합니다.";
+const DESCRIPTION = PAGE_DESCRIPTIONS.about;
 
 export const metadata: Metadata = {
   title: TITLE,

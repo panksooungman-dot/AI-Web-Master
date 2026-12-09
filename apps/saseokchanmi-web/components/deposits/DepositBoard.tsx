@@ -386,13 +386,18 @@ export function DepositBoard({ admin = false }: { admin?: boolean }) {
     closeResolved(new Set(pending.map((d) => d.id)));
   }, [pending]);
   useEffect(() => {
-    if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
-    navigator.serviceWorker
-      .register("/deposit-sw.js", { scope: "/deposits" })
-      .then((reg) => {
-        swReg = reg;
-      })
-      .catch(() => undefined);
+    // 앱 안 브라우저(웹뷰)에는 serviceWorker가 없거나 값이 비어 있는 경우가 있다. 그때는 알림 보조 기능만 쓰지 않고 화면은 정상으로 연다.
+    if (typeof navigator === "undefined" || !navigator.serviceWorker?.register) return;
+    try {
+      navigator.serviceWorker
+        .register("/deposit-sw.js", { scope: "/deposits" })
+        .then((reg) => {
+          swReg = reg;
+        })
+        .catch(() => undefined);
+    } catch {
+      /* 등록에 실패해도 입금 확인 화면은 그대로 쓴다 */
+    }
   }, []);
   useEffect(
     () =>

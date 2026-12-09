@@ -6,10 +6,10 @@ import { JsonLd } from "@/components/seo/JsonLd";
 import { PageHero } from "@/components/ui/PageHero";
 import { menuJsonLd } from "@/lib/seo";
 import { ADDITIONAL_MENU, MENU_ORDER_NOTE, SIGNATURE_MENU } from "@/lib/content";
-import { OG_DEFAULTS, OG_IMAGE, RESERVATION_HREF, seoKeywords } from "@/lib/site-config";
+import { OG_DEFAULTS, OG_IMAGE, PAGE_DESCRIPTIONS, RESERVATION_HREF, seoKeywords } from "@/lib/site-config";
 
 const TITLE = "한정식 메뉴";
-const DESCRIPTION = "사색찬미한정식의 대표 한정식 코스를 소개합니다.";
+const DESCRIPTION = PAGE_DESCRIPTIONS.menu;
 
 export const metadata: Metadata = {
   title: TITLE,

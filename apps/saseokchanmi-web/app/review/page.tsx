@@ -6,10 +6,10 @@ import { ReviewCard } from "@/components/ui/ReviewCard";
 import { StarRating } from "@/components/ui/StarRating";
 import { CUSTOMER_REVIEWS } from "@/lib/content";
 import { naverMapUrl } from "@/lib/links";
-import { CONTACT, OG_DEFAULTS, OG_IMAGE, seoKeywords } from "@/lib/site-config";
+import { CONTACT, OG_DEFAULTS, OG_IMAGE, PAGE_DESCRIPTIONS, seoKeywords } from "@/lib/site-config";
 
 const TITLE = "고객 후기";
-const DESCRIPTION = "사색찬미한정식을 방문한 고객들의 이야기.";
+const DESCRIPTION = PAGE_DESCRIPTIONS.review;
 
 export const metadata: Metadata = {
   title: TITLE,

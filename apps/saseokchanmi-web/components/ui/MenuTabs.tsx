@@ -30,7 +30,7 @@ function MenuRow({ item, index, fallbackLabel, onOpen }: { item: MenuItem; index
       {image && (
         <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-lg bg-secondary/40 sm:h-44 sm:w-44">
           {/* 원본(가로 800~1000px)을 화면 크기에 맞춰 선명하게 보여 준다. sizes는 위 칸 크기(80px, 640px 이상에서 176px)와 같아야 한다. */}
-          <Image src={image} alt="" fill sizes="(min-width: 640px) 176px, 80px" quality={90} className="object-cover" />
+          <Image src={image} alt={`${label} 사진`} fill sizes="(min-width: 640px) 176px, 80px" quality={90} className="object-cover" />
         </div>
       )}
       <div className="min-w-0 flex-1">

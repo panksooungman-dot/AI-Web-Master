@@ -5,10 +5,10 @@ import { PhotoPlaceholder } from "@/components/ui/PhotoPlaceholder";
 import { TodoBadge } from "@/components/ui/TodoBadge";
 import { PageHero } from "@/components/ui/PageHero";
 import { SEATING_OPTIONS, SPACE_PHOTOS } from "@/lib/content";
-import { CONTACT, OG_DEFAULTS, OG_IMAGE, seoKeywords } from "@/lib/site-config";
+import { CONTACT, OG_DEFAULTS, OG_IMAGE, PAGE_DESCRIPTIONS, seoKeywords } from "@/lib/site-config";
 
 const TITLE = "매장·주차 안내";
-const DESCRIPTION = "사색찬미한정식의 매장 공간과 주차 안내입니다.";
+const DESCRIPTION = PAGE_DESCRIPTIONS.space;
 
 export const metadata: Metadata = {
   title: TITLE,

@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import { Container } from "@cnbiz/layout-primitives";
 import { PageHero } from "@/components/ui/PageHero";
-import { CONTACT, OG_DEFAULTS, OG_IMAGE, seoKeywords } from "@/lib/site-config";
+import { CONTACT, OG_DEFAULTS, OG_IMAGE, PAGE_DESCRIPTIONS, seoKeywords } from "@/lib/site-config";
 import { telUrl } from "@/lib/links";
 
 const TITLE = "예약 안내";
-const DESCRIPTION = "사색찬미한정식 예약 안내. 네이버 예약 또는 전화로 예약하실 수 있습니다.";
+const DESCRIPTION = PAGE_DESCRIPTIONS.reservation;
 
 export const metadata: Metadata = {
   title: TITLE,

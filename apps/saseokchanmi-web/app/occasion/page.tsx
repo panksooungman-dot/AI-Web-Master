@@ -4,10 +4,10 @@ import { Card, LinkButton } from "@cnbiz/ui";
 import { PageHero } from "@/components/ui/PageHero";
 import { FaqSection } from "@/components/sections/FaqSection";
 import { buildFaq, OCCASIONS } from "@/lib/content";
-import { OG_DEFAULTS, OG_IMAGE, RESERVATION_HREF, seoKeywords } from "@/lib/site-config";
+import { OG_DEFAULTS, OG_IMAGE, PAGE_DESCRIPTIONS, RESERVATION_HREF, seoKeywords } from "@/lib/site-config";
 
 const TITLE = "모임 안내";
-const DESCRIPTION = "가족모임·부모님 식사·생신·상견례·단체식사에 맞는 사색찬미한정식 안내.";
+const DESCRIPTION = PAGE_DESCRIPTIONS.occasion;
 
 export const metadata: Metadata = {
   title: TITLE,

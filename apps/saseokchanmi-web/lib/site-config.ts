@@ -188,3 +188,24 @@ export const OG_DEFAULTS = {
  * 이 값도 함께 명시해야 이미지가 계속 노출된다.
  */
 export const OG_IMAGE = { url: "/opengraph-image", width: 1200, height: 630 };
+
+/**
+ * 페이지별 검색 결과용 설명문(메타 설명). 영업시간·전화·주소·평점은 위 설정값에서 가져와서
+ * 값이 바뀌면 설명문도 함께 바뀐다(확인된 사실만 쓴다).
+ */
+const RATING_NOTE =
+  CONTACT.naverAverageRating != null && CONTACT.naverReviewCount != null
+    ? `네이버 플레이스 평점 ${CONTACT.naverAverageRating.toFixed(1)}, 리뷰 ${CONTACT.naverReviewCount}건의 `
+    : "";
+
+export const PAGE_DESCRIPTIONS = {
+  about: "경기 파주 광탄 한정식 전문점 사색찬미한정식의 이야기. 갓 지은 솥밥과 정갈한 한 상을 정성껏 차리는 마음을 소개합니다.",
+  food: "파주 광탄 한정식 사색찬미한정식의 솥밥 이야기. 갓 지은 솥밥과 조기·가자미 정식 등 정갈하게 차리는 한 상을 소개합니다.",
+  space: "파주 광탄 사색찬미한정식 매장 공간과 주차 안내. 무료 주차와 발렛 주차, 대형버스 4대 주차가 가능합니다.",
+  review: `파주 광탄 한정식 사색찬미한정식 방문 후기. ${RATING_NOTE}고객 이야기를 확인하세요.`,
+  location: `사색찬미한정식 오시는 길. ${ADDRESS.full}, ${CONTACT.businessHours.replace(/(\d)\s*~\s*(\d)/, "$1~$2")}(라스트오더 ${CONTACT.lastOrder}), 전화 ${CONTACT.phone}.`,
+  menu: "파주 광탄 한정식 사색찬미한정식 메뉴와 가격. 솥밥 정식과 추가 메뉴를 사진과 함께 확인하세요.",
+  paju: "파주 광탄에 자리한 사색찬미한정식과 주변 지역, 파주 여행 정보. 광탄 나들이 길에 들르기 좋은 한정식 식당입니다.",
+  occasion: "가족모임·부모님 식사·생신·상견례·단체식사에 맞는 파주 광탄 사색찬미한정식 안내. 예약 없이 방문도 가능합니다.",
+  reservation: `사색찬미한정식 예약 안내. 네이버 예약 또는 전화(${CONTACT.phone})로 예약하실 수 있고, 예약 없이도 방문하실 수 있습니다.`,
+} as const;

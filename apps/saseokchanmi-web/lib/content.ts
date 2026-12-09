@@ -144,7 +144,7 @@ export const ADDITIONAL_MENU: MenuItem[] = [
   },
   {
     name: "더덕",
-    price: "20,000원",
+    price: "15,000원",
     description: "향긋하고 쫄깃한 더덕 한 접시, 상의 품격을 한층 더.",
     image: "/images/menu/add-deodeok.jpg",
   },

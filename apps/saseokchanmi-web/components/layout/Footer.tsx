@@ -161,7 +161,7 @@ export function Footer() {
         </div>
 
         <p className="mt-12 border-t border-secondary pt-6 text-xs text-muted">
-          © {new Date().getFullYear()} {SITE_NAME}. All rights reserved.
+          © {SITE_NAME}. All rights reserved.
         </p>
       </Container>
     </footer>

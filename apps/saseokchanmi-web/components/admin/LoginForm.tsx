@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 export function LoginForm() {
   const router = useRouter();
   const [password, setPassword] = useState("");
+  const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -41,16 +42,27 @@ export function LoginForm() {
         <label htmlFor="admin-password" className="block text-sm font-semibold text-foreground">
           관리자 비밀번호
         </label>
-        <input
-          id="admin-password"
-          type="password"
-          autoComplete="current-password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          className="block w-full rounded-lg border border-secondary bg-white px-4 py-3 text-base text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30"
-          aria-invalid={!!error}
-          aria-describedby={error ? "admin-login-error" : undefined}
-        />
+        <div className="relative">
+          <input
+            id="admin-password"
+            type={show ? "text" : "password"}
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            className="block w-full rounded-lg border border-secondary bg-white py-3 pl-4 pr-16 text-base text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30"
+            aria-invalid={!!error}
+            aria-describedby={error ? "admin-login-error" : undefined}
+          />
+          <button
+            type="button"
+            onClick={() => setShow((v) => !v)}
+            aria-pressed={show}
+            aria-label={show ? "비밀번호 숨기기" : "비밀번호 보기"}
+            className="absolute inset-y-0 right-2 my-auto h-8 rounded-md px-2 text-sm font-semibold text-primary hover:bg-secondary/40 focus:outline-none focus:ring-2 focus:ring-primary/30"
+          >
+            {show ? "숨기기" : "보기"}
+          </button>
+        </div>
       </div>
       {error ? (
         <p id="admin-login-error" role="alert" className="text-sm font-medium text-red-700">

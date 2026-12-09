@@ -55,7 +55,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="ko" className="scroll-smooth antialiased">
+    <html lang="ko" className="antialiased">
       <body className="flex min-h-screen flex-col bg-background text-foreground">
         <script
           type="application/ld+json"

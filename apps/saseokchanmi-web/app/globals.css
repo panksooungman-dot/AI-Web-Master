@@ -38,7 +38,6 @@ body {
 }
 
 html {
-  scroll-behavior: smooth;
   scroll-padding-top: 5rem;
 }
 
@@ -57,5 +56,12 @@ h3 {
 @media (max-width: 767px) {
   main .max-w-7xl {
     padding-right: 3.5rem;
+  }
+}
+
+/* 부드러운 스크롤은 기기에서 "동작 줄이기"를 켜지 않은 손님에게만 쓴다. */
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
   }
 }

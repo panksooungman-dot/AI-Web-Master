@@ -175,10 +175,10 @@ export function SignatureStorySection() {
         <StoryBlock
           reverse
           src="/images/food/stirfry.jpg"
-          alt="매콤하게 조려낸 코다리·제육 요리"
+          alt="철판에 매콤하게 볶아낸 제육볶음"
           eyebrow="Taste"
-          title="깊은 손맛이 밴 조림·볶음"
-          body="LA갈비, 제육, 코다리조림처럼 매콤달콤하게 조려낸 요리가 대표 메뉴의 중심입니다."
+          title="깊은 손맛이 밴 구이·볶음"
+          body="LA갈비, 제육, 명태 양념구이처럼 매콤달콤한 양념으로 구워내고 볶아낸 요리가 대표 메뉴의 중심입니다."
         />
         <StoryBlock
           src="/images/food/sotbap-open.jpg"

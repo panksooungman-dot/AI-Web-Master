@@ -29,7 +29,7 @@ const BODY = "text-base leading-relaxed text-muted";
 /** 01 HERO — 사진 대신 전통 문양으로 깔끔하고 심플하게 한정식 분위기를 전달 */
 export function HeroSection() {
   return (
-    <section className="relative overflow-hidden bg-secondary/40 py-24 sm:py-32">
+    <section id="home-top" className="relative overflow-hidden bg-secondary/40 py-24 sm:py-32">
       <TraditionalPattern className="opacity-[0.16]" />
       <Container className="relative flex flex-col items-center gap-6 text-center">
         <span className={LABEL}>파주 광탄 · 한정식</span>
@@ -154,7 +154,7 @@ function SignatureMenuCard({ item, index }: { item: MenuItem; index: number }) {
 
 export function SignatureStorySection() {
   return (
-    <section className="bg-background py-20 sm:py-24">
+    <section id="home-menu" className="bg-background py-20 sm:py-24">
       <Container className="flex flex-col gap-16">
         <div className="text-center">
           <span className={LABEL}>Signature</span>
@@ -242,7 +242,7 @@ function SpaceTile({ src, alt, caption, label }: { src?: string; alt: string; ca
 /** 06 SPACE — 매장·주차 (요약) */
 export function SpaceTeaserSection() {
   return (
-    <section className="bg-secondary/30 py-20 sm:py-24">
+    <section id="home-space" className="bg-secondary/30 py-20 sm:py-24">
       <Container>
         <div className="text-center">
           <span className={LABEL}>Space</span>
@@ -281,7 +281,7 @@ export function SpaceTeaserSection() {
 /** 07 OCCASION — 목적별 방문 */
 export function OccasionTeaserSection() {
   return (
-    <section className="bg-background py-20 sm:py-24">
+    <section id="home-occasion" className="bg-background py-20 sm:py-24">
       <Container>
         <div className="text-center">
           <span className={LABEL}>Occasion</span>
@@ -305,7 +305,7 @@ export function OccasionTeaserSection() {
 /** 08 LOCAL — 광탄·파주 (요약) */
 export function LocalSection() {
   return (
-    <section className="bg-secondary/30 py-20 sm:py-24">
+    <section id="home-local" className="bg-secondary/30 py-20 sm:py-24">
       <Container>
         <span className={LABEL}>Local</span>
         <h2 className={`${H2} mt-3`}>광탄, 사색찬미가 자리한 곳</h2>
@@ -331,7 +331,7 @@ export function LocalSection() {
 /** 09 TOUR — 파주 여행 */
 export function TourSection() {
   return (
-    <section className="bg-background py-20 sm:py-24">
+    <section id="home-tour" className="bg-background py-20 sm:py-24">
       <Container>
         <span className={LABEL}>Tour</span>
         <h2 className={`${H2} mt-3`}>파주 여행 중 만나는 맛있는 한 끼</h2>
@@ -365,7 +365,7 @@ export function TourSection() {
  */
 export function ReviewTeaserSection() {
   return (
-    <section className="bg-secondary/30 py-20 sm:py-24">
+    <section id="home-review" className="bg-secondary/30 py-20 sm:py-24">
       <Container className="text-center">
         <span className={LABEL}>Review</span>
         <h2 className={`${H2} mt-3`}>고객의 이야기</h2>
@@ -432,7 +432,7 @@ export function ReviewTeaserSection() {
 /** 11 LOCATION — 오시는 길 (요약) */
 export function LocationTeaserSection() {
   return (
-    <section className="bg-background py-20 sm:py-24">
+    <section id="home-location" className="bg-background py-20 sm:py-24">
       <Container>
         <LocationMap className="aspect-[16/9] sm:aspect-[21/9]" />
         <div className="mt-8">
@@ -451,7 +451,7 @@ export function LocationTeaserSection() {
 /** 12 FINAL CTA */
 export function FinalCTASection() {
   return (
-    <section className="bg-primary py-20 text-white sm:py-24">
+    <section id="home-reserve" className="bg-primary py-20 text-white sm:py-24">
       <Container className="flex flex-col items-center gap-6 text-center">
         <h2 className="text-3xl font-bold sm:text-4xl">
           오늘, 좋은 사람과 함께 따뜻한 한 끼 어떠세요?

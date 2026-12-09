@@ -59,9 +59,9 @@ export const SIGNATURE_MENU: MenuItem[] = [
     image: "/images/menu/sotbap-jeyuk.jpg",
   },
   {
-    name: "코다리 + 조기·가자미 정식",
+    name: "명태 양념구이 + 조기·가자미 정식",
     price: "1인 23,000원",
-    description: "매콤하게 조려낸 코다리조림과 노릇한 조기, 담백한 가자미구이를 한 상에 담았습니다.",
+    description: "양념해 구워낸 명태 양념구이와 노릇한 조기, 담백한 가자미구이를 한 상에 담았습니다.",
     minPeople: 2,
     image: "/images/menu/sotbap-jeyuk-kodari.jpg",
   },

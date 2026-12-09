@@ -2,7 +2,7 @@
  * 은행 입금 문자 해석(농협). 사장님 폰이 받은 입금 문자를 서버로 보내면, 금액·입금자명·입금 시각만 뽑아 저장한다.
  * - 계좌번호(마스킹된 것 포함)와 잔액은 저장하지 않는다.
  * - 문자에는 연도가 없어서 받은 시각 기준으로 채운다(12월 말 입금이 1월 초에 도착해도 맞게).
- * - 카드사 정산 입금은 입금자명으로 걸러낸다(기본: 이름에 "카드"가 들어가면 제외, 그 밖의 이름은 사장님이 설정에서 추가).
+ * - 카드사 정산 입금은 입금자명으로 걸러낸다(기본: 이름에 "카드"가 들어가거나 "현703076037"처럼 글자+번호 형식이면 제외, 그 밖의 이름은 사장님이 설정에서 추가).
  *
  * 농협 입금 문자 예:
  *   농협 입금1,000원
@@ -75,9 +75,19 @@ export const DEFAULT_EXCLUDED: readonly string[] = ["카드"];
 
 const norm = (s: string): string => s.replace(/\s+/g, "").toLowerCase();
 
-/** 입금자명에 제외 이름(기본 + 사장님이 추가한 것)이 들어 있으면 true. 공백·대소문자는 무시한다. */
+/**
+ * 카드 정산 입금은 이름 대신 "현703076037"처럼 글자 몇 개 뒤에 가맹점 번호(숫자 7자리 이상)가 붙어 온다.
+ * 손님은 사람이나 회사 이름으로 입금하므로 이런 이름은 카드 정산으로 보고 제외한다.
+ * 숫자만 있는 이름(전화번호 등)과 글자가 7자 이상 앞서는 이름은 손님 입금일 수 있어 제외하지 않는다.
+ */
+export function looksLikeCardSettlement(name: string): boolean {
+  return /^[가-힣A-Za-z]{1,6}\d{7,}$/.test(norm(name));
+}
+
+/** 입금자명에 제외 이름(기본 + 사장님이 추가한 것)이 들어 있거나 카드 정산 형식이면 true. 공백·대소문자는 무시한다. */
 export function isExcludedDepositor(name: string, extra: readonly string[] = []): boolean {
   const n = norm(name);
+  if (looksLikeCardSettlement(name)) return true;
   return [...DEFAULT_EXCLUDED, ...extra].some((k) => {
     const kk = norm(k);
     return kk.length > 0 && n.includes(kk);

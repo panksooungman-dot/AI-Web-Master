@@ -5,6 +5,11 @@ import { DEFAULT_EXCLUDED, PHONE_STALE_MS, depositKey, isExcludedDepositor, isHe
 const NOW = new Date("2026-11-26T10:31:00.000Z");
 
 describe("농협 입금 문자 해석", () => {
+  it("카드 정산 형식(글자+가맹점 번호)은 자동 제외하고, 손님 이름·전화번호는 제외하지 않는다", () => {
+    for (const n of ["현703076037", "삼성12345678", "KB 1234567", "BC1234567"]) expect(isExcludedDepositor(n)).toBe(true);
+    for (const n of ["박성만", "(주)한빛", "01012345678", "홍길동 1234", "홍길동의가족들1234567", "한빛상사2호점"]) expect(isExcludedDepositor(n)).toBe(false);
+  });
+
   it("실제 입금 문자(줄바꿈 형식)에서 금액·입금자명·시각을 뽑는다", () => {
     const sms = "[Web발신]\n알림\n농협 입금1,000원\n11/26 19:30\n301-****-4369-51\n박성만";
     expect(parseNhSms(sms, NOW)).toEqual({ kind: "deposit", amount: 1000, depositor: "박성만", occurredAt: "2026-11-26T10:30:00.000Z" });

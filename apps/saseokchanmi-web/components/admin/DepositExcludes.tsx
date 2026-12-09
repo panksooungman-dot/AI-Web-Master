@@ -41,7 +41,7 @@ export function DepositExcludes() {
     <Panel title="제외할 입금자명 (카드 정산 등)">
       <div className="space-y-3">
         <p className="text-sm text-muted">
-          입금자명에 {DEFAULT_EXCLUDED.map((k) => `"${k}"`).join(", ")}가 들어 있으면 항상 제외합니다(삼성카드, 비씨카드 등). 카드 정산 대행사처럼 이름에 카드가 없는 입금은 아래에 이름의 일부를 추가해 주세요. 제외된 입금은 저장되지 않습니다.
+          입금자명에 {DEFAULT_EXCLUDED.map((k) => `"${k}"`).join(", ")}가 들어 있거나 &quot;현703076037&quot;처럼 글자 뒤에 번호(숫자 7자리 이상)가 붙은 이름이면 항상 제외합니다(삼성카드, 카드사 가맹점 번호 등). 카드 정산 대행사처럼 이름에 카드가 없는 입금은 아래에 이름의 일부를 추가해 주세요. 제외된 입금은 저장되지 않습니다.
         </p>
         {notice ? <Notice tone={notice.tone}>{notice.text}</Notice> : null}
         <div className="flex flex-wrap gap-2">

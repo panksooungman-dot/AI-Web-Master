@@ -73,9 +73,9 @@ export const SIGNATURE_MENU: MenuItem[] = [
     image: "/images/menu/sotbap-godeungeo.jpg",
   },
   {
-    name: "더덕 + 제육·가자미 정식",
+    name: "더덕 + 제육 정식",
     price: "1인 23,000원",
-    description: "향긋한 더덕구이와 매콤달콤 제육볶음, 담백한 가자미구이까지 솥밥과 정갈한 반찬 한 상.",
+    description: "향긋한 더덕구이와 매콤달콤 제육볶음을 솥밥과 정갈한 반찬에 올린 한 상.",
     minPeople: 2,
     image: "/images/menu/sotbap-deodeok-jeyuk.jpg",
   },

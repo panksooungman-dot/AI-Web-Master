@@ -150,8 +150,8 @@ export const ADDITIONAL_MENU: MenuItem[] = [
   },
   {
     name: "솥밥",
-    price: "3,000원",
-    description: "3,000원으로 솥밥 한 그릇 더, 마지막까지 든든하게.",
+    price: "2,000원",
+    description: "2,000원으로 솥밥 한 그릇 더, 마지막까지 든든하게.",
     image: "/images/menu/add-sotbap-chuga.jpg",
   },
 ];

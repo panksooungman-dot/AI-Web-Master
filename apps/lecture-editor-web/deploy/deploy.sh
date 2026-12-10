@@ -42,6 +42,10 @@ find "$CTX/lecture-auto-editor" -name '__pycache__' -o -name '*.egg-info' | xarg
 rm -rf "$CTX/lecture-auto-editor/.venv"
 rm -rf "$CTX/lecture-editor-web/node_modules" "$CTX/lecture-editor-web/.next" "$CTX/lecture-editor-web/deploy"
 cp "$SCRIPT_DIR/Dockerfile" "$CTX/Dockerfile"
+# 웹앱 tsconfig.json이 모노레포 루트의 ../../tsconfig.base.json을 extends 하는데,
+# 빌드 컨텍스트에는 루트가 없으므로 웹앱 폴더 안으로 복사하고 경로를 맞춘다.
+cp "$REPO_ROOT/tsconfig.base.json" "$CTX/lecture-editor-web/tsconfig.base.json"
+sed -i 's#"../../tsconfig.base.json"#"./tsconfig.base.json"#' "$CTX/lecture-editor-web/tsconfig.json"
 
 PROJECT_NAME="${RAILWAY_PROJECT_NAME:-lecture-editor-demo}"
 ACCESS_PASSWORD="${DEMO_ACCESS_PASSWORD:-$(python3 -c 'import secrets; print(secrets.token_hex(4))')}"
@@ -53,12 +57,18 @@ if [ ! -d .railway ]; then
   railway init --name "$PROJECT_NAME" --json
 fi
 
+# 서비스가 하나도 없으면 `railway variable set`/`railway up`이 실패하므로 먼저 만든다.
+SERVICE_NAME="${RAILWAY_SERVICE_NAME:-lecture-editor-web}"
+echo "서비스 생성: $SERVICE_NAME"
+railway add --service "$SERVICE_NAME" --variables "ACCESS_PASSWORD=${ACCESS_PASSWORD}" --variables "WHISPER_MODEL=${WHISPER_MODEL:-small}" --variables "PORT=4000"
+railway service link "$SERVICE_NAME"
+
 echo "환경변수 설정..."
 railway variable set "ACCESS_PASSWORD=${ACCESS_PASSWORD}"
 railway variable set "WHISPER_MODEL=${WHISPER_MODEL:-small}"
 
 echo "배포 중 (railway up, 몇 분 걸릴 수 있습니다)..."
-railway up --ci
+railway up --ci --service "$SERVICE_NAME"
 
 echo "도메인 생성..."
 railway domain --port 4000

@@ -43,7 +43,14 @@ export function ClockScreen() {
   useEffect(() => {
     if (phase.kind !== "done") return;
     const t = setTimeout(() => setPhase({ kind: "list" }), 6000);
-    return () => clearTimeout(t);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" || e.key === "Enter") setPhase({ kind: "list" });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("keydown", onKey);
+    };
   }, [phase]);
 
   function choose(emp: Employee) {
@@ -113,7 +120,7 @@ export function ClockScreen() {
         </div>
       ) : null}
 
-      {phase.kind === "list" ? (
+      {phase.kind === "list" || phase.kind === "done" ? (
         employees.length === 0 ? (
           <p className="py-12 text-center text-muted">출퇴근할 직원이 없습니다. 관리자 화면에서 직원에게 PIN을 만들어 주세요.</p>
         ) : (
@@ -172,13 +179,29 @@ export function ClockScreen() {
       ) : null}
 
       {phase.kind === "done" ? (
-        <div role="status" className="rounded-2xl border border-emerald-200 bg-emerald-50 px-6 py-10 text-center text-emerald-900">
-          <p className="text-3xl font-bold">{phase.name}님</p>
-          <p className="mt-3 text-4xl font-bold">{phase.punch === "in" ? "출근" : "퇴근"} 완료</p>
-          <p className="mt-3 text-2xl font-semibold tabular-nums">{fmtClockTime(phase.at)}</p>
-          <button type="button" onClick={() => setPhase({ kind: "list" })} className="mt-6 rounded-xl border border-emerald-700 px-6 py-3 text-base font-semibold">
-            확인
-          </button>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4" onClick={() => setPhase({ kind: "list" })}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="clock-done-title"
+            onClick={(e) => e.stopPropagation()}
+            className={`w-full max-w-lg rounded-3xl border-2 px-6 py-10 text-center shadow-2xl ${phase.punch === "in" ? "border-emerald-300 bg-emerald-50 text-emerald-950" : "border-secondary bg-white text-foreground"}`}
+          >
+            <p className="text-2xl font-bold sm:text-3xl">{phase.name}님</p>
+            <p id="clock-done-title" className="mt-3 text-5xl font-extrabold sm:text-6xl">
+              {phase.punch === "in" ? "출근" : "퇴근"} 완료
+            </p>
+            <p className="mt-4 text-3xl font-bold tabular-nums sm:text-4xl">{fmtClockTime(phase.at)}</p>
+            <p className="mt-4 text-sm text-muted">{phase.punch === "in" ? "오늘도 잘 부탁드립니다." : "수고하셨습니다."} 잠시 후 자동으로 닫힙니다.</p>
+            <button
+              type="button"
+              autoFocus
+              onClick={() => setPhase({ kind: "list" })}
+              className={`mt-6 min-h-14 w-full rounded-2xl border-2 px-6 text-xl font-bold ${phase.punch === "in" ? "border-emerald-700 text-emerald-900" : "border-primary text-primary"}`}
+            >
+              확인
+            </button>
+          </div>
         </div>
       ) : null}
     </div>

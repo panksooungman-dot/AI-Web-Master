@@ -1,16 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { adminApi } from "@/lib/contract/client/api";
-import { buildPresence, fmtElapsed } from "@/lib/contract/clock-presence";
+import { buildPresence, fmtElapsed, newDevicePunches, type PunchEvent } from "@/lib/contract/clock-presence";
 import { fmtClockDateTime, fmtClockTime } from "@/lib/contract/client/clock-format";
 import { Badge, btnDanger, btnOutline, btnPrimary, inputCls, Notice, Panel } from "./ui";
 import { ClockLogo } from "./ClockLogo";
+import { ClockPunchPopups } from "./ClockPunchPopups";
 
 type Employee = { id: string; name: string; hasPin: boolean; status: "in" | "out"; stale: boolean; lastAt: string | null };
-const REFRESH_MS = 60_000;
-type Ev = { id: string; name: string; kind: "in" | "out"; at: string; source: "device" | "admin" };
+// 직원이 출근·퇴근하면 팝업으로 알려 주려고 15초마다 새로 불러온다.
+const REFRESH_MS = 15_000;
+type Ev = PunchEvent;
 
 /** 출퇴근 관리: 기기 등록, 직원 PIN 발급, 최근 기록. */
 export function ClockAdmin() {
@@ -20,6 +22,8 @@ export function ClockAdmin() {
   const [pins, setPins] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const seenRef = useRef<Set<string> | null>(null);
+  const [punchPopups, setPunchPopups] = useState<PunchEvent[]>([]);
 
   const load = useCallback(async () => {
     const [d, e] = await Promise.all([adminApi<{ registered: boolean }>("/api/admin/clock/device"), adminApi<{ employees: Employee[]; events: Ev[] }>("/api/admin/clock/employees")]);
@@ -27,6 +31,9 @@ export function ClockAdmin() {
     if (e.ok) {
       setEmployees(e.employees);
       setEvents(e.events);
+      const r = newDevicePunches(e.events, seenRef.current, Date.now());
+      seenRef.current = r.seen;
+      if (r.fresh.length) setPunchPopups((p) => [...p, ...r.fresh].slice(-4));
     } else setNotice({ tone: "error", text: e.error });
   }, []);
 
@@ -36,7 +43,7 @@ export function ClockAdmin() {
       setNow(Date.now());
       void load();
     });
-    // 근무 현황은 1분마다 새로 불러와 경과 시간과 출퇴근 변화를 반영한다.
+    // 근무 현황과 새 출퇴근 기록을 주기적으로 새로 불러온다.
     const t = setInterval(() => {
       setNow(Date.now());
       void load();
@@ -81,6 +88,7 @@ export function ClockAdmin() {
 
   return (
     <div className="space-y-6">
+      <ClockPunchPopups items={punchPopups} onClose={(id) => setPunchPopups((p) => p.filter((x) => x.id !== id))} />
       <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
         <ClockLogo />
         <div>
@@ -121,7 +129,7 @@ export function ClockAdmin() {
             </Notice>
           </div>
         ) : null}
-        <p className="mt-3 text-xs text-muted">1분마다 자동으로 새로 불러옵니다.</p>
+        <p className="mt-3 text-xs text-muted">15초마다 자동으로 새로 불러오며, 직원이 출근·퇴근하면 팝업으로 알려 드립니다.</p>
       </Panel>
 
       <Panel title="출퇴근 기기" aside={registered === null ? null : <Badge tone={registered ? "ok" : "warn"}>{registered ? "이 기기는 등록됨" : "이 기기는 미등록"}</Badge>}>

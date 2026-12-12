@@ -6,16 +6,16 @@ import { SITE_URL } from "@/lib/site-config";
  * 페이지 내용을 실제로 고쳤을 때 그 줄의 날짜만 새로 바꾼다.
  */
 const UPDATED: Record<string, string> = {
-  "/": "2026-12-06",
-  "/about": "2026-12-06",
-  "/menu": "2026-12-08",
-  "/food": "2026-12-07",
-  "/space": "2026-12-06",
+  "/": "2026-12-09",
+  "/about": "2026-12-08",
+  "/menu": "2026-12-10",
+  "/food": "2026-12-08",
+  "/space": "2026-12-08",
   "/occasion": "2026-12-08",
-  "/paju": "2026-12-07",
+  "/paju": "2026-12-08",
   "/review": "2026-12-08",
-  "/location": "2026-12-06",
-  "/reservation": "2026-12-06",
+  "/location": "2026-12-08",
+  "/reservation": "2026-12-08",
 };
 
 const ROUTES = [

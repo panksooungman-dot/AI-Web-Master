@@ -6,3 +6,7 @@ export const fmtClockTime = (iso: string | number | Date): string =>
 
 export const fmtClockDateTime = (iso: string): string =>
   new Intl.DateTimeFormat("ko-KR", { timeZone: TZ, month: "numeric", day: "numeric", weekday: "short", hour: "numeric", minute: "2-digit", hour12: true }).format(new Date(iso));
+
+/** "2026년 12월 12일 토요일"처럼 팝업에 크게 보여 줄 날짜(한국 날짜 기준). */
+export const fmtClockDate = (iso: string | number | Date): string =>
+  new Intl.DateTimeFormat("ko-KR", { timeZone: TZ, year: "numeric", month: "long", day: "numeric", weekday: "long" }).format(new Date(iso));

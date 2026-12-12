@@ -9,6 +9,7 @@ import { buildSummary, summaryCsv, summaryHTML, type SummaryInput } from "@/lib/
 import { MonthStepper } from "./MonthStepper";
 import { fmtMin, isMonth, monthLabel, toKstLocal } from "@/lib/contract/clock-sheet";
 import { Badge, btnOutline, btnPrimary, Notice, Panel } from "./ui";
+import { ClockLogo } from "./ClockLogo";
 
 type Data = { month: string; biz: string; employees: SummaryInput[] };
 const nowKstMonth = () => toKstLocal(new Date().toISOString()).slice(0, 7);
@@ -72,9 +73,12 @@ export function ClockSummary({ initialMonth }: { initialMonth?: string }) {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-foreground">월간 출퇴근 요약</h1>
-          <p className="mt-1 text-sm text-muted">모든 직원의 한 달 근무를 한 표로 봅니다. 직원 이름을 누르면 그 직원의 월간 기록부로 이동합니다.</p>
+        <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
+          <ClockLogo />
+          <div>
+            <h1 className="text-xl font-bold text-foreground">월간 출퇴근 요약</h1>
+            <p className="mt-1 text-sm text-muted">모든 직원의 한 달 근무를 한 표로 봅니다. 직원 이름을 누르면 그 직원의 월간 기록부로 이동합니다.</p>
+          </div>
         </div>
         <Link href="/admin/clock" className={btnOutline}>
           ← 출퇴근 관리

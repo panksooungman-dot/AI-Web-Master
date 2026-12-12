@@ -8,6 +8,7 @@ import { downloadImage, downloadPdf, safeFileName } from "@/lib/contract/client/
 import { MonthStepper } from "./MonthStepper";
 import { buildSheet, clockSheetHTML, fmtMin, hhmm, isMonth, kst, monthLabel, toKstLocal, type SheetConfig, type SheetEvent } from "@/lib/contract/clock-sheet";
 import { Badge, btnDanger, btnOutline, btnPrimary, inputCls, Notice, Panel } from "./ui";
+import { ClockLogo } from "./ClockLogo";
 
 type Employee = { id: string; name: string };
 type Audit = { id: string; eventId: string; action: "add" | "edit" | "delete"; before: { kind: "in" | "out"; at: string } | null; after: { kind: "in" | "out"; at: string } | null; reason: string; at: string };
@@ -103,9 +104,12 @@ export function ClockSheet({ initialId, initialMonth }: { initialId: string; ini
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-foreground">월간 출퇴근 기록부</h1>
-          <p className="mt-1 text-sm text-muted">직원과 달을 고르면 출퇴근 기록을 약정 근무와 비교해 보여 줍니다.</p>
+        <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
+          <ClockLogo />
+          <div>
+            <h1 className="text-xl font-bold text-foreground">월간 출퇴근 기록부</h1>
+            <p className="mt-1 text-sm text-muted">직원과 달을 고르면 출퇴근 기록을 약정 근무와 비교해 보여 줍니다.</p>
+          </div>
         </div>
         <Link href="/admin/clock" className={btnOutline}>
           ← 출퇴근 관리

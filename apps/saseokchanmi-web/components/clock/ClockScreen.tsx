@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { fmtClockTime } from "@/lib/contract/client/clock-format";
+import { fmtClockDate, fmtClockTime } from "@/lib/contract/client/clock-format";
 import { publicApi } from "@/lib/contract/client/api";
 
 type Employee = { id: string; name: string; status: "in" | "out"; /** 전 근무의 퇴근 기록이 없다(깜빡함) */ stale?: boolean };
@@ -191,7 +191,8 @@ export function ClockScreen() {
             <p id="clock-done-title" className="mt-3 text-5xl font-extrabold sm:text-6xl">
               {phase.punch === "in" ? "출근" : "퇴근"} 완료
             </p>
-            <p className="mt-4 text-3xl font-bold tabular-nums sm:text-4xl">{fmtClockTime(phase.at)}</p>
+            <p className="mt-4 text-xl font-semibold sm:text-2xl">{fmtClockDate(phase.at)}</p>
+            <p className="mt-1 text-3xl font-bold tabular-nums sm:text-4xl">{fmtClockTime(phase.at)}</p>
             <p className="mt-4 text-sm text-muted">{phase.punch === "in" ? "오늘도 잘 부탁드립니다." : "수고하셨습니다."} 잠시 후 자동으로 닫힙니다.</p>
             <button
               type="button"

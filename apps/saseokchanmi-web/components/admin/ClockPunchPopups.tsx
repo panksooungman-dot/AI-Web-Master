@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { fmtClockTime } from "@/lib/contract/client/clock-format";
+import { fmtClockDate, fmtClockTime } from "@/lib/contract/client/clock-format";
 import type { PunchEvent } from "@/lib/contract/clock-presence";
 
 const SHOW_MS = 12_000;
@@ -19,7 +19,9 @@ function Toast({ ev, onClose }: { ev: PunchEvent; onClose: () => void }) {
         <p className="mt-0.5 break-keep text-lg font-bold">
           {ev.name}님이 {isIn ? "출근" : "퇴근"}했습니다
         </p>
-        <p className="mt-0.5 text-sm font-semibold tabular-nums">{fmtClockTime(ev.at)}</p>
+        <p className="mt-0.5 text-sm font-semibold tabular-nums">
+          {fmtClockDate(ev.at)} {fmtClockTime(ev.at)}
+        </p>
       </div>
       <button type="button" onClick={onClose} aria-label="알림 닫기" className="-mr-1 -mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-lg text-muted hover:bg-black/5">
         <span aria-hidden>×</span>

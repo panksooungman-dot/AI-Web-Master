@@ -1,5 +1,6 @@
 import { ADDITIONAL_MENU, SIGNATURE_MENU, type FaqItem, type MenuItem } from "./content";
 import { ADDRESS, BLOG_URL, CONTACT, GEO, OPENING, SITE_NAME, SITE_URL } from "./site-config";
+import { naverMapUrl } from "./links";
 
 /**
  * 검색엔진·AI 검색이 읽는 구조화 데이터(JSON-LD). 화면에 보이는 값과 같은 원천(site-config·content)에서 만든다.
@@ -35,6 +36,8 @@ export function restaurantJsonLd() {
     priceRange: priceRange(),
     address: { "@type": "PostalAddress", streetAddress: ADDRESS.full, addressRegion: "경기도", addressCountry: "KR" },
     geo: { "@type": "GeoCoordinates", latitude: GEO.latitude, longitude: GEO.longitude },
+    // 지도에서 이 가게를 볼 수 있는 주소(네이버 플레이스 지도). 홈페이지와 지도를 같은 가게로 이어 준다.
+    hasMap: naverMapUrl(),
     openingHoursSpecification: { "@type": "OpeningHoursSpecification", dayOfWeek: DAYS, opens: OPENING.opens, closes: OPENING.closes },
     acceptsReservations: `${SITE_URL}/reservation`,
     hasMenu: `${SITE_URL}/menu`,

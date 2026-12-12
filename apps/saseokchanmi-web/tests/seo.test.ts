@@ -13,7 +13,8 @@ describe("검색·AI용 구조화 데이터", () => {
 
   it("식당 정보에 가격대·좌표·예약·메뉴·평점이 모두 들어 있고, 영업시간은 화면 표기와 같다", () => {
     const r = restaurantJsonLd() as Record<string, unknown>;
-    for (const k of ["priceRange", "geo", "acceptsReservations", "hasMenu", "aggregateRating"]) expect(r).toHaveProperty(k);
+    for (const k of ["priceRange", "geo", "hasMap", "acceptsReservations", "hasMenu", "aggregateRating"]) expect(r).toHaveProperty(k);
+    expect(String(r.hasMap)).toMatch(/^https:\/\//);
     expect(r.priceRange).toBe("₩15,000 - ₩30,000");
     expect(CONTACT.businessHours).toContain(OPENING.opens);
     expect(CONTACT.businessHours).toContain(OPENING.closes);

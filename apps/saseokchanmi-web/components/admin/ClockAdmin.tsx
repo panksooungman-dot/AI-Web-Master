@@ -6,7 +6,6 @@ import { adminApi } from "@/lib/contract/client/api";
 import { buildPresence, fmtElapsed, newDevicePunches, type PunchEvent } from "@/lib/contract/clock-presence";
 import { fmtClockDateTime, fmtClockTime } from "@/lib/contract/client/clock-format";
 import { Badge, btnDanger, btnOutline, btnPrimary, inputCls, Notice, Panel } from "./ui";
-import { ClockLogo } from "./ClockLogo";
 import { ClockPunchPopups } from "./ClockPunchPopups";
 
 type Employee = { id: string; name: string; hasPin: boolean; status: "in" | "out"; stale: boolean; lastAt: string | null };
@@ -89,12 +88,9 @@ export function ClockAdmin() {
   return (
     <div className="space-y-6">
       <ClockPunchPopups items={punchPopups} onClose={(id) => setPunchPopups((p) => p.filter((x) => x.id !== id))} />
-      <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
-        <ClockLogo />
-        <div>
-          <h1 className="text-xl font-bold text-foreground">출퇴근</h1>
-          <p className="mt-1 text-sm text-muted">매장 기기(포스·태블릿)에서 직원이 이름과 PIN으로 출근·퇴근을 기록합니다. 시각은 서버 시각으로 저장됩니다.</p>
-        </div>
+      <div>
+        <h1 className="text-xl font-bold text-foreground">출퇴근</h1>
+        <p className="mt-1 text-sm text-muted">매장 기기(포스·태블릿)에서 직원이 이름과 PIN으로 출근·퇴근을 기록합니다. 시각은 서버 시각으로 저장됩니다.</p>
       </div>
 
       {notice ? <Notice tone={notice.tone}>{notice.text}</Notice> : null}

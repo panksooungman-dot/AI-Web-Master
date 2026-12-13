@@ -229,6 +229,7 @@ export function DepositBoard({ admin = false }: { admin?: boolean }) {
   const [fresh, setFresh] = useState<Set<string>>(new Set());
   const [memos, setMemos] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
+  const [excludedNote, setExcludedNote] = useState<string | null>(null);
   const seen = useRef<Set<string> | null>(null);
   const audio = useRef<AudioContext | null>(null);
   const soundOn = useRef(false);
@@ -374,6 +375,28 @@ export function DepositBoard({ admin = false }: { admin?: boolean }) {
     setBoard((b) => (b ? { ...b, deposits: b.deposits.map((d) => (d.id === id ? r.deposit : d)) } : b));
   }
 
+  /** 관리자 전용: 이 입금자 이름을 제외 목록에 넣는다. 이미 저장된 같은 이름 입금도 목록에서 바로 사라지고, 앞으로는 알림이 오지 않는다. */
+  async function excludeDepositor(d: DepositRecord) {
+    const name = d.depositor.replace(/\s+/g, " ").trim();
+    if (!name) return;
+    const ok = window.confirm(
+      `"${name}" 이름으로 들어오는 입금은 앞으로 알림도 목록에도 나오지 않습니다.\n카드·쿠팡 같은 정산 입금에만 쓰세요. 손님 이름이면 누르지 마세요.\n\n제외할까요?`,
+    );
+    if (!ok) return;
+    setBusy(d.id);
+    const cur = await adminApi<{ excludeNames: string[] }>("/api/admin/deposits/settings");
+    if (!cur.ok) {
+      setBusy(null);
+      return setError({ text: cur.error, noDevice: false });
+    }
+    const next = cur.excludeNames.includes(name) ? cur.excludeNames : [...cur.excludeNames, name];
+    const r = await adminApi<{ excludeNames: string[] }>("/api/admin/deposits/settings", { method: "PUT", body: { excludeNames: next } });
+    setBusy(null);
+    if (!r.ok) return setError({ text: r.error, noDevice: false });
+    setExcludedNote(`"${name}" 입금을 제외했습니다. 앞으로 알림이 오지 않습니다. (제외 해제는 아래 "제외할 입금자명"에서 할 수 있습니다.)`);
+    await load();
+  }
+
   const rows = useMemo(() => board?.deposits ?? [], [board]);
   const summary = useMemo(() => {
     const real = rows.filter((d) => !d.unparsed);
@@ -507,6 +530,7 @@ export function DepositBoard({ admin = false }: { admin?: boolean }) {
           {board.lastIngestAt ? `폰과 마지막으로 연결된 지 ${ago(board.lastIngestAt, now ?? Date.parse(board.serverNow))} 되었습니다. 입금 알림이 오지 않을 수 있습니다.` : "아직 폰과 연결된 적이 없습니다."} 폰이 꺼졌거나 인터넷이 끊겼거나 MacroDroid가 멈췄는지 확인해 주세요. 입금이 의심되면 은행 앱에서 직접 확인해 주세요.
         </Notice>
       ) : null}
+      {excludedNote ? <Notice tone="ok">{excludedNote}</Notice> : null}
       {summary.unparsed ? <Notice tone="error">문자를 읽지 못한 입금 {summary.unparsed}건이 있습니다. 은행 앱에서 직접 확인해 주세요.</Notice> : null}
 
       {rows.length === 0 ? (
@@ -549,6 +573,11 @@ export function DepositBoard({ admin = false }: { admin?: boolean }) {
                         onChange={(e) => setMemos((m) => ({ ...m, [d.id]: e.target.value }))}
                         onBlur={() => memos[d.id] !== undefined && memos[d.id] !== d.memo && void patch(d.id, { memo: memos[d.id] })}
                       />
+                    ) : null}
+                    {admin && !d.unparsed ? (
+                      <button type="button" className={btnOutline} disabled={busy === d.id} title="카드·쿠팡 같은 정산 입금이면 이 이름의 입금을 앞으로 알리지 않습니다" onClick={() => void excludeDepositor(d)}>
+                        이 입금자 제외
+                      </button>
                     ) : null}
                     {done ? (
                       <>

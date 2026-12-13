@@ -80,6 +80,12 @@ describe("카드사 입금 제외", () => {
     for (const n of ["박성만", "김철수", "홍길동"]) expect(isExcludedDepositor(n)).toBe(false);
   });
 
+  it("쿠팡 정산 입금도 기본으로 제외한다", () => {
+    expect(DEFAULT_EXCLUDED).toContain("쿠팡");
+    for (const n of ["쿠팡", "쿠팡(주)", "쿠팡이츠", "쿠팡 페이"]) expect(isExcludedDepositor(n)).toBe(true);
+    expect(isExcludedDepositor("박성만")).toBe(false);
+  });
+
   it("사장님이 추가한 이름도 제외하고, 공백·대소문자는 무시한다", () => {
     expect(isExcludedDepositor("나이스정보통신", [])).toBe(false);
     expect(isExcludedDepositor("나이스정보통신", ["나이스"])).toBe(true);

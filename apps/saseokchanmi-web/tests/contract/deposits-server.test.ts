@@ -109,6 +109,22 @@ describe("입금 확인 처리·조회(서비스)", () => {
     expect(sinceKstDays(1, NOW)).toBe("2026-11-25T15:00:00.000Z"); // 한국 시간 11/26 0시
   });
 
+  it("이미 저장된 입금도 제외 이름이 생기면 목록에서 숨기고, 제외를 풀면 다시 보인다(해석 실패 건은 항상 보인다)", async () => {
+    await ingestDepositSms(store, SMS, NOW); // 박성만 1,000원
+    await ingestDepositSms(store, "농협 입금2,000원\n11/26 19:20\n301-****-4369-51\n김철수", NOW);
+    await ingestDepositSms(store, "입금 이건 읽을 수 없는 문자", NOW); // 해석 실패 건
+    const names = async () => ((await depositBoard(store, "1", NOW)).body.deposits as { depositor: string; unparsed?: boolean }[]).map((d) => d.depositor);
+
+    expect((await names()).length).toBe(3);
+    await store.putDepositExcludes(["박성만"]);
+    const hidden = await names();
+    expect(hidden).not.toContain("박성만");
+    expect(hidden).toContain("김철수");
+    expect(hidden.length).toBe(2); // 해석 실패 건은 숨기지 않는다
+    await store.putDepositExcludes([]);
+    expect(await names()).toContain("박성만");
+  });
+
   it("확인 표시와 메모를 저장하고, 취소하면 다시 미확인이 되며, 없는 건은 404", async () => {
     await ingestDepositSms(store, SMS, NOW);
     const id = (await store.listDeposits())[0].id;

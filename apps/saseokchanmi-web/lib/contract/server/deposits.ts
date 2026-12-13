@@ -101,7 +101,9 @@ export async function depositBoard(store: ContractStore, daysInput: unknown, now
   const n = Number(daysInput);
   const days = Number.isInteger(n) && n >= 1 && n <= 31 ? n : 1;
   const [deposits, settings] = await Promise.all([store.listDeposits({ from: sinceKstDays(days, now) }), store.getDepositSettings()]);
-  return { status: 200, body: { ok: true, days, deposits, lastIngestAt: settings.lastIngestAt, serverNow: now.toISOString() } };
+  // 이미 저장된 입금도 제외 이름이면 숨긴다(사장님이 "이 입금자 제외"를 누르면 바로 사라지고, 제외를 풀면 다시 보인다).
+  const visible = deposits.filter((d) => d.unparsed || !isExcludedDepositor(d.depositor, settings.excludeNames));
+  return { status: 200, body: { ok: true, days, deposits: visible, lastIngestAt: settings.lastIngestAt, serverNow: now.toISOString() } };
 }
 
 /** 직원이 입금을 확인했다고 표시하거나 메모를 남긴다. */

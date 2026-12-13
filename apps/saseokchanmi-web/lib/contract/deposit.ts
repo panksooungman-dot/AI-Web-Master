@@ -70,8 +70,11 @@ export function parseNhSms(raw: string, now: Date = new Date()): SmsParse {
   return { kind: "deposit", amount, depositor, occurredAt: new Date(ms).toISOString() };
 }
 
-/** 기본 제외 이름: 카드사 정산 입금은 이름에 "카드"가 들어간다(삼성카드, 비씨카드, KB국민카드 …). */
-export const DEFAULT_EXCLUDED: readonly string[] = ["카드"];
+/**
+ * 기본 제외 이름: 카드사 정산 입금은 이름에 "카드"가 들어간다(삼성카드, 비씨카드, KB국민카드 …).
+ * 쿠팡(쿠팡이츠 배달 정산 등)은 손님 입금이 아니라 플랫폼 정산이므로 함께 제외한다.
+ */
+export const DEFAULT_EXCLUDED: readonly string[] = ["카드", "쿠팡"];
 
 const norm = (s: string): string => s.replace(/\s+/g, "").toLowerCase();
 

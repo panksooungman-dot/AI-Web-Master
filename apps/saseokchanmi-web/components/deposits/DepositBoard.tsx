@@ -437,7 +437,7 @@ export function DepositBoard({ admin = false }: { admin?: boolean }) {
         <div>
           <h1 className="text-2xl font-bold text-foreground">입금 확인</h1>
           <p className="mt-1 text-sm text-muted">
-            계좌이체로 들어온 입금입니다. 카드 결제 정산은 표시하지 않습니다.
+            계좌이체로 들어온 입금입니다. 카드 결제와 쿠팡 정산은 표시하지 않습니다.
             {summary.count ? ` ${days === 1 ? "오늘" : `최근 ${days}일`} ${summary.count}건 · 합계 ${won(summary.total)} · 확인 대기 ${summary.open}건` : ""}
           </p>
           {summary.receiptOpen ? <p className="mt-1 text-base font-bold text-amber-700">현금영수증 발행 필요 {summary.receiptOpen}건 · 포스기 &lsquo;현금영수증&rsquo; 메뉴에서 발행한 뒤 아래 &lsquo;발행 완료&rsquo;를 눌러 주세요.</p> : null}

@@ -3,6 +3,7 @@ import "./globals.css";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { MobileFloatingCTA } from "@/components/layout/MobileFloatingCTA";
+import { DesktopDirectionsButton } from "@/components/layout/DesktopDirectionsButton";
 import { ScrollToTopButton } from "@/components/layout/ScrollToTopButton";
 import { SiteChrome, SiteMain } from "@/components/layout/SiteChrome";
 import { NaverAnalytics } from "@/components/analytics/NaverAnalytics";
@@ -70,6 +71,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <SiteChrome>
           <Footer />
           <MobileFloatingCTA />
+          <DesktopDirectionsButton />
           <ScrollToTopButton />
         </SiteChrome>
       </body>

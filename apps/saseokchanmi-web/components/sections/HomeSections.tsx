@@ -7,6 +7,7 @@ import {
   NEARBY_AREAS,
   OCCASIONS,
   MENU_ORDER_NOTE,
+  SEATING_OPTIONS,
   SIGNATURE_MENU,
   TOUR_DATE_COURSE_INTRO,
   TOUR_SPOTS,
@@ -20,32 +21,66 @@ import { ReviewCard } from "@/components/ui/ReviewCard";
 import { ScrollRow } from "@/components/ui/ScrollRow";
 import { StarRating } from "@/components/ui/StarRating";
 import { TodoBadge } from "@/components/ui/TodoBadge";
-import { TraditionalPattern } from "@/components/ui/TraditionalPattern";
 
 const LABEL = "text-sm font-semibold tracking-widest uppercase text-primary";
 const H2 = "text-3xl font-bold leading-tight text-foreground sm:text-4xl";
 const BODY = "text-base leading-relaxed text-muted";
 
-/** 01 HERO — 사진 대신 전통 문양으로 깔끔하고 심플하게 한정식 분위기를 전달 */
+/** 최대 인원 숫자만 뽑는다("최소 2명 ~ 최대 130명" → "130"). SEATING_OPTIONS가 바뀌면 배너 문구도 함께 바뀐다. */
+function maxPeople(labelStartsWith: string): string | null {
+  const opt = SEATING_OPTIONS.find((o) => o.label.startsWith(labelStartsWith));
+  return opt?.capacity.match(/최대\s*(\d+)\s*명/)?.[1] ?? null;
+}
+
+/**
+ * 01 HERO — 한 상 차림 사진을 배너 전체에 깔고 어두운 막을 덮어 글씨가 잘 읽히게 한다.
+ * 제목(h1)은 그림이 아니라 글자로 둔다(검색·AI가 읽는 부분). 사진 아래 한 줄로 모임 강점(좌석·주차)을 알린다.
+ * 주차 문구는 CONTACT.parkingInfo와 같은 내용(무료, 대형버스 4대)을 짧게 줄인 것이다.
+ */
 export function HeroSection() {
+  const group = maxPeople("단체석");
+  const room = maxPeople("프라이빗 룸");
+  const facts = [group ? `단체석 최대 ${group}명` : null, room ? `프라이빗 룸 최대 ${room}명` : null, "주차 무료, 대형버스 4대"].filter(Boolean);
+
   return (
-    <section id="home-top" className="relative overflow-hidden bg-secondary/40 py-24 sm:py-32">
-      <TraditionalPattern className="opacity-[0.16]" />
-      <Container className="relative flex flex-col items-center gap-6 text-center">
-        <span className={LABEL}>파주 광탄 · 한정식</span>
-        <h1 className="text-4xl font-bold tracking-tight text-foreground sm:text-5xl lg:text-6xl">
+    <section id="home-top" className="relative isolate overflow-hidden bg-foreground">
+      <Image
+        src="/images/food/table-spread.jpg"
+        alt="솥밥과 제육볶음, 생선구이, 정갈한 반찬이 한 상 가득 차려진 사색찬미한정식 상차림"
+        fill
+        priority
+        sizes="100vw"
+        className="object-cover object-[28%_center] sm:object-center"
+      />
+      <div
+        aria-hidden
+        className="absolute inset-0 bg-gradient-to-t from-foreground/90 via-foreground/65 to-foreground/35 sm:bg-gradient-to-r sm:from-foreground/85 sm:via-foreground/60 sm:to-foreground/15"
+      />
+      <Container className="relative flex min-h-[540px] flex-col justify-end gap-5 py-16 text-left sm:min-h-[580px] sm:justify-center sm:py-24">
+        <span className="text-sm font-semibold uppercase tracking-widest text-secondary">파주 광탄 · 한정식</span>
+        <h1 className="max-w-2xl text-4xl font-bold leading-tight tracking-tight text-background sm:text-5xl lg:text-6xl">
           {SITE_TAGLINE}
         </h1>
-        <p className="max-w-xl text-lg leading-relaxed text-muted">
+        <p className="max-w-xl text-lg leading-relaxed text-secondary">
           갓 지은 솥밥과 정갈한 한 상, 좋은 사람과 함께하는 따뜻한 식사
         </p>
-        <div className="flex flex-wrap items-center justify-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <LinkButton href="/menu">메뉴 보기</LinkButton>
-          <LinkButton href={RESERVATION_HREF} variant="secondary">
+          <Link
+            href={RESERVATION_HREF}
+            className="inline-flex items-center justify-center rounded-lg border border-background px-6 py-3 text-sm font-semibold text-background transition-colors duration-200 hover:bg-background/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-background"
+          >
             예약 문의
-          </LinkButton>
+          </Link>
         </div>
-        <p className="text-sm text-muted">{ADDRESS.region} · 한정식 · 솥밥</p>
+        <p className="text-sm text-secondary">
+          {facts.map((f, i) => (
+            <span key={f} className="whitespace-nowrap">
+              {f}
+              {i < facts.length - 1 ? " · " : ""}{" "}
+            </span>
+          ))}
+        </p>
       </Container>
     </section>
   );

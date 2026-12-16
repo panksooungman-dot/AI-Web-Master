@@ -38,8 +38,9 @@ async function receiveUpload(request: NextRequest, dir: string): Promise<UploadR
     let settled = false;
 
     bb.on("file", (_name, file, info) => {
-      originalFilename = info.filename;
-      sourcePath = path.join(dir, fixedSourceFilename(info.filename));
+      const filename = info.filename ?? "";
+      originalFilename = filename;
+      sourcePath = path.join(dir, fixedSourceFilename(filename));
       const writeStream = createWriteStream(sourcePath);
       fileWriteDone = new Promise((res, rej) => {
         writeStream.on("finish", res);

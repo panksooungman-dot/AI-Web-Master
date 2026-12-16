@@ -5,7 +5,8 @@ import { PageHero } from "@/components/ui/PageHero";
 import { LocationMap } from "@/components/ui/LocationMap";
 import { TodoBadge } from "@/components/ui/TodoBadge";
 import { ADDRESS, BLOG_URL, CONTACT, OG_DEFAULTS, OG_IMAGE, PAGE_DESCRIPTIONS, PAYMENT_METHODS, RESERVATION_HREF, seoKeywords } from "@/lib/site-config";
-import { naverMapUrl, telUrl } from "@/lib/links";
+import { CopyAddressButton } from "@/components/ui/CopyAddressButton";
+import { kakaoMapUrl, naverMapUrl, telUrl, tmapUrl } from "@/lib/links";
 
 const TITLE = "오시는 길";
 const DESCRIPTION = PAGE_DESCRIPTIONS.location;
@@ -80,6 +81,59 @@ export default function LocationPage() {
               </Link>
             </div>
           </div>
+        </Container>
+      </section>
+
+      <section id="directions" aria-labelledby="directions-title" className="bg-secondary/30 py-16">
+        <Container>
+          <h2 id="directions-title" className="text-2xl font-bold text-foreground sm:text-3xl">
+            길찾기
+          </h2>
+          <p className="mt-3 text-muted">쓰시는 지도 앱을 골라 누르면 도착지가 사색찬미한정식으로 입력된 채 열립니다.</p>
+          <p className="mt-1 text-sm font-semibold text-foreground">{ADDRESS.full}</p>
+
+          <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <a
+              href={naverMapUrl()}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center justify-center rounded-lg bg-primary px-4 py-3 text-center text-sm font-semibold text-white"
+            >
+              네이버 지도
+            </a>
+            <a
+              href={kakaoMapUrl()}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center justify-center rounded-lg border border-primary bg-white px-4 py-3 text-center text-sm font-semibold text-primary"
+            >
+              카카오맵
+            </a>
+            <a
+              href={tmapUrl()}
+              className="inline-flex items-center justify-center rounded-lg border border-primary bg-white px-4 py-3 text-center text-sm font-semibold text-primary sm:hidden"
+            >
+              티맵(휴대폰)
+            </a>
+            <div className="flex flex-wrap items-center gap-2">
+              <CopyAddressButton
+                address={ADDRESS.full}
+                className="inline-flex flex-1 items-center justify-center rounded-lg border border-secondary bg-white px-4 py-3 text-center text-sm font-semibold text-primary"
+              />
+            </div>
+            {phoneHref && (
+              <a
+                href={phoneHref}
+                className="inline-flex items-center justify-center rounded-lg border border-secondary bg-white px-4 py-3 text-center text-sm font-semibold text-primary"
+              >
+                도착했는데 못 찾겠어요 · 전화
+              </a>
+            )}
+          </div>
+
+          <p className="mt-5 text-sm text-muted">
+            <span className="font-semibold text-foreground">차로 오시는 분께</span> · {CONTACT.parkingInfo}
+          </p>
         </Container>
       </section>
     </>

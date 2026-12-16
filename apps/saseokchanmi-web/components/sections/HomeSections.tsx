@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Container } from "@cnbiz/layout-primitives";
@@ -15,6 +16,7 @@ import {
 } from "@/lib/content";
 import { ADDRESS, CONTACT, RESERVATION_HREF, SITE_TAGLINE } from "@/lib/site-config";
 import { naverMapUrl } from "@/lib/links";
+import { HeroSlides, type HeroSlide } from "@/components/sections/HeroSlides";
 import { LocationMap } from "@/components/ui/LocationMap";
 import { PhotoPlaceholder } from "@/components/ui/PhotoPlaceholder";
 import { ReviewCard } from "@/components/ui/ReviewCard";
@@ -32,6 +34,14 @@ function maxPeople(labelStartsWith: string): string | null {
   return opt?.capacity.match(/최대\s*(\d+)\s*명/)?.[1] ?? null;
 }
 
+/** 배너 사진 슬라이드(좌우로 넘어간다). 첫 장이 가장 먼저 보이고 나머지는 필요할 때 불러온다. */
+const HERO_SLIDES: readonly HeroSlide[] = [
+  { src: "/images/food/table-spread.jpg", alt: "솥밥과 제육볶음, 생선구이, 정갈한 반찬이 한 상 가득 차려진 사색찬미한정식 상차림", caption: "정갈하게 차려낸 한 상", position: "28% center" },
+  { src: "/images/food/topping.jpg", alt: "갓 지은 솥밥 위에 나물을 올리는 모습", caption: "갓 지은 솥밥 위에 나물을 올리는 순간", position: "55% center" },
+  { src: "/images/food/plating.jpg", alt: "구운 생선을 접시에 정성껏 올려 내는 손길", caption: "정성을 다해 한 상을 완성하는 손길", position: "35% center" },
+  { src: "/images/space/hall.jpg", alt: "단체 손님이 앉을 수 있는 사색찬미한정식 홀", caption: "상견례·가족 모임을 위한 넓은 홀", position: "40% center" },
+];
+
 /**
  * 01 HERO — 한 상 차림 사진을 배너 전체에 깔고 어두운 막을 덮어 글씨가 잘 읽히게 한다.
  * 제목(h1)은 그림이 아니라 글자로 둔다(검색·AI가 읽는 부분). 사진 아래 한 줄로 모임 강점(좌석·주차)을 알린다.
@@ -44,19 +54,12 @@ export function HeroSection() {
 
   return (
     <section id="home-top" className="relative isolate overflow-hidden bg-foreground">
-      <Image
-        src="/images/food/table-spread.jpg"
-        alt="솥밥과 제육볶음, 생선구이, 정갈한 반찬이 한 상 가득 차려진 사색찬미한정식 상차림"
-        fill
-        priority
-        sizes="100vw"
-        className="object-cover object-[28%_center] sm:object-center"
-      />
+      <HeroSlides slides={HERO_SLIDES} />
       <div
         aria-hidden
-        className="absolute inset-0 bg-gradient-to-t from-foreground/90 via-foreground/65 to-foreground/35 sm:bg-gradient-to-r sm:from-foreground/85 sm:via-foreground/60 sm:to-foreground/15"
+        className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-t from-foreground/90 via-foreground/65 to-foreground/35 sm:bg-gradient-to-r sm:from-foreground/85 sm:via-foreground/60 sm:to-foreground/15"
       />
-      <Container className="relative flex min-h-[540px] flex-col justify-end gap-5 py-16 text-left sm:min-h-[580px] sm:justify-center sm:py-24">
+      <Container className="pointer-events-none relative z-20 flex min-h-[560px] flex-col justify-end gap-5 pb-20 pt-16 text-left sm:min-h-[600px] sm:justify-center sm:py-24">
         <span className="text-sm font-semibold uppercase tracking-widest text-secondary">파주 광탄 · 한정식</span>
         <h1 className="max-w-2xl text-4xl font-bold leading-tight tracking-tight text-background sm:text-5xl lg:text-6xl">
           {SITE_TAGLINE}
@@ -64,7 +67,7 @@ export function HeroSection() {
         <p className="max-w-xl text-lg leading-relaxed text-secondary">
           갓 지은 솥밥과 정갈한 한 상, 좋은 사람과 함께하는 따뜻한 식사
         </p>
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="pointer-events-auto flex flex-wrap items-center gap-3">
           <LinkButton href="/menu">메뉴 보기</LinkButton>
           <Link
             href={RESERVATION_HREF}
@@ -75,10 +78,12 @@ export function HeroSection() {
         </div>
         <p className="text-sm text-secondary">
           {facts.map((f, i) => (
-            <span key={f} className="whitespace-nowrap">
-              {f}
-              {i < facts.length - 1 ? " · " : ""}{" "}
-            </span>
+            <Fragment key={f}>
+              <span className="whitespace-nowrap">
+                {f}
+                {i < facts.length - 1 ? " ·" : ""}
+              </span>{" "}
+            </Fragment>
           ))}
         </p>
       </Container>

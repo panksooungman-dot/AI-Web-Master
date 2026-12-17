@@ -6,6 +6,7 @@ import { JsonLd } from "@/components/seo/JsonLd";
 import { PageHero } from "@/components/ui/PageHero";
 import { menuJsonLd } from "@/lib/seo";
 import { ADDITIONAL_MENU, MENU_ORDER_NOTE, SIGNATURE_MENU } from "@/lib/content";
+import { formatInfoDate, INFO_CHECKED_AT } from "@/lib/site-config";
 import { OG_DEFAULTS, OG_IMAGE, PAGE_DESCRIPTIONS, RESERVATION_HREF, seoKeywords } from "@/lib/site-config";
 
 const TITLE = "한정식 메뉴";
@@ -36,7 +37,11 @@ export default function MenuPage() {
 
           </div>
 
-          <div className="mt-8 text-center">
+          <p className="mt-8 text-center text-sm text-muted">
+            메뉴와 가격은 <time dateTime={INFO_CHECKED_AT}>{formatInfoDate(INFO_CHECKED_AT)}</time> 기준입니다.
+          </p>
+
+          <div className="mt-4 text-center">
             <LinkButton href={RESERVATION_HREF}>예약 문의하기</LinkButton>
           </div>
         </Container>

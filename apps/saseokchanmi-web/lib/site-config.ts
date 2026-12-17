@@ -23,6 +23,17 @@ export const ADDRESS = {
 } as const;
 
 /**
+ * 메뉴·가격·영업 정보를 매장주에게 마지막으로 확인한 날(YYYY-MM-DD). /menu·/location에 "○○ 기준"으로 보여 준다.
+ * 가격이나 영업시간을 바꿀 때마다 이 날짜도 새로 확인한 날로 고친다. 확인하지 않고 날짜만 올리지 않는다.
+ */
+export const INFO_CHECKED_AT = "2026-12-17";
+
+export function formatInfoDate(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return `${y}년 ${m}월 ${d}일`;
+}
+
+/**
  * 매장 확인 전까지 비워둔다 — 임의로 추정하지 않는다.
  *
  * 2026-09-21 — 실제 매장주(의뢰자)가 네이버플레이스(사색찬미한정식, ID 1882539912) 캡처를

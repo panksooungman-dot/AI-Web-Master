@@ -51,6 +51,7 @@ export default function AboutPage() {
                 四色讚美 <span className="text-muted">— 네 가지 빛깔로 정성을 찬미하다</span>
               </p>
             </div>
+            <h2 className="text-2xl font-bold text-foreground">여섯 가지 가치로 차리는 한 상</h2>
             <p>
               사색찬미한정식은 정갈함, 따뜻함, 정성, 전통, 자연, 가족이라는 여섯 가지 가치를
               바탕으로 한 상을 준비합니다.

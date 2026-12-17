@@ -38,7 +38,7 @@ export default function FoodPage() {
           <StoryPhoto src="/images/food/plating.jpg" alt="정성을 다해 한 상을 완성하는 손길" />
           <div className="space-y-4 text-base leading-relaxed text-muted">
             <p className="text-sm font-semibold uppercase tracking-widest text-primary">Care</p>
-            <p className="text-2xl font-bold text-foreground">마지막 순간까지, 손끝으로 완성합니다</p>
+            <h2 className="text-2xl font-bold text-foreground">마지막 순간까지, 손끝으로 완성합니다</h2>
             <p>양념 하나, 고명 하나를 올리는 순간까지 사색찬미는 정성을 다합니다.</p>
           </div>
         </Container>
@@ -62,7 +62,7 @@ export default function FoodPage() {
           <StoryPhoto src="/images/food/stirfry.jpg" alt="매콤하게 볶아낸 정성 가득한 반찬" />
           <div className="space-y-4 text-base leading-relaxed text-muted">
             <p className="text-sm font-semibold uppercase tracking-widest text-primary">Taste</p>
-            <p className="text-2xl font-bold text-foreground">곁들이는 반찬 하나에도 정성을 더합니다</p>
+            <h2 className="text-2xl font-bold text-foreground">곁들이는 반찬 하나에도 정성을 더합니다</h2>
             <p>매콤달콤하게 볶아낸 반찬 한 접시도 정갈한 한 상의 완성도를 더합니다.</p>
           </div>
         </Container>
@@ -72,7 +72,7 @@ export default function FoodPage() {
         <Container className="grid gap-10 lg:grid-cols-2 lg:items-center">
           <div className="order-2 space-y-4 text-base leading-relaxed text-muted lg:order-1">
             <p className="text-sm font-semibold uppercase tracking-widest text-primary">Soul · 솥밥</p>
-            <p className="text-2xl font-bold text-foreground">갓 지은 솥밥, 사색찬미의 자부심</p>
+            <h2 className="text-2xl font-bold text-foreground">갓 지은 솥밥, 사색찬미의 자부심</h2>
             <p>
               사색찬미한정식은 갓 지은 솥밥을 상의 중심에 둡니다. 따뜻하게 지어낸 밥 한 그릇이
               한 상의 완성도를 더합니다.
@@ -91,7 +91,7 @@ export default function FoodPage() {
           <StoryPhoto src="/images/food/topping.jpg" alt="정성으로 마무리하는 밥 한 그릇" />
           <div className="space-y-4 text-base leading-relaxed text-muted">
             <p className="text-sm font-semibold uppercase tracking-widest text-primary">Finish</p>
-            <p className="text-2xl font-bold text-foreground">밥 위에 올리는 정성 한 스푼</p>
+            <h2 className="text-2xl font-bold text-foreground">밥 위에 올리는 정성 한 스푼</h2>
             <p>정갈한 반찬을 밥 위에 얹는 작은 손길까지, 사색찬미의 한 상은 그렇게 완성됩니다.</p>
           </div>
         </Container>

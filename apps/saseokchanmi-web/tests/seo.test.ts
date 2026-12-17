@@ -11,9 +11,10 @@ describe("검색·AI용 구조화 데이터", () => {
     expect(priceNumber("가격 문의")).toBeNull();
   });
 
-  it("식당 정보에 가격대·좌표·예약·메뉴·평점이 모두 들어 있고, 영업시간은 화면 표기와 같다", () => {
+  it("식당 정보에 가격대·좌표·예약·메뉴·편의시설이 들어 있고, 외부 평점은 넣지 않으며, 영업시간은 화면 표기와 같다", () => {
     const r = restaurantJsonLd() as Record<string, unknown>;
-    for (const k of ["priceRange", "geo", "hasMap", "acceptsReservations", "hasMenu", "aggregateRating"]) expect(r).toHaveProperty(k);
+    for (const k of ["priceRange", "geo", "hasMap", "acceptsReservations", "hasMenu", "amenityFeature"]) expect(r).toHaveProperty(k);
+    expect(r).not.toHaveProperty("aggregateRating"); // 네이버 플레이스 평점은 이 사이트에서 모은 값이 아니다
     expect(String(r.hasMap)).toMatch(/^https:\/\//);
     expect(r.priceRange).toBe("₩15,000 - ₩30,000");
     expect(CONTACT.businessHours).toContain(OPENING.opens);

@@ -1,10 +1,11 @@
-import { ADDITIONAL_MENU, SIGNATURE_MENU, type FaqItem, type MenuItem } from "./content";
+import { ADDITIONAL_MENU, SEATING_OPTIONS, SIGNATURE_MENU, type FaqItem, type MenuItem } from "./content";
 import { ADDRESS, BLOG_URL, CONTACT, GEO, OPENING, SITE_NAME, SITE_URL } from "./site-config";
 import { naverMapUrl } from "./links";
 
 /**
  * 검색엔진·AI 검색이 읽는 구조화 데이터(JSON-LD). 화면에 보이는 값과 같은 원천(site-config·content)에서 만든다.
- * 평점·리뷰 수는 /review 페이지에 같은 수치를 함께 표시하고 있을 때만 넣는다.
+ * 네이버 플레이스의 평점·리뷰 수는 이 사이트에서 모은 값이 아니라서 구조화 데이터(aggregateRating)에 넣지 않는다.
+ * /review 페이지 화면에는 출처(네이버 플레이스)를 밝혀 그대로 보여 준다.
  */
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -22,8 +23,17 @@ function priceRange(): string {
   return `${won(Math.min(...all))} - ${won(Math.max(...all))}`;
 }
 
+/** AI 검색이 바로 집어 갈 수 있게 주차·좌석·유아의자를 편의시설로 구조화한다. 값은 화면과 같은 원천에서 가져온다. */
+function amenityFeatures() {
+  const feature = (name: string, value: string | boolean) => ({ "@type": "LocationFeatureSpecification", name, value });
+  return [
+    ...(CONTACT.parkingInfo ? [feature("주차", CONTACT.parkingInfo)] : []),
+    ...SEATING_OPTIONS.map((o) => feature(o.label, o.capacity)),
+    feature("유아의자", true),
+  ];
+}
+
 export function restaurantJsonLd() {
-  const rated = CONTACT.naverAverageRating != null && CONTACT.naverReviewCount != null;
   return {
     "@context": "https://schema.org",
     "@type": "Restaurant",
@@ -41,9 +51,7 @@ export function restaurantJsonLd() {
     openingHoursSpecification: { "@type": "OpeningHoursSpecification", dayOfWeek: DAYS, opens: OPENING.opens, closes: OPENING.closes },
     acceptsReservations: `${SITE_URL}/reservation`,
     hasMenu: `${SITE_URL}/menu`,
-    ...(rated
-      ? { aggregateRating: { "@type": "AggregateRating", ratingValue: String(CONTACT.naverAverageRating), reviewCount: String(CONTACT.naverReviewCount), bestRating: "5", worstRating: "1" } }
-      : {}),
+    amenityFeature: amenityFeatures(),
     sameAs: [CONTACT.naverPlaceUrl, BLOG_URL].filter((u): u is string => Boolean(u)),
   };
 }

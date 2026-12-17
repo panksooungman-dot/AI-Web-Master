@@ -1,20 +1,37 @@
 import { Container } from "@cnbiz/layout-primitives";
 import { Card, LinkButton } from "@cnbiz/ui";
 import { CONTACT, RESERVATION_HREF } from "@/lib/site-config";
-import { SEATING_OPTIONS } from "@/lib/content";
+import { SEATING_OPTIONS, TOUR_SPOTS } from "@/lib/content";
 
 /**
  * 송년회·회사 모임·기도원·수련회 같은 단체 식사 안내.
  * 숫자·주차·영업시간은 SEATING_OPTIONS·CONTACT에서 그대로 가져와 다른 페이지와 같은 값을 쓴다.
  * 매장에서 확인되지 않은 약속(정해진 단체 코스, 사전 상 준비 등)은 적지 않는다.
  */
+/**
+ * 오산리최자실기념금식기도원(파주시 조리읍)에서 매장까지 차로 걸리는 시간. 2026-12-18 매장주가 "15~20분"이라고 알려줬다.
+ * 거리(km)는 직선·도로 값이 서로 맞지 않아 적지 않는다. 네이버 지도 자동차 길찾기로 확인되면 그때 km를 더한다.
+ */
+const PRAYER_CENTER_DRIVE = "차로 15~20분";
+
+/** "차량 2분" → "차로 2분". 매장주가 확인한 값(TOUR_SPOTS)만 쓰고, 없거나 차량 기준이 아니면 null. */
+function driveTime(name: string): string | null {
+  const t = TOUR_SPOTS.find((s) => s.name === name)?.travelTime;
+  return t?.startsWith("차량 ") ? `차로 ${t.slice(3)}` : null;
+}
+
 export function GroupGuideSection() {
+  const arboretum = driveTime("벽초지수목원");
+  const lake = driveTime("마장호수");
+  const distance = [arboretum && `벽초지수목원은 ${arboretum}`, lake && `마장호수는 ${lake}`, `오산리기도원은 ${PRAYER_CENTER_DRIVE}`]
+    .filter(Boolean)
+    .join(", ");
   const group = SEATING_OPTIONS.find((o) => o.label.includes("단체석"));
   const room = SEATING_OPTIONS.find((o) => o.label.includes("룸"));
   const items = [
     {
       q: "벽초지수목원·마장호수 나들이 길에 단체 점심으로 이용할 수 있나요?",
-      a: `네. 복지관·노인대학·동창회처럼 나들이 일정에 점심이 들어 있는 단체도 이용하실 수 있습니다. ${CONTACT.parkingInfo} 일정이 정해지면 미리 전화(${CONTACT.phone})로 문의해 주세요.`,
+      a: `네. ${distance ? `${distance} 거리입니다. ` : ""}복지관·노인대학·동창회처럼 나들이 일정에 점심이 들어 있는 단체도 이용하실 수 있습니다. ${CONTACT.parkingInfo} 일정이 정해지면 미리 전화(${CONTACT.phone})로 문의해 주세요.`,
       wide: true,
     },
     {

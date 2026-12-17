@@ -3,6 +3,7 @@ import { Container } from "@cnbiz/layout-primitives";
 import { Card, LinkButton } from "@cnbiz/ui";
 import { PageHero } from "@/components/ui/PageHero";
 import { FaqSection } from "@/components/sections/FaqSection";
+import { GroupGuideSection } from "@/components/sections/GroupGuideSection";
 import { buildFaq, OCCASIONS } from "@/lib/content";
 import { OG_DEFAULTS, OG_IMAGE, PAGE_DESCRIPTIONS, RESERVATION_HREF, seoKeywords } from "@/lib/site-config";
 
@@ -35,6 +36,7 @@ export default function OccasionPage() {
           ))}
         </Container>
       </section>
+      <GroupGuideSection />
       <FaqSection items={buildFaq()} />
     </>
   );

@@ -13,6 +13,11 @@ export function GroupGuideSection() {
   const room = SEATING_OPTIONS.find((o) => o.label.includes("룸"));
   const items = [
     {
+      q: "벽초지수목원·마장호수 나들이 길에 단체 점심으로 이용할 수 있나요?",
+      a: `네. 복지관·노인대학·동창회처럼 나들이 일정에 점심이 들어 있는 단체도 이용하실 수 있습니다. ${CONTACT.parkingInfo} 일정이 정해지면 미리 전화(${CONTACT.phone})로 문의해 주세요.`,
+      wide: true,
+    },
+    {
       q: "몇 명까지 함께 식사할 수 있나요?",
       a: `${group ? `좌식 단체석은 ${group.capacity}` : "좌식 단체석"}, ${room ? `프라이빗 룸은 ${room.capacity}` : "프라이빗 룸"}까지 이용하실 수 있습니다. 인원과 일정에 맞는 상차림은 전화로 상담해 드립니다.`,
     },
@@ -35,12 +40,12 @@ export function GroupGuideSection() {
             송년회·단체·기도원 모임 식사 안내
           </h2>
           <p className="mt-4 text-base leading-relaxed text-muted">
-            연말 송년회와 회사·교회 단체 모임, 그리고 오산리기도원·벽초지수목원·마장호수를 오가는 길의 단체 식사까지,
+            연말 송년회와 회사·교회 단체 모임, 그리고 오산리기도원·벽초지수목원·마장호수를 오가는 길의 단체 점심까지,
             파주 광탄면에서 넓은 자리와 주차가 편한 한정식집을 찾으신다면 사색찬미한정식을 이용해 보세요.
           </p>
           <div className="mt-8 grid gap-4 sm:grid-cols-2">
             {items.map((item) => (
-              <Card key={item.q}>
+              <Card key={item.q} className={item.wide ? "sm:col-span-2" : undefined}>
                 <p className="text-base font-semibold text-foreground">{item.q}</p>
                 <p className="mt-2 text-[15px] leading-relaxed text-muted">{item.a}</p>
               </Card>

@@ -4,7 +4,7 @@ import { Container } from "@cnbiz/layout-primitives";
 import { PageHero } from "@/components/ui/PageHero";
 import { LocationMap } from "@/components/ui/LocationMap";
 import { TodoBadge } from "@/components/ui/TodoBadge";
-import { ADDRESS, BLOG_URL, CONTACT, OG_DEFAULTS, OG_IMAGE, PAGE_DESCRIPTIONS, PAYMENT_METHODS, RESERVATION_HREF, seoKeywords } from "@/lib/site-config";
+import { ADDRESS, BLOG_URL, CONTACT, formatInfoDate, INFO_CHECKED_AT, OG_DEFAULTS, OG_IMAGE, PAGE_DESCRIPTIONS, PAYMENT_METHODS, RESERVATION_HREF, seoKeywords } from "@/lib/site-config";
 import { CopyAddressButton } from "@/components/ui/CopyAddressButton";
 import { kakaoMapUrl, naverMapUrl, telUrl, tmapUrl } from "@/lib/links";
 
@@ -133,6 +133,9 @@ export default function LocationPage() {
 
           <p className="mt-5 text-sm text-muted">
             <span className="font-semibold text-foreground">차로 오시는 분께</span> · {CONTACT.parkingInfo}
+          </p>
+          <p className="mt-2 text-xs text-muted">
+            영업시간과 주차 안내는 <time dateTime={INFO_CHECKED_AT}>{formatInfoDate(INFO_CHECKED_AT)}</time> 기준입니다.
           </p>
         </Container>
       </section>

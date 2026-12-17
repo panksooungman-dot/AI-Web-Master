@@ -29,6 +29,7 @@ export default function SpacePage() {
       />
       <section className="bg-background py-20">
         <Container>
+          <h2 className="mb-6 text-2xl font-bold text-foreground">공간 둘러보기</h2>
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {SPACE_PHOTOS.map((photo) =>
               photo.image ? (
@@ -50,7 +51,8 @@ export default function SpacePage() {
             )}
           </div>
 
-          <div className="mt-10 grid gap-5 sm:grid-cols-2">
+          <h2 className="mb-6 mt-12 text-2xl font-bold text-foreground">좌석 안내</h2>
+          <div className="grid gap-5 sm:grid-cols-2">
             {SEATING_OPTIONS.map((option) => (
               <div key={option.label} className="rounded-xl border border-primary/20 bg-secondary/30 p-6">
                 <p className="font-semibold text-foreground">{option.label}</p>
@@ -60,7 +62,7 @@ export default function SpacePage() {
           </div>
 
           <div className="mt-6 rounded-xl border border-dashed border-primary/30 bg-secondary/30 p-6 text-sm leading-relaxed text-muted">
-            <p className="font-semibold text-foreground">주차 안내</p>
+            <h2 className="font-semibold text-foreground">주차 안내</h2>
             <p className="mt-2">
               {CONTACT.parkingInfo ?? "실제 주차 가능 대수·방식은 매장 확인 후 안내해 드립니다."}
             </p>

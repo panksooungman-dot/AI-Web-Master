@@ -34,7 +34,7 @@ export default function ReservationPage() {
         <Container className="max-w-xl space-y-6">
           {CONTACT.naverBookingUrl && (
             <div className="rounded-xl border border-primary/30 bg-secondary/30 p-6 text-center">
-              <p className="font-semibold text-foreground">네이버 예약으로 바로 예약하기</p>
+              <h2 className="font-semibold text-foreground">네이버 예약으로 바로 예약하기</h2>
               <p className="mt-2 text-sm leading-relaxed text-muted">
                 원하시는 날짜와 시간을 바로 선택해 실시간으로 예약할 수 있습니다.
               </p>
@@ -51,7 +51,7 @@ export default function ReservationPage() {
 
           {phoneHref && (
             <div className="rounded-xl border border-secondary bg-secondary/10 p-6 text-center">
-              <p className="font-semibold text-foreground">전화로 예약하기</p>
+              <h2 className="font-semibold text-foreground">전화로 예약하기</h2>
               <p className="mt-2 text-sm leading-relaxed text-muted">
                 단체·룸 예약 등 자세한 상담이 필요하시면 전화로 문의해 주세요.
               </p>

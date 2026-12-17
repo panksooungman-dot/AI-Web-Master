@@ -32,6 +32,7 @@ export default function ReviewPage() {
       <section className="bg-background py-20">
         <Container>
           <div className="mx-auto max-w-3xl">
+            <h2 className="mb-4 text-center text-2xl font-bold text-foreground">네이버 플레이스 방문 후기</h2>
             <p className="text-center text-sm leading-relaxed text-muted">
               네이버 플레이스에 등록된 실제 방문 후기입니다. 더 많은 후기는 네이버 플레이스에서
               확인하실 수 있습니다.
@@ -74,10 +75,13 @@ export default function ReviewPage() {
           </div>
 
           {CUSTOMER_REVIEWS.length > 0 && (
-            <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="mt-12">
+              <h2 className="mb-6 text-center text-2xl font-bold text-foreground">손님들이 남겨주신 이야기</h2>
+              <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
               {CUSTOMER_REVIEWS.map((review) => (
                 <ReviewCard key={review.author} review={review} />
               ))}
+              </div>
             </div>
           )}
         </Container>

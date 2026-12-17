@@ -447,6 +447,10 @@ export function buildFaq(): FaqItem[] {
       answer: "네, 유아의자가 준비되어 있습니다. 아이와 함께 오시는 가족 모임도 편하게 이용하실 수 있습니다.",
     },
     {
+      question: "송년회나 회사·교회 단체 모임, 기도원 방문 단체 식사도 가능한가요?",
+      answer: `네. ${group ? `좌식 단체석은 ${group.capacity}` : "단체석"}, ${room ? `프라이빗 룸은 ${room.capacity}` : "프라이빗 룸"}까지 이용하실 수 있고, ${CONTACT.parkingInfo} 단체는 미리 전화(${CONTACT.phone})로 상담해 주세요.`,
+    },
+    {
       question: "상견례나 부모님 생신 같은 모임에 어울리나요?",
       answer: "네. 가족모임·부모님 식사·생신·상견례·단체식사 모임을 준비하고 있습니다. 모임 성격과 인원을 알려주시면 좌석과 상차림을 상담해 드립니다.",
     },

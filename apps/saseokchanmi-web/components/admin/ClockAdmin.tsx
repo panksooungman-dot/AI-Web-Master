@@ -6,6 +6,7 @@ import { adminApi } from "@/lib/contract/client/api";
 import { buildPresence, fmtElapsed, newDevicePunches, type PunchEvent } from "@/lib/contract/clock-presence";
 import { fmtClockDateTime, fmtClockTime } from "@/lib/contract/client/clock-format";
 import { Badge, btnDanger, btnOutline, btnPrimary, inputCls, Notice, Panel } from "./ui";
+import { ClockGeoPanel } from "./ClockGeoPanel";
 import { ClockPunchPopups } from "./ClockPunchPopups";
 
 type Employee = { id: string; name: string; hasPin: boolean; status: "in" | "out"; stale: boolean; lastAt: string | null };
@@ -151,6 +152,8 @@ export function ClockAdmin() {
           </ul>
         </div>
       </Panel>
+
+      <ClockGeoPanel />
 
       <Panel title="직원 PIN">
         {employees.length === 0 ? (

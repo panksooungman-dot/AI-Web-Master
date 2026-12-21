@@ -1,4 +1,5 @@
 import type { PayrollInput, PayrollRates, PayStatement } from "../payroll";
+import type { ClockGeoSettings } from "../clock-geo";
 import type { CompanySettings, ContractConfig, InsForm } from "../types";
 
 /** 계약 데이터 저장소 인터페이스. 지금은 파일/메모리 구현이 있고, 운영용(Neon) 구현은 다음 단계에서 같은 인터페이스로 추가한다. */
@@ -200,6 +201,10 @@ export interface ContractStore {
   putDepositExcludes(names: string[]): Promise<void>;
   /** 입금 문자를 받았음을 기록한다(마지막 수신 시각). */
   touchDepositIngest(at: string): Promise<void>;
+
+  /** 출근 위치 확인 설정. 한 번도 저장하지 않았으면 꺼진 기본값을 돌려준다. */
+  getClockGeo(): Promise<ClockGeoSettings>;
+  putClockGeo(rec: ClockGeoSettings): Promise<void>;
 
   getAttempt(key: string): Promise<LoginAttempt | null>;
   putAttempt(a: LoginAttempt): Promise<void>;

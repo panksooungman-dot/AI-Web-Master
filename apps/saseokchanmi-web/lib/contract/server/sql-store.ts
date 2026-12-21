@@ -1,3 +1,4 @@
+import { normalizeClockGeo } from "../clock-geo";
 import { depositKey } from "../deposit";
 import type { ClockAuditRecord, ClockEventRecord, ClockPinRecord, ConfigRecord, ContractStore, DepositRecord, DepositSettings, LoginAttempt, PayrollSettingsRecord, PayslipRecord, SettingsRecord, SubmissionRecord } from "./store";
 
@@ -101,6 +102,11 @@ export const SCHEMA: readonly string[] = [
     id integer PRIMARY KEY CHECK (id = 1),
     exclude_names jsonb NOT NULL DEFAULT '[]'::jsonb,
     last_ingest_at text
+  )`,
+  `CREATE TABLE IF NOT EXISTS clock_geo_setting (
+    id integer PRIMARY KEY CHECK (id = 1),
+    data jsonb NOT NULL,
+    updated_at text NOT NULL
   )`,
 ];
 
@@ -424,6 +430,19 @@ export function createSqlStore(run: SqlRunner): ContractStore {
         `INSERT INTO payslip (id, submission_id, month, data, confirmed_at) VALUES ($1, $2, $3, $4::jsonb, $5)
          ON CONFLICT (submission_id, month) DO UPDATE SET id = EXCLUDED.id, data = EXCLUDED.data, confirmed_at = EXCLUDED.confirmed_at`,
         [rec.id, rec.submissionId, rec.month, json(rec), rec.confirmedAt],
+      );
+    },
+
+    getClockGeo: async () => {
+      const r = (await q("SELECT * FROM clock_geo_setting WHERE id = 1"))[0];
+      return normalizeClockGeo(r ? { ...parse<Record<string, unknown>>(r.data), updatedAt: String(r.updated_at) } : null);
+    },
+    putClockGeo: async (rec) => {
+      const v = normalizeClockGeo(rec);
+      await q(
+        `INSERT INTO clock_geo_setting (id, data, updated_at) VALUES (1, $1::jsonb, $2)
+         ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = EXCLUDED.updated_at`,
+        [json({ enabled: v.enabled, lat: v.lat, lng: v.lng, radiusM: v.radiusM }), v.updatedAt],
       );
     },
 

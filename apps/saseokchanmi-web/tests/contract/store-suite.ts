@@ -214,6 +214,15 @@ export function storeSuite(name: string, make: () => Promise<ContractStore>) {
       expect(await store.getDepositSettings()).toEqual({ excludeNames: [], lastIngestAt: "2026-11-26T11:00:00.000Z" });
     });
 
+    it("출근 위치 확인 설정: 기본은 꺼짐이고 저장한 값이 그대로 돌아온다", async () => {
+      expect(await store.getClockGeo()).toEqual({ enabled: false, lat: null, lng: null, radiusM: 200, updatedAt: "" });
+      const on = { enabled: true, lat: 37.5, lng: 127.0, radiusM: 300, updatedAt: "2026-12-21T01:00:00.000Z" };
+      await store.putClockGeo(on);
+      expect(await store.getClockGeo()).toEqual(on);
+      await store.putClockGeo({ ...on, enabled: false, updatedAt: "2026-12-21T02:00:00.000Z" });
+      expect(await store.getClockGeo()).toEqual({ ...on, enabled: false, updatedAt: "2026-12-21T02:00:00.000Z" });
+    });
+
     it("로그인 시도 기록: 저장·덮어쓰기·삭제, 큰 숫자(밀리초 시각)도 숫자로 돌아온다", async () => {
       expect(await store.getAttempt("login:k")).toBeNull();
       const a = { key: "login:k", count: 3, firstAt: 1_763_100_000_000, lockedUntil: 0 };

@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { normalizeClockGeo, type ClockGeoSettings } from "../clock-geo";
 import { depositKey } from "../deposit";
 import type { ClockAuditRecord, ClockEventRecord, ClockPinRecord, ConfigRecord, ContractStore, DepositRecord, DepositSettings, LoginAttempt, PayrollSettingsRecord, PayslipRecord, SettingsRecord, SubmissionRecord } from "./store";
 
@@ -22,6 +23,8 @@ export interface DbShape {
   payslips: Record<string, PayslipRecord>;
   deposits: Record<string, DepositRecord>;
   depositSettings: DepositSettings;
+  /** 오래된 저장 파일에는 없을 수 있다(없으면 꺼진 기본값). */
+  clockGeo?: ClockGeoSettings;
 }
 
 export const emptyDb = (): DbShape => ({ configs: {}, settings: null, submissions: {}, attempts: {}, clockPins: {}, clockEvents: {}, clockAudit: {}, payrollSettings: null, payslips: {}, deposits: {}, depositSettings: { excludeNames: [], lastIngestAt: null } });
@@ -207,6 +210,9 @@ export function createStore(backend: Backend): ContractStore {
     getDepositSettings: () => read((db) => ({ excludeNames: [...(db.depositSettings?.excludeNames ?? [])], lastIngestAt: db.depositSettings?.lastIngestAt ?? null })),
     putDepositExcludes: (names) => mutate((db) => void (db.depositSettings = { lastIngestAt: db.depositSettings?.lastIngestAt ?? null, excludeNames: [...names] })),
     touchDepositIngest: (at) => mutate((db) => void (db.depositSettings = { excludeNames: db.depositSettings?.excludeNames ?? [], lastIngestAt: at })),
+
+    getClockGeo: () => read((db) => normalizeClockGeo(db.clockGeo)),
+    putClockGeo: (rec) => mutate((db) => void (db.clockGeo = normalizeClockGeo(rec))),
 
     getAttempt: (key) => read((db) => db.attempts[key] ?? null),
     putAttempt: (a) => mutate((db) => void (db.attempts[a.key] = a)),

@@ -1,4 +1,5 @@
 import { createHmac, randomBytes, randomInt, scryptSync, timingSafeEqual } from "node:crypto";
+import { checkClockGeo, parsePosition } from "../clock-geo";
 import { fetchWindow, hhmm, isMonth, kst, monthRange, parseKstLocal } from "../clock-sheet";
 import { getAuthConfig, readCookie } from "./auth";
 import { loadSettings, newId } from "./service";
@@ -146,6 +147,13 @@ export async function punch(store: ContractStore, input: unknown, now: Date = ne
   const id = typeof b.id === "string" ? b.id : "";
   const kind = b.kind === "in" || b.kind === "out" ? b.kind : null;
   if (!id || !kind || !isValidPin(b.pin)) return { status: 400, body: { ok: false, error: "직원과 PIN 4자리를 확인해 주세요." } };
+
+  // 출근 위치 확인: 켜져 있고 매장 위치가 저장돼 있을 때만, 출근에서만 본다(퇴근은 어디서나). 위치는 저장하지 않는다.
+  // 403은 "등록되지 않은 기기"로 쓰이므로 다른 코드를 쓴다. PIN 시도 횟수에는 영향을 주지 않도록 PIN 확인보다 먼저 본다.
+  if (kind === "in") {
+    const geo = checkClockGeo(await store.getClockGeo(), parsePosition(b.geo));
+    if (!geo.ok) return { status: 422, body: { ok: false, code: geo.code, error: geo.error } };
+  }
 
   const sub = await store.getSubmission(id);
   const pinRec = sub && isOwnerSigned(sub) ? await store.getClockPin(id) : null;

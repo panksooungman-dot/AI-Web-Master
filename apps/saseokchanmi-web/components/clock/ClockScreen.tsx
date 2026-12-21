@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { fmtClockDate, fmtClockTime } from "@/lib/contract/client/clock-format";
 import { publicApi } from "@/lib/contract/client/api";
+import { readPosition } from "@/lib/contract/client/geo";
 
 type Employee = { id: string; name: string; status: "in" | "out"; /** 전 근무의 퇴근 기록이 없다(깜빡함) */ stale?: boolean };
 type Phase = { kind: "loading" } | { kind: "nodevice" } | { kind: "blocked"; emp: Employee } | { kind: "error"; message: string } | { kind: "list" } | { kind: "pin"; emp: Employee } | { kind: "done"; name: string; punch: "in" | "out"; at: string };
@@ -17,12 +18,15 @@ export function ClockScreen() {
   const [digits, setDigits] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  /** 사장님이 출근 위치 확인을 켜 둔 경우: 출근을 누를 때 기기 위치를 함께 보낸다. */
+  const [geoRequired, setGeoRequired] = useState(false);
   const [now, setNow] = useState<number | null>(null);
 
   const load = useCallback(async () => {
-    const r = await publicApi<{ employees: Employee[] }>("/api/clock/roster");
+    const r = await publicApi<{ employees: Employee[]; geoRequired?: boolean }>("/api/clock/roster");
     if (r.ok) {
       setEmployees(r.employees);
+      setGeoRequired(r.geoRequired === true);
       setPhase((p) => (p.kind === "loading" || p.kind === "error" || p.kind === "nodevice" ? { kind: "list" } : p));
     } else if (r.status === 403) setPhase({ kind: "nodevice" });
     else setPhase((p) => (p.kind === "list" || p.kind === "pin" || p.kind === "done" ? p : { kind: "error", message: r.error }));
@@ -66,7 +70,20 @@ export function ClockScreen() {
     setBusy(true);
     setMessage("");
     const punch = emp.status === "in" ? "out" : "in";
-    const r = await publicApi<{ kind: "in" | "out"; at: string; name: string }>("/api/clock/punch", { method: "POST", body: { id: emp.id, pin, kind: punch } });
+    // 출근 위치 확인이 켜져 있으면 출근에서만 위치를 읽어 보낸다(퇴근은 어디서나). 위치는 저장되지 않는다.
+    let geo: { lat: number; lng: number; accuracy: number } | undefined;
+    if (punch === "in" && geoRequired) {
+      setMessage("매장 위치를 확인하는 중입니다...");
+      const p = await readPosition();
+      if (!p.ok) {
+        setBusy(false);
+        setDigits("");
+        return setMessage(p.error);
+      }
+      geo = { lat: p.lat, lng: p.lng, accuracy: p.accuracy };
+      setMessage("");
+    }
+    const r = await publicApi<{ kind: "in" | "out"; at: string; name: string }>("/api/clock/punch", { method: "POST", body: { id: emp.id, pin, kind: punch, ...(geo ? { geo } : {}) } });
     setBusy(false);
     if (r.ok) {
       setDigits("");
@@ -165,6 +182,7 @@ export function ClockScreen() {
           <p role="alert" className="min-h-10 text-center text-sm font-medium text-red-700">
             {message}
           </p>
+          {geoRequired && phase.emp.status === "out" ? <p className="text-center text-xs text-muted">출근할 때는 매장 위치를 확인합니다. 위치는 확인에만 쓰고 저장하지 않습니다.</p> : null}
           <div className="grid grid-cols-3 gap-2">
             {KEYS.map((k) => (
               <button key={k} type="button" disabled={busy} onClick={() => press(k, phase.emp)} className={`${btn} ${k === "지움" || k === "확인" ? "text-base" : ""}`}>

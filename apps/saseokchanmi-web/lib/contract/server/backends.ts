@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { normalizeClockGeo, type ClockGeoSettings } from "../clock-geo";
+import { normalizeWeek, type WeekRecord } from "../weekly";
 import { depositKey } from "../deposit";
 import type { ClockAuditRecord, ClockEventRecord, ClockPinRecord, ConfigRecord, ContractStore, DepositRecord, DepositSettings, LoginAttempt, PayrollSettingsRecord, PayslipRecord, SettingsRecord, SubmissionRecord } from "./store";
 
@@ -25,6 +26,8 @@ export interface DbShape {
   depositSettings: DepositSettings;
   /** 오래된 저장 파일에는 없을 수 있다(없으면 꺼진 기본값). */
   clockGeo?: ClockGeoSettings;
+  /** 주간 근무표. 키는 그 주 월요일. 오래된 저장 파일에는 없을 수 있다. */
+  weeks?: Record<string, WeekRecord>;
 }
 
 export const emptyDb = (): DbShape => ({ configs: {}, settings: null, submissions: {}, attempts: {}, clockPins: {}, clockEvents: {}, clockAudit: {}, payrollSettings: null, payslips: {}, deposits: {}, depositSettings: { excludeNames: [], lastIngestAt: null } });
@@ -213,6 +216,13 @@ export function createStore(backend: Backend): ContractStore {
 
     getClockGeo: () => read((db) => normalizeClockGeo(db.clockGeo)),
     putClockGeo: (rec) => mutate((db) => void (db.clockGeo = normalizeClockGeo(rec))),
+
+    getWeek: (week) => read((db) => normalizeWeek(db.weeks?.[week], week)),
+    putWeek: (rec) =>
+      mutate((db) => {
+        const w = normalizeWeek(rec, rec.week);
+        db.weeks = { ...(db.weeks ?? {}), [rec.week]: w };
+      }),
 
     getAttempt: (key) => read((db) => db.attempts[key] ?? null),
     putAttempt: (a) => mutate((db) => void (db.attempts[a.key] = a)),

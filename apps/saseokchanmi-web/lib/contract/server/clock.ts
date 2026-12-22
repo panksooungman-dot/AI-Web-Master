@@ -4,8 +4,10 @@ import { lateOnDate } from "../clock-late";
 import { fetchWindow, hhmm, isMonth, kst, monthRange, parseKstLocal } from "../clock-sheet";
 import { getAuthConfig, readCookie } from "./auth";
 import { loadSettings, newId } from "./service";
+import { monthOverrides } from "./weekly";
 import { isOwnerSigned } from "./status";
 import type { ContractConfig } from "../types";
+import type { DayCell } from "../weekly";
 import type { ClockEventRecord, ContractStore, SubmissionRecord } from "./store";
 
 /**
@@ -217,14 +219,14 @@ export async function sheetData(store: ContractStore, submissionId: string, mont
   if (!sub || !isOwnerSigned(sub)) return { status: 404, body: { ok: false, error: "확정된 계약의 직원을 찾을 수 없습니다." } };
   const win = fetchWindow(month);
   const r = monthRange(month);
-  const [events, audit] = await Promise.all([store.listClockEvents({ submissionId, from: win.from, to: win.to }), store.listClockAudit({ submissionId, from: r.from, to: r.to })]);
+  const [events, audit, ov] = await Promise.all([store.listClockEvents({ submissionId, from: win.from, to: win.to }), store.listClockAudit({ submissionId, from: r.from, to: r.to }), monthOverrides(store, month)]);
   const c = sub.configSnapshot;
-  return { status: 200, body: { ok: true, employee: { id: sub.id, name: sub.name }, biz: c.biz, config: sheetConfigOf(c), events, audit, month } };
+  return { status: 200, body: { ok: true, employee: { id: sub.id, name: sub.name }, biz: c.biz, config: sheetConfigOf(c, ov.of(submissionId)), events, audit, month } };
 }
 
 /** 기록부 계산에 필요한 계약 항목만 추린다(서명·연락처·주소 등은 내보내지 않는다). */
-export function sheetConfigOf(c: ContractConfig) {
-  return { type: c.type, wageType: c.wageType, wage: c.wage, start: c.start, useSched: c.useSched, sched: c.sched, workS: c.workS, workE: c.workE, brkS: c.brkS, brkE: c.brkE, days: c.days };
+export function sheetConfigOf(c: ContractConfig, overrides?: Record<string, DayCell>) {
+  return { ...(overrides ? { overrides } : {}), type: c.type, wageType: c.wageType, wage: c.wage, start: c.start, useSched: c.useSched, sched: c.sched, workS: c.workS, workE: c.workE, brkS: c.brkS, brkE: c.brkE, days: c.days };
 }
 
 /** 오늘(한국 시간) 지각한 직원. 관리자 출퇴근 화면의 "오늘 지각" 카드에 쓴다. */
@@ -233,14 +235,14 @@ export async function todayLate(store: ContractStore, now: Date = new Date()): P
   const day = 24 * 60 * 60 * 1000;
   const start = Date.parse(`${date}T00:00:00+09:00`);
   // 자정 부근 근무를 맞추려고 앞뒤로 하루씩 넉넉히 가져온다.
-  const [subs, events] = await Promise.all([store.listSubmissions(), store.listClockEvents({ from: new Date(start - day).toISOString(), to: new Date(start + 2 * day).toISOString() })]);
+  const [subs, events, ov] = await Promise.all([store.listSubmissions(), store.listClockEvents({ from: new Date(start - day).toISOString(), to: new Date(start + 2 * day).toISOString() }), monthOverrides(store, date.slice(0, 7))]);
   const byId = new Map<string, ClockEventRecord[]>();
   for (const e of events) byId.set(e.submissionId, [...(byId.get(e.submissionId) ?? []), e]);
   const late = lateOnDate(
     date,
     confirmed(subs)
       .filter((s) => byId.has(s.id))
-      .map((s) => ({ id: s.id, name: s.name, config: sheetConfigOf(s.configSnapshot), events: byId.get(s.id) ?? [] })),
+      .map((s) => ({ id: s.id, name: s.name, config: sheetConfigOf(s.configSnapshot, ov.of(s.id)), events: byId.get(s.id) ?? [] })),
   );
   return { status: 200, body: { ok: true, date, late } };
 }
@@ -249,13 +251,13 @@ export async function todayLate(store: ContractStore, now: Date = new Date()): P
 export async function summaryData(store: ContractStore, month: string): Promise<ClockResult> {
   if (!isMonth(month)) return { status: 400, body: { ok: false, error: "월은 YYYY-MM 형식이어야 합니다." } };
   const win = fetchWindow(month);
-  const [subs, pins, events, settings] = await Promise.all([store.listSubmissions(), store.listClockPins(), store.listClockEvents({ from: win.from, to: win.to }), loadSettings(store)]);
+  const [subs, pins, events, settings, ov] = await Promise.all([store.listSubmissions(), store.listClockPins(), store.listClockEvents({ from: win.from, to: win.to }), loadSettings(store), monthOverrides(store, month)]);
   const hasPin = new Set(pins.map((p) => p.submissionId));
   const byId = new Map<string, ClockEventRecord[]>();
   for (const e of events) byId.set(e.submissionId, [...(byId.get(e.submissionId) ?? []), e]);
   const employees = confirmed(subs)
     .filter((s) => hasPin.has(s.id) || byId.has(s.id))
-    .map((s) => ({ id: s.id, name: s.name, config: sheetConfigOf(s.configSnapshot), events: byId.get(s.id) ?? [] }));
+    .map((s) => ({ id: s.id, name: s.name, config: sheetConfigOf(s.configSnapshot, ov.of(s.id)), events: byId.get(s.id) ?? [] }));
   return { status: 200, body: { ok: true, month, biz: settings.company.biz, employees } };
 }
 

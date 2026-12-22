@@ -163,7 +163,10 @@ function holidayPay(config: PayrollConfig, events: SheetEvent[], month: string, 
     const scheduled: string[] = [];
     for (let i = 0; i < 7; i++) {
       const day = addDays(date, i - 6);
-      if (sched[i].t === "work" && (!hasStart || day >= config.start)) scheduled.push(day);
+      // 주간 근무표로 정한 날은 계약서 요일별 근무표보다 우선한다(그 주에 쉬기로 한 날은 소정근로일이 아니다).
+      const o = config.overrides?.[day];
+      const isWork = o ? o.t === "work" : sched[i].t === "work";
+      if (isWork && (!hasStart || day >= config.start)) scheduled.push(day);
     }
     if (scheduled.length === 0) continue;
     total++;
@@ -242,7 +245,7 @@ export function scheduledWeekHours(config: PayrollConfig): number | null {
 
 /** 결근 후보: 근무표상 출근해야 하는 날(근로 기간 안, 어제까지)인데 출퇴근 기록이 하나도 없는 날. 요일별 근무표가 없으면 찾을 수 없다. */
 function absenceCandidates(rows: DayRow[], config: PayrollConfig, today?: string): { date: string; min: number; suspect?: string }[] {
-  if (!config.useSched) return [];
+  if (!config.useSched && !rows.some((r) => r.fromWeekly)) return [];
   return rows
     .filter((r) => {
       if (r.scheduledMin <= 0 || r.shifts.length > 0) return false;

@@ -1,4 +1,5 @@
 import { dayMin, schedOf } from "./calc";
+import type { DayCell } from "./weekly";
 import { DAYS } from "./defaults";
 import { esc, num, tm, won } from "./format";
 import type { ContractConfig } from "./types";
@@ -17,7 +18,10 @@ export interface SheetEvent {
   note: string;
 }
 
-export type SheetConfig = Pick<ContractConfig, "type" | "wageType" | "wage" | "start" | "useSched" | "sched" | "workS" | "workE" | "brkS" | "brkE" | "days">;
+export type SheetConfig = Pick<ContractConfig, "type" | "wageType" | "wage" | "start" | "useSched" | "sched" | "workS" | "workE" | "brkS" | "brkE" | "days"> & {
+  /** 주간 근무표에서 정한 날짜별 근무(날짜 "YYYY-MM-DD" → 근무/휴무). 있는 날은 계약서 요일별 근무표보다 우선한다. */
+  overrides?: Record<string, DayCell>;
+};
 
 export interface ShiftCell {
   inId: string;
@@ -36,6 +40,8 @@ export interface DayRow {
   dow: number;
   scheduledText: string;
   scheduledMin: number;
+  /** 약정이 주간 근무표에서 온 날인가(계약서 요일별 근무표가 아니라). */
+  fromWeekly: boolean;
   /** 그 날 약정 출근 시각(자정부터의 분). 약정 근무일이 아니거나 요일별 근무표가 없으면 null. */
   scheduledStartMin: number | null;
   shifts: ShiftCell[];
@@ -151,8 +157,8 @@ const breakMin = (bs: string, be: string): number => {
   return a != null && b != null && b > a ? b - a : 0;
 };
 
-/** 그 요일의 약정 휴게시간(분). 요일별 근무표가 있으면 그 요일 칸, 없으면 공통 휴게시간. */
-function scheduledBreak(c: SheetConfig, dow: number): number {
+/** 계약서 기준 그 요일의 약정 휴게시간(분). 요일별 근무표가 있으면 그 요일 칸, 없으면 공통 휴게시간. */
+function contractBreak(c: SheetConfig, dow: number): number {
   if (c.useSched) {
     const x = schedOf(c)[dow];
     return x.t === "work" ? breakMin(x.bs, x.be) : 0;
@@ -160,15 +166,38 @@ function scheduledBreak(c: SheetConfig, dow: number): number {
   return breakMin(c.brkS, c.brkE);
 }
 
-function scheduledOf(c: SheetConfig, dow: number, date: string): { text: string; min: number; start: number | null } {
-  if (!c.useSched) return { text: "", min: 0, start: null };
-  if (/^\d{4}-\d{2}-\d{2}$/.test(c.start) && date < c.start) return { text: "-", min: 0, start: null };
+/**
+ * 그 날의 약정 휴게시간(분). 주간 근무표로 정한 근무일은 휴게시간이 따로 없으므로,
+ * 계약서에서 그 요일 휴게시간을 쓰고 그 요일이 계약서상 쉬는 날이면 계약서 근무일 중 가장 긴 휴게시간을 쓴다.
+ */
+function scheduledBreak(c: SheetConfig, dow: number, date: string): number {
+  const base = contractBreak(c, dow);
+  if (c.overrides?.[date]?.t !== "work" || base > 0) return base;
+  return c.useSched ? Math.max(0, ...schedOf(c).map((x) => (x.t === "work" ? breakMin(x.bs, x.be) : 0))) : breakMin(c.brkS, c.brkE);
+}
+
+/** 계약서 요일별 근무표 기준 그 요일의 근무 문구(주간 근무표 화면에서 '미지정'일 때 참고로 보여 준다). 쉬는 날이면 "-"·"주휴일". */
+export function contractDayText(c: SheetConfig, dow: number): string {
+  return scheduledOf({ ...c, overrides: undefined }, dow, "9999-12-31").text;
+}
+
+function scheduledOf(c: SheetConfig, dow: number, date: string): { text: string; min: number; start: number | null; weekly: boolean } {
+  const started = !(/^\d{4}-\d{2}-\d{2}$/.test(c.start) && date < c.start);
+  const o = started ? c.overrides?.[date] : undefined;
+  if (o) {
+    if (o.t === "off") return { text: "휴무", min: 0, start: null, weekly: true };
+    const span = (tm(o.e) ?? 0) - (tm(o.s) ?? 0);
+    return { text: `${o.s}~${o.e}`, min: Math.max(0, span - (span > scheduledBreak(c, dow, date) ? scheduledBreak(c, dow, date) : 0)), start: tm(o.s), weekly: true };
+  }
+  const none = { min: 0, start: null, weekly: false };
+  if (!c.useSched) return { text: "", ...none };
+  if (!started) return { text: "-", ...none };
   const x = schedOf(c)[dow];
-  if (x.t === "week") return { text: "주휴일", min: 0, start: null };
-  if (x.t !== "work") return { text: "-", min: 0, start: null };
+  if (x.t === "week") return { text: "주휴일", ...none };
+  if (x.t !== "work") return { text: "-", ...none };
   const min = dayMin(x.s, x.e, x.bs, x.be);
   const brk = breakMin(x.bs, x.be);
-  return { text: `${x.s}~${x.e}${brk ? ` (휴게 ${x.bs}~${x.be})` : ""}`, min, start: tm(x.s) };
+  return { text: `${x.s}~${x.e}${brk ? ` (휴게 ${x.bs}~${x.be})` : ""}`, min, start: tm(x.s), weekly: false };
 }
 
 /**
@@ -183,7 +212,7 @@ export function buildSheet(input: { month: string; events: SheetEvent[]; config:
     const date = `${month}-${p2(d)}`;
     const dow = kst(`${date}T12:00:00+09:00`).dow;
     const s = scheduledOf(config, dow, date);
-    rows.push({ date, day: d, dow, scheduledText: s.text, scheduledMin: s.min, scheduledStartMin: s.start, shifts: [], workedMin: 0, lateMin: 0, flags: [] });
+    rows.push({ date, day: d, dow, scheduledText: s.text, scheduledMin: s.min, fromWeekly: s.weekly, scheduledStartMin: s.start, shifts: [], workedMin: 0, lateMin: 0, flags: [] });
   }
   const byDate = new Map(rows.map((r) => [r.date, r]));
   const { shifts, strayOuts } = pairShifts(input.events);
@@ -195,7 +224,7 @@ export function buildSheet(input: { month: string; events: SheetEvent[]; config:
     let worked = 0;
     if (sh.outEv) {
       const raw = Math.round((Date.parse(sh.outEv.at) - Date.parse(sh.inEv.at)) / 60_000);
-      const brk = deductBreak ? scheduledBreak(config, row.dow) : 0;
+      const brk = deductBreak ? scheduledBreak(config, row.dow, row.date) : 0;
       worked = brk && raw > brk ? raw - brk : raw;
       if (raw > LONG_SHIFT_MIN) row.flags.push("근무시간이 16시간을 넘습니다. 퇴근 기록을 확인하세요.");
     } else {
@@ -226,7 +255,7 @@ export function buildSheet(input: { month: string; events: SheetEvent[]; config:
   }
 
   const workedMin = rows.reduce((a, r) => a + r.workedMin, 0);
-  const scheduledMin = config.useSched ? rows.reduce((a, r) => a + r.scheduledMin, 0) : null;
+  const scheduledMin = config.useSched || rows.some((r) => r.fromWeekly) ? rows.reduce((a, r) => a + r.scheduledMin, 0) : null;
   const wage = num(config.wage);
   const hourly = config.type !== "monthly" && config.wageType === "시급" && wage > 0;
   return {

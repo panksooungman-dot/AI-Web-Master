@@ -128,7 +128,10 @@ export function ClockAdmin() {
         </div>
       </div>
 
-      <div>
+      <div className="flex flex-wrap gap-2">
+        <Link href="/admin/clock/schedule" className={btnOutline}>
+          주간 근무표
+        </Link>
         <Link href="/admin/clock/summary" className={btnOutline}>
           전 직원 월간 요약 보기
         </Link>

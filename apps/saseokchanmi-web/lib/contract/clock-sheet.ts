@@ -181,6 +181,11 @@ export function contractDayText(c: SheetConfig, dow: number): string {
   return scheduledOf({ ...c, overrides: undefined }, dow, "9999-12-31").text;
 }
 
+/** 그 날짜의 약정 근무 문구(주간 근무표로 정했으면 그 값, 아니면 계약서 기준). 근무표 정보가 없으면 "-". */
+export function scheduleTextOn(c: SheetConfig, date: string): string {
+  return scheduledOf(c, kst(`${date}T12:00:00+09:00`).dow, date).text || "-";
+}
+
 function scheduledOf(c: SheetConfig, dow: number, date: string): { text: string; min: number; start: number | null; weekly: boolean } {
   const started = !(/^\d{4}-\d{2}-\d{2}$/.test(c.start) && date < c.start);
   const o = started ? c.overrides?.[date] : undefined;

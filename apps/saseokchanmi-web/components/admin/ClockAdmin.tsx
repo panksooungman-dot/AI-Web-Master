@@ -10,6 +10,7 @@ import { fmtClockDateTime, fmtClockTime } from "@/lib/contract/client/clock-form
 import { Badge, btnDanger, btnOutline, btnPrimary, inputCls, Notice, Panel } from "./ui";
 import { ClockGeoPanel } from "./ClockGeoPanel";
 import { ClockPunchPopups } from "./ClockPunchPopups";
+import { ScheduleRequestsPanel, type AdminRequest } from "./ScheduleRequestsPanel";
 
 type Employee = { id: string; name: string; hasPin: boolean; status: "in" | "out"; stale: boolean; lastAt: string | null };
 // 직원이 출근·퇴근하면 팝업으로 알려 주려고 15초마다 새로 불러온다.
@@ -27,11 +28,18 @@ export function ClockAdmin() {
   const seenRef = useRef<Set<string> | null>(null);
   const [punchPopups, setPunchPopups] = useState<PunchEvent[]>([]);
   const [late, setLate] = useState<LateEntry[] | null>(null);
+  const [requests, setRequests] = useState<{ pending: AdminRequest[]; recent: AdminRequest[] } | null>(null);
 
   const load = useCallback(async () => {
-    const [d, e, l] = await Promise.all([adminApi<{ registered: boolean }>("/api/admin/clock/device"), adminApi<{ employees: Employee[]; events: Ev[] }>("/api/admin/clock/employees"), adminApi<{ late: LateEntry[] }>("/api/admin/clock/today")]);
+    const [d, e, l, q] = await Promise.all([
+      adminApi<{ registered: boolean }>("/api/admin/clock/device"),
+      adminApi<{ employees: Employee[]; events: Ev[] }>("/api/admin/clock/employees"),
+      adminApi<{ late: LateEntry[] }>("/api/admin/clock/today"),
+      adminApi<{ pending: AdminRequest[]; recent: AdminRequest[] }>("/api/admin/clock/requests"),
+    ]);
     if (d.ok) setRegistered(d.registered);
     if (l.ok) setLate(l.late);
+    if (q.ok) setRequests({ pending: q.pending, recent: q.recent });
     if (e.ok) {
       setEmployees(e.employees);
       setEvents(e.events);
@@ -56,6 +64,14 @@ export function ClockAdmin() {
   }, [load]);
 
   const presence = useMemo(() => buildPresence(employees, now), [employees, now]);
+
+  async function decide(id: string, decision: "approve" | "reject", note?: string) {
+    setBusy(true);
+    const r = await adminApi<Record<string, never>>(`/api/admin/clock/requests/${id}`, { method: "PATCH", body: { decision, note } });
+    setBusy(false);
+    setNotice(r.ok ? { tone: "ok", text: decision === "approve" ? "승인했습니다. 그날의 주간 근무표에 반영됐습니다." : "반려했습니다." } : { tone: "error", text: r.error });
+    void load();
+  }
 
   async function device(method: "POST" | "DELETE") {
     setBusy(true);
@@ -100,7 +116,7 @@ export function ClockAdmin() {
 
       {notice ? <Notice tone={notice.tone}>{notice.text}</Notice> : null}
 
-      <div className="grid gap-4 sm:grid-cols-2" aria-label="오늘 근무 현황">
+      <div className="grid gap-4 sm:grid-cols-3" aria-label="오늘 근무 현황">
         <div className="rounded-xl border border-secondary bg-white p-5 shadow-sm">
           <p className="text-sm text-muted">근무 중</p>
           <p className="mt-1 text-3xl font-bold tabular-nums text-foreground">{presence.working.length}명</p>
@@ -126,7 +142,14 @@ export function ClockAdmin() {
             <p className="mt-2 text-xs text-muted">약정 출근 시각보다 {LATE_GRACE_MIN}분 넘게 늦은 첫 출근만 셉니다.</p>
           )}
         </div>
+        <div className="rounded-xl border border-secondary bg-white p-5 shadow-sm">
+          <p className="text-sm text-muted">승인 대기</p>
+          <p className={`mt-1 text-3xl font-bold tabular-nums ${requests && requests.pending.length > 0 ? "text-amber-700" : "text-foreground"}`}>{requests === null ? "-" : `${requests.pending.length}건`}</p>
+          <p className="mt-2 text-xs text-muted">직원이 신청한 휴가·근무 시간 변경입니다. 아래에서 승인하세요.</p>
+        </div>
       </div>
+
+      {requests ? <ScheduleRequestsPanel pending={requests.pending} recent={requests.recent} busy={busy} onDecide={decide} /> : null}
 
       <div className="flex flex-wrap gap-2">
         <Link href="/admin/clock/schedule" className={btnOutline}>

@@ -4,6 +4,8 @@ import { lateOnDate } from "../clock-late";
 import { fetchWindow, hhmm, isMonth, kst, monthRange, parseKstLocal } from "../clock-sheet";
 import { getAuthConfig, readCookie } from "./auth";
 import { loadSettings, newId } from "./service";
+import { monthsTouched } from "../month-lock";
+import { lockedResponse } from "./month-lock-guard";
 import { monthOverrides } from "./weekly";
 import { isOwnerSigned } from "./status";
 import type { ContractConfig } from "../types";
@@ -221,7 +223,7 @@ export async function sheetData(store: ContractStore, submissionId: string, mont
   const r = monthRange(month);
   const [events, audit, ov] = await Promise.all([store.listClockEvents({ submissionId, from: win.from, to: win.to }), store.listClockAudit({ submissionId, from: r.from, to: r.to }), monthOverrides(store, month)]);
   const c = sub.configSnapshot;
-  return { status: 200, body: { ok: true, employee: { id: sub.id, name: sub.name }, biz: c.biz, config: sheetConfigOf(c, ov.of(submissionId)), events, audit, month } };
+  return { status: 200, body: { ok: true, employee: { id: sub.id, name: sub.name }, biz: c.biz, config: sheetConfigOf(c, ov.of(submissionId)), events, audit, month, locked: (await store.getMonthLock(month)).locked } };
 }
 
 /** 기록부 계산에 필요한 계약 항목만 추린다(서명·연락처·주소 등은 내보내지 않는다). */
@@ -258,7 +260,7 @@ export async function summaryData(store: ContractStore, month: string): Promise<
   const employees = confirmed(subs)
     .filter((s) => hasPin.has(s.id) || byId.has(s.id))
     .map((s) => ({ id: s.id, name: s.name, config: sheetConfigOf(s.configSnapshot, ov.of(s.id)), events: byId.get(s.id) ?? [] }));
-  return { status: 200, body: { ok: true, month, biz: settings.company.biz, employees } };
+  return { status: 200, body: { ok: true, month, biz: settings.company.biz, employees, locked: (await store.getMonthLock(month)).locked } };
 }
 
 /** 관리자가 빠진 출퇴근 기록을 직접 넣는다. 사유가 필수이고 이력이 남는다. */
@@ -273,6 +275,8 @@ export async function addEvent(store: ContractStore, input: unknown, now: Date =
   if (Date.parse(at) > now.getTime() + FUTURE_SLACK_MS) return { status: 400, body: { ok: false, error: "미래 시각은 입력할 수 없습니다." } };
   const sub = await store.getSubmission(submissionId);
   if (!sub || !isOwnerSigned(sub)) return { status: 404, body: { ok: false, error: "확정된 계약의 직원을 찾을 수 없습니다." } };
+  const locked = await lockedResponse(store, monthsTouched(at, kind));
+  if (locked) return locked;
   const bad = sequenceError(await store.listClockEvents({ submissionId }), kind, at);
   if (bad) return { status: 400, body: { ok: false, code: "sequence", error: bad } };
   const rec: ClockEventRecord = { id: newId(), submissionId, kind, at, source: "admin", note: reason };
@@ -300,6 +304,8 @@ export async function editEvent(store: ContractStore, eventId: string, input: un
   if (patch.kind === undefined && patch.at === undefined) return { status: 400, body: { ok: false, error: "바꿀 내용이 없습니다." } };
   const before = await store.getClockEvent(eventId);
   if (!before) return { status: 404, body: { ok: false, error: "기록을 찾을 수 없습니다." } };
+  const locked = await lockedResponse(store, [...monthsTouched(before.at, before.kind), ...monthsTouched(patch.at ?? before.at, patch.kind ?? before.kind)]);
+  if (locked) return locked;
   const others = (await store.listClockEvents({ submissionId: before.submissionId })).filter((e) => e.id !== eventId);
   const bad = sequenceError(others, patch.kind ?? before.kind, patch.at ?? before.at);
   if (bad) return { status: 400, body: { ok: false, code: "sequence", error: bad } };
@@ -314,6 +320,10 @@ export async function removeEvent(store: ContractStore, eventId: string, input: 
   const reason = reasonOf(typeof input === "object" && input !== null ? (input as Record<string, unknown>).reason : "");
   if (!reason) return { status: 400, body: { ok: false, error: "삭제 사유를 입력해 주세요." } };
   const before = await store.getClockEvent(eventId);
+  if (before) {
+    const locked = await lockedResponse(store, monthsTouched(before.at, before.kind));
+    if (locked) return locked;
+  }
   if (!before || !(await store.deleteClockEvent(eventId))) return { status: 404, body: { ok: false, error: "기록을 찾을 수 없습니다." } };
   await store.insertClockAudit({ id: newId(), eventId, submissionId: before.submissionId, action: "delete", before: snap(before), after: null, reason, at: now.toISOString() });
   return { status: 200, body: { ok: true } };

@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { adminApi } from "@/lib/contract/client/api";
 import { buildPresence, fmtElapsed, newDevicePunches, type PunchEvent } from "@/lib/contract/clock-presence";
+import type { LateEntry } from "@/lib/contract/clock-late";
+import { fmtMin, LATE_GRACE_MIN } from "@/lib/contract/clock-sheet";
 import { fmtClockDateTime, fmtClockTime } from "@/lib/contract/client/clock-format";
 import { Badge, btnDanger, btnOutline, btnPrimary, inputCls, Notice, Panel } from "./ui";
 import { ClockGeoPanel } from "./ClockGeoPanel";
@@ -24,10 +26,12 @@ export function ClockAdmin() {
   const [busy, setBusy] = useState(false);
   const seenRef = useRef<Set<string> | null>(null);
   const [punchPopups, setPunchPopups] = useState<PunchEvent[]>([]);
+  const [late, setLate] = useState<LateEntry[] | null>(null);
 
   const load = useCallback(async () => {
-    const [d, e] = await Promise.all([adminApi<{ registered: boolean }>("/api/admin/clock/device"), adminApi<{ employees: Employee[]; events: Ev[] }>("/api/admin/clock/employees")]);
+    const [d, e, l] = await Promise.all([adminApi<{ registered: boolean }>("/api/admin/clock/device"), adminApi<{ employees: Employee[]; events: Ev[] }>("/api/admin/clock/employees"), adminApi<{ late: LateEntry[] }>("/api/admin/clock/today")]);
     if (d.ok) setRegistered(d.registered);
+    if (l.ok) setLate(l.late);
     if (e.ok) {
       setEmployees(e.employees);
       setEvents(e.events);
@@ -95,6 +99,34 @@ export function ClockAdmin() {
       </div>
 
       {notice ? <Notice tone={notice.tone}>{notice.text}</Notice> : null}
+
+      <div className="grid gap-4 sm:grid-cols-2" aria-label="오늘 근무 현황">
+        <div className="rounded-xl border border-secondary bg-white p-5 shadow-sm">
+          <p className="text-sm text-muted">근무 중</p>
+          <p className="mt-1 text-3xl font-bold tabular-nums text-foreground">{presence.working.length}명</p>
+          <p className="mt-2 text-xs text-muted">출퇴근 가능 {presence.total}명 중</p>
+        </div>
+        <div className="rounded-xl border border-secondary bg-white p-5 shadow-sm">
+          <p className="text-sm text-muted">오늘 지각</p>
+          <p className={`mt-1 text-3xl font-bold tabular-nums ${late && late.length > 0 ? "text-red-700" : "text-foreground"}`}>{late === null ? "-" : `${late.length}명`}</p>
+          {late && late.length > 0 ? (
+            <ul className="mt-2 space-y-0.5 text-sm text-foreground">
+              {late.map((l) => (
+                <li key={l.id}>
+                  <Link href={`/admin/clock/sheet?id=${l.id}`} className="font-semibold text-primary underline underline-offset-2">
+                    {l.name}
+                  </Link>{" "}
+                  <span className="text-muted tabular-nums">
+                    {fmtClockTime(l.inAt)} 출근 · {fmtMin(l.lateMin)} 늦음
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-2 text-xs text-muted">약정 출근 시각보다 {LATE_GRACE_MIN}분 넘게 늦은 첫 출근만 셉니다.</p>
+          )}
+        </div>
+      </div>
 
       <div>
         <Link href="/admin/clock/summary" className={btnOutline}>

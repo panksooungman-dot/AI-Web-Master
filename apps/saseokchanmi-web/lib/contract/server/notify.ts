@@ -1,5 +1,6 @@
 import { createHmac, randomBytes } from "node:crypto";
 import { SITE_URL } from "@/lib/site-config";
+import { DAYS } from "../defaults";
 
 /**
  * 근로자가 계약서에 서명·제출하면 사업주에게 알린다(Slack, SOLAPI 문자).
@@ -76,6 +77,27 @@ export async function notifyOwner(text: string, env: Env = process.env, fetchFn:
   if (env.SOLAPI_API_KEY && env.SOLAPI_API_SECRET && env.SOLAPI_FROM && env.SOLAPI_TO) jobs.push(sendSolapi(env, text, fetchFn));
   return Promise.all(jobs);
 }
+
+export interface RequestNotice {
+  name: string;
+  kind: "leave" | "change";
+  /** 신청한 날짜 "YYYY-MM-DD" */
+  date: string;
+  /** 근무 시간 변경일 때 새 근무 시간 */
+  s: string;
+  e: string;
+}
+
+/** 직원 신청 알림 글. 직원 이름·종류·날짜(·새 근무 시간)만 넣는다(사유 같은 자유 입력은 문자에 남기지 않는다). */
+export function buildRequestMessage(n: RequestNotice, link = `${SITE_URL}/admin/clock`): string {
+  const dow = DAYS[(new Date(`${n.date}T00:00:00Z`).getUTCDay() + 6) % 7];
+  const day = `${Number(n.date.slice(5, 7))}/${Number(n.date.slice(8))} ${dow}`;
+  const what = n.kind === "leave" ? `휴가를 신청했습니다. (${day})` : `근무 시간 변경을 신청했습니다. (${day} ${n.s}~${n.e})`;
+  return `[사색찬미] ${safeName(n.name)}님이 ${what}\n승인해 주세요.\n${link}`;
+}
+
+/** 직원 신청 알림. */
+export const notifyRequest = (n: RequestNotice, env: Env = process.env, fetchFn: typeof fetch = fetch): Promise<NotifyResult[]> => notifyOwner(buildRequestMessage(n), env, fetchFn);
 
 /** 서명 제출 알림. */
 export const notifySubmission = (name: string, env: Env = process.env, fetchFn: typeof fetch = fetch): Promise<NotifyResult[]> => notifyOwner(buildMessage(name), env, fetchFn);

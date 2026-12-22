@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { buildMessage, notifySubmission, safeName, solapiAuthHeader } from "@/lib/contract/server/notify";
+import { buildMessage, buildRequestMessage, notifyRequest, notifySubmission, safeName, solapiAuthHeader } from "@/lib/contract/server/notify";
 
 const ok = () => new Response("ok", { status: 200 });
 
@@ -77,5 +77,27 @@ describe("서명 제출 알림", () => {
     expect(await notifySubmission("홍길동", { SLACK_WEBHOOK_URL: "https://hooks.slack.com/services/T/B/X" }, f as unknown as typeof fetch)).toEqual([
       { channel: "slack", ok: false, error: "HTTP 404" },
     ]);
+  });
+});
+
+describe("직원 신청 알림", () => {
+  const leave = { name: "홍길동", kind: "leave" as const, date: "2026-12-28", s: "", e: "" };
+  const change = { name: "홍길동", kind: "change" as const, date: "2026-12-30", s: "12:00", e: "20:00" };
+
+  it("글에는 이름·종류·날짜(·새 근무 시간)와 승인 화면 링크만 들어간다", () => {
+    const a = buildRequestMessage(leave);
+    expect(a).toContain("홍길동님이 휴가를 신청했습니다. (12/28 월)");
+    expect(a).toContain("/admin/clock");
+    expect(buildRequestMessage(change)).toContain("근무 시간 변경을 신청했습니다. (12/30 수 12:00~20:00)");
+    expect(buildRequestMessage({ ...leave, name: "<!here> *가*" })).not.toMatch(/[<>*]/);
+  });
+
+  it("환경변수가 없으면 보내지 않고, Slack이 있으면 그 글을 보낸다", async () => {
+    const f = vi.fn(ok);
+    expect(await notifyRequest(leave, {}, f as unknown as typeof fetch)).toEqual([]);
+    expect(f).not.toHaveBeenCalled();
+    const r = await notifyRequest(change, { SLACK_WEBHOOK_URL: "https://hooks.slack.com/services/T/B/X" }, f as unknown as typeof fetch);
+    expect(r).toEqual([{ channel: "slack", ok: true }]);
+    expect(JSON.parse(String((f.mock.calls[0] as unknown as [string, RequestInit])[1].body)).text).toContain("12:00~20:00");
   });
 });

@@ -2,6 +2,7 @@ import { kst, scheduleTextOn } from "../clock-sheet";
 import { applyRequest, MAX_PENDING, parseRequestInput, type RequestStatus, type ScheduleRequest } from "../requests";
 import { mondayOf, overridesOf } from "../weekly";
 import { sheetConfigOf } from "./clock";
+import type { RequestNotice } from "./notify";
 import { verifyEmployeePin, type PayslipViewResult } from "./payslip-view";
 import { newId } from "./service";
 import { isOwnerSigned } from "./status";
@@ -25,7 +26,7 @@ function publicRequest(r: ScheduleRequest) {
 }
 
 /** 직원 본인의 신청 조회·신청·취소. `input.action`은 "list" | "create" | "cancel". */
-export async function employeeRequests(store: ContractStore, input: unknown, now: Date = new Date()): Promise<RequestResult> {
+export async function employeeRequests(store: ContractStore, input: unknown, now: Date = new Date(), onCreated?: (n: RequestNotice) => Promise<void>): Promise<RequestResult> {
   const b = typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
   const v = await verifyEmployeePin(store, b, now);
   if (!v.ok) return v.res;
@@ -40,6 +41,12 @@ export async function employeeRequests(store: ContractStore, input: unknown, now
     if (pending.length >= MAX_PENDING) return { status: 400, body: { ok: false, error: `대기 중인 신청이 ${MAX_PENDING}건입니다. 처리된 뒤에 다시 신청해 주세요.` } };
     if (pending.some((r) => r.kind === parsed.value.kind && r.date === parsed.value.date)) return { status: 409, body: { ok: false, error: "같은 날짜에 같은 종류의 신청이 이미 대기 중입니다." } };
     await store.insertRequest({ id: newId(), submissionId: id, ...parsed.value, status: "pending", createdAt: now.toISOString(), decidedAt: null, decisionNote: "" });
+    // 신청은 이미 저장됐다. 사장님 알림이 실패해도 신청 결과에는 영향이 없다.
+    try {
+      await onCreated?.({ name: v.sub.name, kind: parsed.value.kind, date: parsed.value.date, s: parsed.value.s, e: parsed.value.e });
+    } catch {
+      /* 알림 실패는 무시 */
+    }
     return { status: 201, body: { ok: true, requests: await list() } };
   }
 

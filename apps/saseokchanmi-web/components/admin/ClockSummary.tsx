@@ -34,6 +34,7 @@ export function ClockSummary({ initialMonth }: { initialMonth?: string }) {
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [today] = useState(() => toKstLocal(new Date().toISOString()).slice(0, 10));
 
   const load = useCallback(async () => {
     if (!isMonth(month)) return;
@@ -53,7 +54,7 @@ export function ClockSummary({ initialMonth }: { initialMonth?: string }) {
   }, [load]);
 
   const summary = useMemo(() => (data ? buildSummary({ month: data.month, employees: data.employees, deductBreak: deduct }) : null), [data, deduct]);
-  const calendar = useMemo(() => (data ? buildCalendar({ month: data.month, employees: data.employees, deductBreak: deduct }) : null), [data, deduct]);
+  const calendar = useMemo(() => (data ? buildCalendar({ month: data.month, employees: data.employees, deductBreak: deduct, today }) : null), [data, deduct, today]);
   const html = useMemo(() => (data && summary ? summaryHTML(summary, { biz: data.biz, deductBreak: deduct }) : ""), [data, summary, deduct]);
 
   async function exportFile(kind: "pdf" | "png" | "csv") {

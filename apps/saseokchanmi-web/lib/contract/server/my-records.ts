@@ -1,6 +1,7 @@
 import { fetchWindow, isMonth, kst, MAX_RECORD_MONTHS, type SheetEvent } from "../clock-sheet";
 import { sheetConfigOf } from "./clock";
 import { loadPayrollSettings } from "./payroll";
+import { monthOverrides } from "./weekly";
 import type { PayslipViewResult } from "./payslip-view";
 import { verifyEmployeePin } from "./payslip-view";
 import type { ContractStore } from "./store";
@@ -34,10 +35,10 @@ export async function employeeRecords(store: ContractStore, input: unknown, now:
   const { sub } = v;
 
   const win = fetchWindow(month);
-  const [raw, payroll] = await Promise.all([store.listClockEvents({ submissionId: sub.id, from: win.from, to: win.to }), loadPayrollSettings(store)]);
+  const [raw, payroll, ov] = await Promise.all([store.listClockEvents({ submissionId: sub.id, from: win.from, to: win.to }), loadPayrollSettings(store), monthOverrides(store, month)]);
   const events: SheetEvent[] = raw.map((e) => ({ id: e.id, kind: e.kind, at: e.at, source: e.source, note: "" }));
   return {
     status: 200,
-    body: { ok: true, name: sub.name, month, config: sheetConfigOf(sub.configSnapshot), events, deductBreak: payroll.deductBreak },
+    body: { ok: true, name: sub.name, month, config: sheetConfigOf(sub.configSnapshot, ov.of(sub.id)), events, deductBreak: payroll.deductBreak },
   };
 }

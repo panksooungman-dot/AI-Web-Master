@@ -6,9 +6,11 @@ import { computeSeverance, isYmd as isYmdStr, monthDays, severanceMonths, tenure
 import { payrollChecklist, type CheckFacts } from "../payroll-checklist";
 import { leaveOverviewOf, type LeaveOverview } from "../leave-overview";
 import { loadSettings, newId } from "./service";
+import { monthOverrides } from "./weekly";
 import { statutoryRatesFor } from "../statutory-rates";
 import { isOwnerSigned } from "./status";
 import type { ContractConfig } from "../types";
+import type { DayCell } from "../weekly";
 import type { ClockEventRecord, ContractStore, PayrollSettingsRecord, PayslipRecord, SubmissionRecord } from "./store";
 
 /**
@@ -139,8 +141,9 @@ export function parsePayrollInput(body: unknown): { ok: true; value: PayrollInpu
 }
 
 /** 계약서에서 급여 계산에 필요한 항목만 추린다(서명·연락처·주소는 내보내지 않는다). */
-export function payrollConfigOf(c: ContractConfig): PayrollConfig {
+export function payrollConfigOf(c: ContractConfig, overrides?: Record<string, DayCell>): PayrollConfig {
   return {
+    ...(overrides && Object.keys(overrides).length ? { overrides } : {}),
     type: c.type, wageType: c.wageType, wage: c.wage, start: c.start, useSched: c.useSched, sched: c.sched,
     workS: c.workS, workE: c.workE, brkS: c.brkS, brkE: c.brkE, days: c.days,
     holiday: c.holiday, basePay: c.basePay, allow: c.allow, ins: c.ins, payDay: c.payDay,
@@ -174,7 +177,7 @@ export async function payrollEmployee(store: ContractStore, id: string, month: s
   if (!isMonth(month)) return { status: 400, body: { ok: false, error: "월은 YYYY-MM 형식이어야 합니다." } };
   const sub = await store.getSubmission(id);
   if (!sub || !isOwnerSigned(sub)) return { status: 404, body: { ok: false, error: "확정된 계약의 직원을 찾을 수 없습니다." } };
-  const [settings, payroll, events, payslip] = await Promise.all([loadSettings(store, `${month}-01`), loadPayrollSettings(store), windowEvents(store, month, id), store.getPayslip(id, month)]);
+  const [settings, payroll, events, payslip, ov] = await Promise.all([loadSettings(store, `${month}-01`), loadPayrollSettings(store), windowEvents(store, month, id), store.getPayslip(id, month), monthOverrides(store, month)]);
   return {
     status: 200,
     body: {
@@ -185,7 +188,7 @@ export async function payrollEmployee(store: ContractStore, id: string, month: s
       owner: settings.company.owner,
       bizNo: settings.company.bizNo ?? "",
       minWage: settings.minWage,
-      config: payrollConfigOf(sub.configSnapshot),
+      config: payrollConfigOf(sub.configSnapshot, ov.of(sub.id)),
       defaultPayDate: defaultPayDate(month, sub.configSnapshot.payDay),
       rates: effectiveRates(payroll, month).rates,
       deductBreak: payroll.deductBreak,
@@ -308,8 +311,8 @@ export async function recordAbsenceNotice(store: ContractStore, id: string, mont
 export async function absenceDatesOf(store: ContractStore, id: string, month: string): Promise<{ name: string; phone: string; dates: string[] } | null> {
   const sub = await store.getSubmission(id);
   if (!sub || !isOwnerSigned(sub)) return null;
-  const [settings, payroll, events] = await Promise.all([loadSettings(store, `${month}-01`), loadPayrollSettings(store), windowEvents(store, month, id)]);
-  const st = computePayroll({ month, events, config: payrollConfigOf(sub.configSnapshot), deductBreak: payroll.deductBreak, premiumPay: payroll.premiumPay === true, premiumRate: payroll.premiumRate, absenceDeduct: payroll.absenceDeduct === true, leaveDates: registeredLeave(payroll, id, month), incomeTaxRate: incomeTaxRateOf(payroll, id), today: todayKst(), minWage: settings.minWage, rates: effectiveRates(payroll, month).rates, input: emptyInput() });
+  const [settings, payroll, events, ov] = await Promise.all([loadSettings(store, `${month}-01`), loadPayrollSettings(store), windowEvents(store, month, id), monthOverrides(store, month)]);
+  const st = computePayroll({ month, events, config: payrollConfigOf(sub.configSnapshot, ov.of(sub.id)), deductBreak: payroll.deductBreak, premiumPay: payroll.premiumPay === true, premiumRate: payroll.premiumRate, absenceDeduct: payroll.absenceDeduct === true, leaveDates: registeredLeave(payroll, id, month), incomeTaxRate: incomeTaxRateOf(payroll, id), today: todayKst(), minWage: settings.minWage, rates: effectiveRates(payroll, month).rates, input: emptyInput() });
   return { name: sub.name, phone: sub.phone, dates: (st.absence?.days ?? []).filter((d) => !d.leave && !d.registered).map((d) => d.date) };
 }
 
@@ -321,7 +324,7 @@ function absenceAmount(st: PayStatement): number {
 /** 이 달 전 직원 급여 현황: 확정된 직원은 확정 금액, 나머지는 기본 입력으로 계산한 예상 금액. */
 export async function payrollOverview(store: ContractStore, month: string): Promise<PayrollResult> {
   if (!isMonth(month)) return { status: 400, body: { ok: false, error: "월은 YYYY-MM 형식이어야 합니다." } };
-  const [subs, settings, payroll, payslips, events] = await Promise.all([store.listSubmissions(), loadSettings(store, `${month}-01`), loadPayrollSettings(store), store.listPayslips({ month }), windowEvents(store, month)]);
+  const [subs, settings, payroll, payslips, events, ov] = await Promise.all([store.listSubmissions(), loadSettings(store, `${month}-01`), loadPayrollSettings(store), store.listPayslips({ month }), windowEvents(store, month), monthOverrides(store, month)]);
   const bySub = new Map<string, ClockEventRecord[]>();
   for (const e of events) bySub.set(e.submissionId, [...(bySub.get(e.submissionId) ?? []), e]);
   const slip = new Map(payslips.map((p) => [p.submissionId, p]));
@@ -331,7 +334,7 @@ export async function payrollOverview(store: ContractStore, month: string): Prom
   const rows: OverviewRow[] = confirmedSubs(subs)
     .map((s) => {
       const p = slip.get(s.id) ?? null;
-      const cfg = payrollConfigOf(s.configSnapshot);
+      const cfg = payrollConfigOf(s.configSnapshot, ov.of(s.id));
       const leaving = cfg.termType === "fixed" && isYmdStr(cfg.end) && isYmdStr(cfg.start) && cfg.end.startsWith(`${month}-`) && cfg.end >= cfg.start ? { lastDay: cfg.end, tenureDays: tenureDaysOf(cfg.start, cfg.end) } : null;
       const belowMinWage = cfg.wageType !== "월급" && num(cfg.wage) > 0 && settings.minWage > 0 && num(cfg.wage) < settings.minWage;
       if (p) {
@@ -339,9 +342,9 @@ export async function payrollOverview(store: ContractStore, month: string): Prom
         facts.push({ id: s.id, name: s.name, status: "confirmed", blocking: 0, absent: 0, payDate: p.payDate, paidOn: p.paidOn ?? "", noPayDay: false, belowMinWage, leaving });
         return { id: s.id, name: s.name, status: "confirmed" as const, gross: p.statement.gross, net: p.statement.net, blocking: 0, revision: p.revision, payDate: p.payDate, paidOn: p.paidOn ?? "", payslip: p };
       }
-      const st = computePayroll({ month, events: bySub.get(s.id) ?? [], config: payrollConfigOf(s.configSnapshot), deductBreak: payroll.deductBreak, premiumPay: payroll.premiumPay === true, premiumRate: payroll.premiumRate, absenceDeduct: payroll.absenceDeduct === true, leaveDates: registeredLeave(payroll, s.id, month), incomeTaxRate: incomeTaxRateOf(payroll, s.id), today: todayKst(), minWage: settings.minWage, rates: eff.rates, input: emptyInput() });
+      const st = computePayroll({ month, events: bySub.get(s.id) ?? [], config: cfg, deductBreak: payroll.deductBreak, premiumPay: payroll.premiumPay === true, premiumRate: payroll.premiumRate, absenceDeduct: payroll.absenceDeduct === true, leaveDates: registeredLeave(payroll, s.id, month), incomeTaxRate: incomeTaxRateOf(payroll, s.id), today: todayKst(), minWage: settings.minWage, rates: eff.rates, input: emptyInput() });
       // 결근 공제가 꺼져 있어도 켜면 얼마가 빠지는지 보여 주려고, 후보가 있을 때만 켠 상태로 한 번 더 계산한다.
-      const preview = st.absence?.on || !(st.absence?.days ?? []).some((d) => !d.leave && !d.registered) ? st : computePayroll({ month, events: bySub.get(s.id) ?? [], config: payrollConfigOf(s.configSnapshot), deductBreak: payroll.deductBreak, premiumPay: payroll.premiumPay === true, premiumRate: payroll.premiumRate, absenceDeduct: true, leaveDates: registeredLeave(payroll, s.id, month), incomeTaxRate: incomeTaxRateOf(payroll, s.id), today: todayKst(), minWage: settings.minWage, rates: eff.rates, input: emptyInput() });
+      const preview = st.absence?.on || !(st.absence?.days ?? []).some((d) => !d.leave && !d.registered) ? st : computePayroll({ month, events: bySub.get(s.id) ?? [], config: cfg, deductBreak: payroll.deductBreak, premiumPay: payroll.premiumPay === true, premiumRate: payroll.premiumRate, absenceDeduct: true, leaveDates: registeredLeave(payroll, s.id, month), incomeTaxRate: incomeTaxRateOf(payroll, s.id), today: todayKst(), minWage: settings.minWage, rates: eff.rates, input: emptyInput() });
       leaveInfo[s.id] = leaveOverviewOf(cfg, registeredLeave(payroll, s.id, month), st.absence?.days, absenceAmount(preview), absenceNoticeOf(payroll, s.id, month));
       facts.push({ id: s.id, name: s.name, status: "draft", blocking: st.blocking.length, absent: (st.absence?.days ?? []).filter((d) => !d.leave && !d.registered).length, payDate: "", paidOn: "", noPayDay: !defaultPayDate(month, s.configSnapshot.payDay), belowMinWage, leaving });
       return { id: s.id, name: s.name, status: "draft" as const, gross: st.gross, net: st.net, blocking: st.blocking.length, revision: 0, payDate: "", paidOn: "", payslip: null };
@@ -405,8 +408,8 @@ export async function confirmPayslip(store: ContractStore, body: unknown, now: D
 
   const sub = await store.getSubmission(id);
   if (!sub || !isOwnerSigned(sub)) return { status: 404, body: { ok: false, error: "확정된 계약의 직원을 찾을 수 없습니다." } };
-  const [settings, payroll, events, existing] = await Promise.all([loadSettings(store, `${month}-01`), loadPayrollSettings(store), windowEvents(store, month, id), store.getPayslip(id, month)]);
-  const statement: PayStatement = computePayroll({ month, events, config: payrollConfigOf(sub.configSnapshot), deductBreak: payroll.deductBreak, premiumPay: payroll.premiumPay === true, premiumRate: payroll.premiumRate, absenceDeduct: payroll.absenceDeduct === true, leaveDates: registeredLeave(payroll, id, month), incomeTaxRate: incomeTaxRateOf(payroll, id), today: todayKst(), minWage: settings.minWage, rates: effectiveRates(payroll, month).rates, input });
+  const [settings, payroll, events, existing, ov] = await Promise.all([loadSettings(store, `${month}-01`), loadPayrollSettings(store), windowEvents(store, month, id), store.getPayslip(id, month), monthOverrides(store, month)]);
+  const statement: PayStatement = computePayroll({ month, events, config: payrollConfigOf(sub.configSnapshot, ov.of(sub.id)), deductBreak: payroll.deductBreak, premiumPay: payroll.premiumPay === true, premiumRate: payroll.premiumRate, absenceDeduct: payroll.absenceDeduct === true, leaveDates: registeredLeave(payroll, id, month), incomeTaxRate: incomeTaxRateOf(payroll, id), today: todayKst(), minWage: settings.minWage, rates: effectiveRates(payroll, month).rates, input });
   if (statement.errors.length) return { status: 400, body: { ok: false, error: statement.errors[0] } };
   if (!canConfirm(statement, input)) return { status: 409, body: { ok: false, code: "needs_ack", error: "확인이 필요한 항목이 있습니다. 내용을 확인한 뒤 '확인했습니다'에 체크하고 다시 확정해 주세요.", blocking: statement.blocking } };
 
@@ -451,7 +454,7 @@ export async function severanceEstimate(store: ContractStore, id: string, date: 
       continue;
     }
     const events = await windowEvents(store, month, id);
-    const st = computePayroll({ month, events, config, deductBreak: payroll.deductBreak, premiumPay: payroll.premiumPay === true, premiumRate: payroll.premiumRate, absenceDeduct: payroll.absenceDeduct === true, leaveDates: registeredLeave(payroll, id, month), incomeTaxRate: incomeTaxRateOf(payroll, id), today: todayKst(), minWage: minWageOf(month), rates: effectiveRates(payroll, month).rates, input: emptyInput() });
+    const st = computePayroll({ month, events, config: payrollConfigOf(sub.configSnapshot, (await monthOverrides(store, month)).of(id)), deductBreak: payroll.deductBreak, premiumPay: payroll.premiumPay === true, premiumRate: payroll.premiumRate, absenceDeduct: payroll.absenceDeduct === true, leaveDates: registeredLeave(payroll, id, month), incomeTaxRate: incomeTaxRateOf(payroll, id), today: todayKst(), minWage: minWageOf(month), rates: effectiveRates(payroll, month).rates, input: emptyInput() });
     months.push({ month, days: monthDays(month), gross: st.gross, workedMin: st.work.workedMin, source: "estimate" });
   }
   const result = computeSeverance({ start: config.start, lastDay, months, scheduledWeekHours: scheduledWeekHours(config) });

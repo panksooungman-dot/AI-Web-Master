@@ -1,5 +1,6 @@
 import type { PayrollInput, PayrollRates, PayStatement } from "../payroll";
 import type { ClockGeoSettings } from "../clock-geo";
+import type { WeekRecord } from "../weekly";
 import type { CompanySettings, ContractConfig, InsForm } from "../types";
 
 /** 계약 데이터 저장소 인터페이스. 지금은 파일/메모리 구현이 있고, 운영용(Neon) 구현은 다음 단계에서 같은 인터페이스로 추가한다. */
@@ -205,6 +206,10 @@ export interface ContractStore {
   /** 출근 위치 확인 설정. 한 번도 저장하지 않았으면 꺼진 기본값을 돌려준다. */
   getClockGeo(): Promise<ClockGeoSettings>;
   putClockGeo(rec: ClockGeoSettings): Promise<void>;
+
+  /** 주간 근무표. `week`는 그 주 월요일 "YYYY-MM-DD". 저장한 적이 없으면 빈 기록을 돌려준다. */
+  getWeek(week: string): Promise<WeekRecord>;
+  putWeek(rec: WeekRecord): Promise<void>;
 
   getAttempt(key: string): Promise<LoginAttempt | null>;
   putAttempt(a: LoginAttempt): Promise<void>;

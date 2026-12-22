@@ -223,6 +223,21 @@ export function storeSuite(name: string, make: () => Promise<ContractStore>) {
       expect(await store.getClockGeo()).toEqual({ ...on, enabled: false, updatedAt: "2026-12-21T02:00:00.000Z" });
     });
 
+    it("주간 근무표: 저장한 적 없는 주는 빈 기록이고, 저장한 값이 주별로 따로 돌아온다", async () => {
+      expect(await store.getWeek("2026-12-21")).toEqual({ week: "2026-12-21", cells: {}, presets: [], updatedAt: "" });
+      const rec = {
+        week: "2026-12-21",
+        cells: { a: { "2026-12-21": { t: "work" as const, s: "09:30", e: "18:00" }, "2026-12-22": { t: "off" as const } } },
+        presets: [{ s: "12:00", e: "20:00" }],
+        updatedAt: "2026-12-20T01:00:00.000Z",
+      };
+      await store.putWeek(rec);
+      expect(await store.getWeek("2026-12-21")).toEqual(rec);
+      expect((await store.getWeek("2026-12-28")).cells).toEqual({});
+      await store.putWeek({ ...rec, cells: {}, updatedAt: "2026-12-20T02:00:00.000Z" }); // 덮어쓰기
+      expect((await store.getWeek("2026-12-21")).cells).toEqual({});
+    });
+
     it("로그인 시도 기록: 저장·덮어쓰기·삭제, 큰 숫자(밀리초 시각)도 숫자로 돌아온다", async () => {
       expect(await store.getAttempt("login:k")).toBeNull();
       const a = { key: "login:k", count: 3, firstAt: 1_763_100_000_000, lockedUntil: 0 };

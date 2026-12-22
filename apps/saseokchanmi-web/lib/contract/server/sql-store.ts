@@ -1,4 +1,5 @@
 import { normalizeClockGeo } from "../clock-geo";
+import { normalizeWeek } from "../weekly";
 import { depositKey } from "../deposit";
 import type { ClockAuditRecord, ClockEventRecord, ClockPinRecord, ConfigRecord, ContractStore, DepositRecord, DepositSettings, LoginAttempt, PayrollSettingsRecord, PayslipRecord, SettingsRecord, SubmissionRecord } from "./store";
 
@@ -105,6 +106,11 @@ export const SCHEMA: readonly string[] = [
   )`,
   `CREATE TABLE IF NOT EXISTS clock_geo_setting (
     id integer PRIMARY KEY CHECK (id = 1),
+    data jsonb NOT NULL,
+    updated_at text NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS weekly_schedule (
+    week text PRIMARY KEY,
     data jsonb NOT NULL,
     updated_at text NOT NULL
   )`,
@@ -443,6 +449,19 @@ export function createSqlStore(run: SqlRunner): ContractStore {
         `INSERT INTO clock_geo_setting (id, data, updated_at) VALUES (1, $1::jsonb, $2)
          ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = EXCLUDED.updated_at`,
         [json({ enabled: v.enabled, lat: v.lat, lng: v.lng, radiusM: v.radiusM }), v.updatedAt],
+      );
+    },
+
+    getWeek: async (week) => {
+      const r = (await q("SELECT * FROM weekly_schedule WHERE week = $1", [week]))[0];
+      return normalizeWeek(r ? { ...parse<Record<string, unknown>>(r.data), updatedAt: String(r.updated_at) } : null, week);
+    },
+    putWeek: async (rec) => {
+      const v = normalizeWeek(rec, rec.week);
+      await q(
+        `INSERT INTO weekly_schedule (week, data, updated_at) VALUES ($1, $2::jsonb, $3)
+         ON CONFLICT (week) DO UPDATE SET data = EXCLUDED.data, updated_at = EXCLUDED.updated_at`,
+        [v.week, json({ cells: v.cells, presets: v.presets }), v.updatedAt],
       );
     },
 

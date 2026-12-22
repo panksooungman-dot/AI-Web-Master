@@ -26,6 +26,7 @@ export function ClockAdmin() {
   const [notice, setNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const seenRef = useRef<Set<string> | null>(null);
+  const seenReqRef = useRef<Set<string> | null>(null);
   const [punchPopups, setPunchPopups] = useState<PunchEvent[]>([]);
   const [late, setLate] = useState<LateEntry[] | null>(null);
   const [requests, setRequests] = useState<{ pending: AdminRequest[]; recent: AdminRequest[] } | null>(null);
@@ -39,7 +40,13 @@ export function ClockAdmin() {
     ]);
     if (d.ok) setRegistered(d.registered);
     if (l.ok) setLate(l.late);
-    if (q.ok) setRequests({ pending: q.pending, recent: q.recent });
+    if (q.ok) {
+      setRequests({ pending: q.pending, recent: q.recent });
+      // 이 화면을 열어 둔 동안 새 신청이 들어오면 안내한다(처음 불러올 때는 안내하지 않는다).
+      const fresh = seenReqRef.current ? q.pending.filter((r) => !seenReqRef.current!.has(r.id)) : [];
+      seenReqRef.current = new Set(q.pending.map((r) => r.id));
+      if (fresh.length) setNotice({ tone: "ok", text: `새 신청이 ${fresh.length}건 들어왔습니다: ${fresh.map((r) => r.name).join(", ")}. 아래 '직원 신청 승인'에서 처리해 주세요.` });
+    }
     if (e.ok) {
       setEmployees(e.employees);
       setEvents(e.events);

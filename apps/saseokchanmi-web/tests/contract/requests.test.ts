@@ -95,6 +95,23 @@ describe("직원 신청·관리자 승인", () => {
     expect((await call({ action: "create", kind: "leave", date: "2026-12-20" })).status).toBe(400);
   });
 
+  it("신청이 저장될 때만 사장님 알림을 보내고, 알림이 실패해도 신청은 저장된다", async () => {
+    const sent: { name: string; kind: string; date: string }[] = [];
+    const notify = async (n: { name: string; kind: string; date: string }) => void sent.push(n);
+    const go = (b: Record<string, unknown>) => employeeRequests(store, { id: "a", pin: "1234", ...b }, NOW, notify);
+    expect((await go({ action: "list" })).status).toBe(200);
+    expect((await go({ action: "create", kind: "leave", date: "2026-11-03" })).status).toBe(400); // 지난 날짜
+    expect((await go({ action: "create", kind: "leave", date: "2026-11-10" })).status).toBe(201);
+    expect((await go({ action: "create", kind: "leave", date: "2026-11-10" })).status).toBe(409); // 중복
+    expect((await employeeRequests(store, { id: "a", pin: "0000", action: "create", kind: "leave", date: "2026-11-12" }, NOW, notify)).status).toBe(401);
+    expect(sent).toEqual([{ name: "홍길동", kind: "leave", date: "2026-11-10", s: "", e: "" }]);
+    const boom = async () => {
+      throw new Error("slack down");
+    };
+    expect((await employeeRequests(store, { id: "a", pin: "1234", action: "create", kind: "leave", date: "2026-11-13" }, NOW, boom)).status).toBe(201);
+    expect(await store.listRequests({ submissionId: "a" })).toHaveLength(2);
+  });
+
   it("대기 중인 신청만 본인이 취소할 수 있고, 다른 직원의 신청은 취소할 수 없다", async () => {
     const created = (await call({ action: "create", kind: "leave", date: "2026-11-10" })).body.requests as { id: string }[];
     const id = created[0].id;

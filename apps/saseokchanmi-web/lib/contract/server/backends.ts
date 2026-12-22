@@ -3,6 +3,7 @@ import path from "node:path";
 import { normalizeClockGeo, type ClockGeoSettings } from "../clock-geo";
 import { normalizeRequest, type ScheduleRequest } from "../requests";
 import { normalizeMonthLock, type MonthLock } from "../month-lock";
+import { compareReservations, normalizeReservation, type Reservation } from "../reservation";
 import { normalizeWeek, type WeekRecord } from "../weekly";
 import { depositKey } from "../deposit";
 import type { ClockAuditRecord, ClockEventRecord, ClockPinRecord, ConfigRecord, ContractStore, DepositRecord, DepositSettings, LoginAttempt, PayrollSettingsRecord, PayslipRecord, SettingsRecord, SubmissionRecord } from "./store";
@@ -32,6 +33,8 @@ export interface DbShape {
   weeks?: Record<string, WeekRecord>;
   /** 월 마감. 키는 "YYYY-MM". 오래된 저장 파일에는 없을 수 있다. */
   monthLocks?: Record<string, MonthLock>;
+  /** 예약. 키는 예약 id. 오래된 저장 파일에는 없을 수 있다. */
+  reservations?: Record<string, Reservation>;
   /** 직원 신청. 키는 신청 id. 오래된 저장 파일에는 없을 수 있다. */
   requests?: Record<string, ScheduleRequest>;
 }
@@ -233,6 +236,25 @@ export function createStore(backend: Backend): ContractStore {
     getMonthLock: (month) => read((db) => normalizeMonthLock(db.monthLocks?.[month], month)),
     putMonthLock: (rec) => mutate((db) => void (db.monthLocks = { ...(db.monthLocks ?? {}), [rec.month]: normalizeMonthLock(rec, rec.month) })),
     listMonthLocks: () => read((db) => Object.keys(db.monthLocks ?? {}).sort().map((m) => normalizeMonthLock(db.monthLocks?.[m], m))),
+
+    insertReservation: (rec) => mutate((db) => void (db.reservations = { ...(db.reservations ?? {}), [rec.id]: rec })),
+    getReservation: (id) => read((db) => normalizeReservation(db.reservations?.[id])),
+    updateReservation: (rec) => mutate((db) => void (db.reservations = { ...(db.reservations ?? {}), [rec.id]: rec })),
+    deleteReservation: (id) =>
+      mutate((db) => {
+        if (!db.reservations?.[id]) return false;
+        const rest = { ...db.reservations };
+        delete rest[id];
+        db.reservations = rest;
+        return true;
+      }),
+    listReservations: (opts = {}) =>
+      read((db) =>
+        Object.values(db.reservations ?? {})
+          .map((r) => normalizeReservation(r))
+          .filter((r): r is Reservation => r !== null && (!opts.status || r.status === opts.status))
+          .sort(compareReservations),
+      ),
 
     insertRequest: (rec) => mutate((db) => void (db.requests = { ...(db.requests ?? {}), [rec.id]: rec })),
     getRequest: (id) => read((db) => normalizeRequest(db.requests?.[id])),

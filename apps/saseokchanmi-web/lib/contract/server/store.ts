@@ -2,6 +2,7 @@ import type { PayrollInput, PayrollRates, PayStatement } from "../payroll";
 import type { ClockGeoSettings } from "../clock-geo";
 import type { RequestStatus, ScheduleRequest } from "../requests";
 import type { MonthLock } from "../month-lock";
+import type { Reservation, ReservationStatus } from "../reservation";
 import type { WeekRecord } from "../weekly";
 import type { CompanySettings, ContractConfig, InsForm } from "../types";
 
@@ -217,6 +218,13 @@ export interface ContractStore {
   getMonthLock(month: string): Promise<MonthLock>;
   putMonthLock(rec: MonthLock): Promise<void>;
   listMonthLocks(): Promise<MonthLock[]>;
+
+  /** 예약(통화 요약 등으로 정리한 예약 문의·확정). 목록은 날짜·시간 순(날짜 없는 것은 뒤)이다. */
+  insertReservation(rec: Reservation): Promise<void>;
+  getReservation(id: string): Promise<Reservation | null>;
+  updateReservation(rec: Reservation): Promise<void>;
+  deleteReservation(id: string): Promise<boolean>;
+  listReservations(opts?: { status?: ReservationStatus }): Promise<Reservation[]>;
 
   /** 직원 신청(휴가·근무 시간 변경). 목록은 최근 신청이 먼저 온다. */
   insertRequest(rec: ScheduleRequest): Promise<void>;

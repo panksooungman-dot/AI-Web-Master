@@ -1,0 +1,95 @@
+import { CONTACT } from "@/lib/site-config";
+import { kst } from "../clock-sheet";
+import { parseReservationText, validateReservationFields, MAX_RAW, type Reservation, type ReservationSource, type ReservationStatus } from "../reservation";
+import { newId } from "./service";
+import type { ContractStore } from "./store";
+
+export type ReservationResult = { status: number; body: Record<string, unknown> };
+
+/** 지난 예약을 목록에 남겨 두는 기간(일). 그보다 오래된 확정·취소 예약은 목록에서 빠진다. */
+export const KEEP_DAYS = 60;
+/** 같은 통화 요약이 폰 자동화 재시도로 두 번 들어오는 것을 막는 시간(분). */
+const DUPLICATE_MINUTES = 10;
+
+const addDays = (ymd: string, n: number) => new Date(Date.parse(`${ymd}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+const STATUSES: ReservationStatus[] = ["pending", "confirmed", "cancelled"];
+const statusOf = (v: unknown): ReservationStatus | null => (typeof v === "string" && (STATUSES as string[]).includes(v) ? (v as ReservationStatus) : null);
+
+/** 예약 목록 화면에 필요한 데이터: 확인 대기는 날짜와 상관없이 모두, 그 밖에는 최근 KEEP_DAYS일 이후 예약. */
+export async function reservationList(store: ContractStore, now: Date = new Date()): Promise<ReservationResult> {
+  const today = kst(now.toISOString()).date;
+  const from = addDays(today, -KEEP_DAYS);
+  const all = await store.listReservations();
+  const items = all.filter((r) => r.status === "pending" || !r.date || r.date >= from);
+  const tomorrow = addDays(today, 1);
+  const active = (r: Reservation) => r.status === "confirmed";
+  return {
+    status: 200,
+    body: {
+      ok: true,
+      today,
+      items,
+      counts: { pending: all.filter((r) => r.status === "pending").length, today: all.filter((r) => active(r) && r.date === today).length, tomorrow: all.filter((r) => active(r) && r.date === tomorrow).length },
+    },
+  };
+}
+
+/** 사장님이 확인한 예약을 저장한다. `status`는 pending(확인 대기)·confirmed(확정, 날짜·시간·인원 필수), `raw`는 붙여넣은 통화 요약 원문. */
+export async function createReservation(store: ContractStore, input: unknown, now: Date = new Date()): Promise<ReservationResult> {
+  const b = typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
+  const status = b.status === undefined ? "pending" : statusOf(b.status);
+  if (!status || status === "cancelled") return { status: 400, body: { ok: false, error: "저장할 상태는 확인 대기 또는 확정이어야 합니다." } };
+  const f = validateReservationFields(b, status);
+  if (!f.ok) return { status: 400, body: { ok: false, error: f.error } };
+  const source: ReservationSource = b.source === "manual" ? "manual" : "paste";
+  const at = now.toISOString();
+  const rec: Reservation = { id: newId(), status, source, ...f.value, raw: typeof b.raw === "string" ? b.raw.slice(0, MAX_RAW) : "", createdAt: at, updatedAt: at };
+  await store.insertReservation(rec);
+  return { status: 201, body: { ok: true, reservation: rec } };
+}
+
+/** 예약을 고친다. 상태를 함께 보내면 상태도 바뀐다(확정·확인 대기·취소). 확정으로 두려면 날짜·시간·인원이 있어야 한다. */
+export async function updateReservation(store: ContractStore, id: string, input: unknown, now: Date = new Date()): Promise<ReservationResult> {
+  const b = typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
+  const cur = await store.getReservation(id);
+  if (!cur) return { status: 404, body: { ok: false, error: "예약을 찾을 수 없습니다." } };
+  const status = b.status === undefined ? cur.status : statusOf(b.status);
+  if (!status) return { status: 400, body: { ok: false, error: "상태가 올바르지 않습니다." } };
+  // 항목을 보내지 않으면(상태만 바꾸는 요청) 기존 값을 그대로 쓴다.
+  const f = validateReservationFields({ name: cur.name, phone: cur.phone, date: cur.date, time: cur.time, people: cur.people, note: cur.note, ...b }, status);
+  if (!f.ok) return { status: 400, body: { ok: false, error: f.error } };
+  const rec: Reservation = { ...cur, ...f.value, status, updatedAt: now.toISOString() };
+  await store.updateReservation(rec);
+  return { status: 200, body: { ok: true, reservation: rec } };
+}
+
+export async function removeReservation(store: ContractStore, id: string): Promise<ReservationResult> {
+  return (await store.deleteReservation(id)) ? { status: 200, body: { ok: true } } : { status: 404, body: { ok: false, error: "예약을 찾을 수 없습니다." } };
+}
+
+/**
+ * 폰이 보낸 통화 요약을 예약 문의로 정리해 "확인 대기"로 저장한다. 읽지 못한 항목은 비워 두고 사장님이 확인하며 채운다.
+ * 같은 글이 짧은 시간에 다시 오면(자동화 앱의 재시도) 새로 만들지 않고 이미 만든 예약을 돌려준다.
+ * `onCreated`는 새로 만든 경우에만 불리며(알림용), 실패해도 접수에는 영향이 없다.
+ */
+export async function ingestReservation(store: ContractStore, text: string, now: Date = new Date(), onCreated?: (r: Reservation) => Promise<unknown>): Promise<ReservationResult> {
+  const raw = text.replace(/\r\n/g, "\n").trim().slice(0, MAX_RAW);
+  if (raw.length < 5) return { status: 400, body: { ok: false, error: "통화 요약 내용이 비어 있습니다." } };
+  const since = now.getTime() - DUPLICATE_MINUTES * 60_000;
+  const dup = (await store.listReservations({ status: "pending" })).find((r) => r.raw === raw && r.source === "phone" && Date.parse(r.createdAt) >= since);
+  if (dup) return { status: 200, body: { ok: true, duplicate: true, id: dup.id } };
+  const parsed = parseReservationText(raw, kst(now.toISOString()).date, { ignorePhones: [CONTACT.phone] });
+  const at = now.toISOString();
+  const { missing, ...fields } = parsed;
+  const rec: Reservation = { id: newId(), status: "pending", source: "phone", ...fields, raw, createdAt: at, updatedAt: at };
+  await store.insertReservation(rec);
+  if (onCreated) {
+    try {
+      await onCreated(rec);
+    } catch {
+      /* 알림이 실패해도 예약 접수는 끝난 뒤다 */
+    }
+  }
+  return { status: 201, body: { ok: true, id: rec.id, missing } };
+}
+

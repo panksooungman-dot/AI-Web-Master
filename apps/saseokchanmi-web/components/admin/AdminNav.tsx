@@ -22,10 +22,26 @@ function useWaitingCount(pathname: string): number {
   return count;
 }
 
+/** 사장님이 확인해야 하는 예약 문의(확인 대기) 건수. 화면을 옮길 때마다 새로 확인해 "예약" 메뉴 옆에 붙인다. */
+function usePendingReservations(pathname: string): number {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    void adminApi<{ counts: { pending: number } }>("/api/admin/reservations").then((r) => {
+      if (alive && r.ok) setCount(r.counts.pending);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [pathname]);
+  return count;
+}
+
 export function AdminNav() {
   const pathname = usePathname() ?? "";
   const active = activeAdminNav(pathname);
   const waiting = useWaitingCount(pathname);
+  const pendingReservations = usePendingReservations(pathname);
   const activeRef = useRef<HTMLAnchorElement>(null);
   const navRef = useRef<HTMLElement>(null);
   // 좁은 화면에서 오른쪽에 더 있는 메뉴가 있으면 끝을 흐리게 해 옆으로 밀 수 있다는 걸 보여 준다.
@@ -50,7 +66,8 @@ export function AdminNav() {
         <nav ref={navRef} onScroll={updateMore} aria-label="관리자 메뉴" className={`${more ? "max-md:[mask-image:linear-gradient(to_right,#000_calc(100%_-_2.5rem),transparent)] max-md:[-webkit-mask-image:linear-gradient(to_right,#000_calc(100%_-_2.5rem),transparent)]" : ""} -mx-4 order-last flex w-[calc(100%+2rem)] gap-1 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:w-[calc(100%+3rem)] sm:px-6 md:order-2 md:mx-0 md:w-auto md:flex-1 md:px-0 md:pb-0`}>
           {ADMIN_NAV_LINKS.map((l) => {
             const on = active === l.href;
-            const badge = l.href === "/admin/submissions" && waiting > 0 ? waiting : 0;
+            const badge = l.href === "/admin/submissions" ? waiting : l.href === "/admin/reservations" ? pendingReservations : 0;
+            const badgeLabel = l.href === "/admin/reservations" ? `확인할 예약 문의 ${badge}건` : `사업주 서명 대기 ${badge}건`;
             return (
               <Link
                 key={l.href}
@@ -62,7 +79,7 @@ export function AdminNav() {
                 {l.label}
                 {badge > 0 ? (
                   <span
-                    aria-label={`사업주 서명 대기 ${badge}건`}
+                    aria-label={badgeLabel}
                     className={`inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-bold tabular-nums ${on ? "bg-white text-primary" : "bg-amber-500 text-white"}`}
                   >
                     {badge}

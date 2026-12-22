@@ -154,16 +154,21 @@ function notifyDeposit(d: DepositRecord, reminder = false) {
 
 /** 확인이 끝난 입금(목록에 없거나 이미 확인됨)의 알림은 화면에서 치운다. */
 function closeResolved(pendingIds: Set<string>) {
-  if (!swReg) return;
-  void swReg
-    .getNotifications()
-    .then((list) =>
-      list.forEach((n) => {
-        const id = (n.data as { id?: string } | null)?.id;
-        if (id && !pendingIds.has(id)) n.close();
-      }),
-    )
-    .catch(() => undefined);
+  // 네이버 앱 등 일부 브라우저에는 getNotifications가 없어 호출만 해도 오류가 난다.
+  if (!swReg || typeof swReg.getNotifications !== "function") return;
+  try {
+    void swReg
+      .getNotifications()
+      .then((list) =>
+        list.forEach((n) => {
+          const id = (n.data as { id?: string } | null)?.id;
+          if (id && !pendingIds.has(id)) n.close();
+        }),
+      )
+      .catch(() => undefined);
+  } catch {
+    /* 알림을 치우지 못해도 화면은 그대로 동작한다 */
+  }
 }
 
 /**
@@ -207,11 +212,15 @@ function notifyPhoneDown(sinceIso: string, force = false) {
 
 /** 폰이 다시 연결되면 남아 있는 폰 경고 알림을 치운다. */
 function closePhoneNotice() {
-  if (!swReg) return;
-  void swReg
-    .getNotifications({ tag: PHONE_TAG })
-    .then((list) => list.forEach((n) => n.close()))
-    .catch(() => undefined);
+  if (!swReg || typeof swReg.getNotifications !== "function") return;
+  try {
+    void swReg
+      .getNotifications({ tag: PHONE_TAG })
+      .then((list) => list.forEach((n) => n.close()))
+      .catch(() => undefined);
+  } catch {
+    /* 알림을 치우지 못해도 화면은 그대로 동작한다 */
+  }
 }
 
 /**

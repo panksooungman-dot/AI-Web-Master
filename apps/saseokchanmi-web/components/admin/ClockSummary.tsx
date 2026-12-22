@@ -6,6 +6,8 @@ import "@/lib/contract/paper.css";
 import { adminApi } from "@/lib/contract/client/api";
 import { downloadImage, downloadPdf } from "@/lib/contract/client/export";
 import { buildSummary, summaryCsv, summaryHTML, type SummaryInput } from "@/lib/contract/clock-summary";
+import { buildCalendar } from "@/lib/contract/clock-calendar";
+import { ClockCalendar } from "./ClockCalendar";
 import { MonthStepper } from "./MonthStepper";
 import { fmtMin, isMonth, monthLabel, toKstLocal } from "@/lib/contract/clock-sheet";
 import { Badge, btnOutline, btnPrimary, Notice, Panel } from "./ui";
@@ -51,6 +53,7 @@ export function ClockSummary({ initialMonth }: { initialMonth?: string }) {
   }, [load]);
 
   const summary = useMemo(() => (data ? buildSummary({ month: data.month, employees: data.employees, deductBreak: deduct }) : null), [data, deduct]);
+  const calendar = useMemo(() => (data ? buildCalendar({ month: data.month, employees: data.employees, deductBreak: deduct }) : null), [data, deduct]);
   const html = useMemo(() => (data && summary ? summaryHTML(summary, { biz: data.biz, deductBreak: deduct }) : ""), [data, summary, deduct]);
 
   async function exportFile(kind: "pdf" | "png" | "csv") {
@@ -99,6 +102,12 @@ export function ClockSummary({ initialMonth }: { initialMonth?: string }) {
       </Panel>
 
       {loading && !data ? <p className="text-sm text-muted">불러오는 중입니다...</p> : null}
+
+      {calendar ? (
+        <Panel title={`${monthLabel(month)} 출퇴근 달력`}>
+          <ClockCalendar calendar={calendar} month={month} />
+        </Panel>
+      ) : null}
 
       {summary && t ? (
         <Panel

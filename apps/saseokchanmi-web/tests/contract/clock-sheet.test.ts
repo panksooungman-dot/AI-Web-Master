@@ -143,3 +143,44 @@ describe("기록부 HTML", () => {
     expect((html.match(/<tr>/g) ?? []).length).toBe(31); // 머리글 1 + 하루 30
   });
 });
+
+describe("지각 표시", () => {
+  const lateOf = (inAt: string, extra: SheetEvent[] = []) => {
+    const s = buildSheet({ month: "2026-11", events: [ev("in", inAt), ev("out", inAt.slice(0, 11) + "14:00"), ...extra], config: monWed(), deductBreak: false });
+    return s.rows.find((r) => r.date === inAt.slice(0, 10))!;
+  };
+
+  it("약정 출근 시각보다 유예 5분을 넘겨 늦으면 지각 분을 표시하고, 5분 이내·일찍 온 날은 표시하지 않는다", () => {
+    expect(lateOf("2026-11-11T10:06").lateMin).toBe(6);
+    expect(lateOf("2026-11-11T10:30").lateMin).toBe(30);
+    expect(lateOf("2026-11-11T10:05").lateMin).toBe(0); // 정확히 유예 시간
+    expect(lateOf("2026-11-11T09:50").lateMin).toBe(0);
+    expect(lateOf("2026-11-11T10:00").lateMin).toBe(0);
+  });
+
+  it("그 날 첫 출근만 본다(점심 뒤 다시 출근해도 지각이 아니다)", () => {
+    const r = buildSheet({ month: "2026-11", events: [ev("in", "2026-11-11T10:00"), ev("out", "2026-11-11T12:00"), ev("in", "2026-11-11T12:40"), ev("out", "2026-11-11T14:00")], config: monWed(), deductBreak: false }).rows[10];
+    expect(r.shifts).toHaveLength(2);
+    expect(r.lateMin).toBe(0);
+  });
+
+  it("약정 근무일이 아닌 날(화요일)과 요일별 근무표가 없는 계약은 지각으로 표시하지 않는다", () => {
+    const tue = buildSheet({ month: "2026-11", events: [ev("in", "2026-11-10T15:00"), ev("out", "2026-11-10T18:00")], config: monWed(), deductBreak: false });
+    expect(tue.totals.lateCount).toBe(0);
+    const plain = buildSheet({ month: "2026-11", events: [ev("in", "2026-11-11T15:00"), ev("out", "2026-11-11T18:00")], config: cfgOf(), deductBreak: false });
+    expect(plain.totals.lateCount).toBe(0);
+    expect(plain.rows.every((r) => r.scheduledStartMin == null)).toBe(true);
+  });
+
+  it("달 합계에 지각 횟수와 분을 모으고, 기록부 HTML에 지각을 표시한다(급여 계산 값은 그대로)", () => {
+    const events = [ev("in", "2026-11-11T10:20"), ev("out", "2026-11-11T14:00"), ev("in", "2026-11-16T10:00"), ev("out", "2026-11-16T14:00"), ev("in", "2026-11-18T10:10"), ev("out", "2026-11-18T14:00")];
+    const s = buildSheet({ month: "2026-11", events, config: monWed(), deductBreak: false });
+    expect(s.totals.lateCount).toBe(2);
+    expect(s.totals.lateMin).toBe(30);
+    expect(s.totals.workedMin).toBe(220 + 240 + 230); // 지각해도 실제 근무시간 그대로
+    expect(s.rows[10].flags).toEqual([]); // 비고 경고(flags)와 섞지 않는다
+    const html = clockSheetHTML(s, { biz: "사색찬미한정식", name: "홍길동", deductBreak: false });
+    expect(html).toContain("지각 20분");
+    expect(html).toContain("지각 2회(30분)");
+  });
+});

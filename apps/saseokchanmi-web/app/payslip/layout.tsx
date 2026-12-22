@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 
-/** 직원 본인 급여명세서 확인 화면. 검색엔진에 노출하지 않는다. */
+/** 직원 본인 급여명세서·출퇴근 기록 확인 화면. 검색엔진에 노출하지 않는다. */
 export const metadata: Metadata = {
-  title: "급여명세서 확인",
+  title: "내 출퇴근·급여 확인",
   robots: { index: false, follow: false, nocache: true },
 };
 

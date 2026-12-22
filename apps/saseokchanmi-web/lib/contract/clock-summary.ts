@@ -32,6 +32,8 @@ export interface SummaryRow {
   strayCount: number;
   /** 관리자가 입력·정정한 기록이 포함되어 있는가 */
   edited: boolean;
+  /** 약정 출근 시각보다 늦게 출근한 날 수(참고용) */
+  lateCount: number;
 }
 
 export interface Summary {
@@ -57,6 +59,7 @@ export function buildSummary(input: { month: string; employees: SummaryInput[]; 
         openCount: s.totals.openCount,
         strayCount: s.totals.strayCount,
         edited: s.rows.some((r) => r.shifts.some((x) => x.edited)),
+        lateCount: s.totals.lateCount,
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name, "ko"));
@@ -101,6 +104,7 @@ export function summaryHTML(s: Summary, meta: { biz: string; deductBreak: boolea
   const body = s.rows
     .map((r) => {
       const notes: string[] = [];
+      if (r.lateCount) notes.push(`지각 ${r.lateCount}회`);
       if (r.openCount) notes.push(`퇴근 기록 없음 ${r.openCount}건`);
       if (r.strayCount) notes.push(`출근 기록 없는 퇴근 ${r.strayCount}건`);
       if (r.edited) notes.push("관리자 입력·정정 포함");

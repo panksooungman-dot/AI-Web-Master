@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import "@/lib/contract/paper.css";
 import { Field, Notice, btnOutline, btnPrimary, inputCls } from "@/components/admin/ui";
 import { publicApi } from "@/lib/contract/client/api";
@@ -8,6 +8,7 @@ import { downloadImage, downloadPdf, safeFileName } from "@/lib/contract/client/
 import { monthLabel } from "@/lib/contract/clock-sheet";
 import { payslipHTML } from "@/lib/contract/payroll";
 import type { EmployeePayslip } from "@/lib/contract/server/payslip-view";
+import { WorkerRecords, type LoadRecords, type RecordsData } from "./WorkerRecords";
 
 type Loaded = { name: string; watermark: boolean; payslips: EmployeePayslip[] };
 
@@ -18,6 +19,9 @@ export function WorkerPayslip({ id }: { id: string }) {
   const [error, setError] = useState("");
   const [data, setData] = useState<Loaded | null>(null);
   const [month, setMonth] = useState("");
+  const [tab, setTab] = useState<"payslip" | "records">("payslip");
+  // 출퇴근 기록을 달마다 다시 불러올 때 쓰는 본인 확인 PIN. 화면 메모리에만 두고 저장하지 않는다.
+  const pinRef = useRef("");
 
   async function open(e: React.FormEvent) {
     e.preventDefault();
@@ -26,11 +30,23 @@ export function WorkerPayslip({ id }: { id: string }) {
     setError("");
     const r = await publicApi<Loaded>("/api/payslip", { method: "POST", body: { id, pin } });
     setBusy(false);
+    if (!r.ok) {
+      setPin("");
+      return setError(r.error);
+    }
+    pinRef.current = pin;
     setPin("");
-    if (!r.ok) return setError(r.error);
     setData({ name: r.name, watermark: r.watermark !== false, payslips: r.payslips });
     setMonth(r.payslips[0]?.month ?? "");
   }
+
+  const loadRecords = useCallback<LoadRecords>(
+    async (m) => {
+      const r = await publicApi<RecordsData>("/api/payslip/records", { method: "POST", body: { id, pin: pinRef.current, month: m } });
+      return r.ok ? { ok: true, data: { month: r.month, config: r.config, events: r.events, deductBreak: r.deductBreak } } : { ok: false, error: r.error };
+    },
+    [id],
+  );
 
   const slip = data?.payslips.find((p) => p.month === month) ?? null;
   const html = useMemo(() => (slip ? payslipHTML(slip.statement, { biz: slip.biz, owner: slip.owner, bizNo: slip.bizNo, name: slip.employeeName, employeeNo: slip.employeeNo, payDate: slip.payDate, revision: slip.revision, watermark: data?.watermark !== false }) : ""), [slip, data?.watermark]);
@@ -54,7 +70,7 @@ export function WorkerPayslip({ id }: { id: string }) {
     return (
       <form onSubmit={open} className="space-y-5 rounded-2xl border border-secondary bg-white p-6">
         <div>
-          <h1 className="text-xl font-bold text-foreground">급여명세서 확인</h1>
+          <h1 className="text-xl font-bold text-foreground">내 출퇴근·급여 확인</h1>
           <p className="mt-1 text-sm leading-relaxed text-muted">본인 확인을 위해 출퇴근 기록에 쓰는 PIN 숫자 4자리를 입력해 주세요. PIN을 모르면 사장님께 문의해 주세요.</p>
         </div>
         {error ? <Notice tone="error">{error}</Notice> : null}
@@ -71,11 +87,20 @@ export function WorkerPayslip({ id }: { id: string }) {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-xl font-bold text-foreground">{data.name}님의 급여명세서</h1>
-        <p className="mt-1 text-sm text-muted">사장님이 확정한 명세서만 표시됩니다. 금액 문의는 매장으로 해 주세요.</p>
+        <h1 className="text-xl font-bold text-foreground">{data.name}님의 {tab === "records" ? "출퇴근 기록" : "급여명세서"}</h1>
+        <p className="mt-1 text-sm text-muted">{tab === "records" ? "본인의 출근·퇴근 기록과 지각 여부를 달별로 확인할 수 있습니다." : "사장님이 확정한 명세서만 표시됩니다. 금액 문의는 매장으로 해 주세요."}</p>
+      </div>
+      <div role="tablist" aria-label="확인할 내용" className="flex gap-2">
+        {([["payslip", "급여명세서"], ["records", "출퇴근 기록"]] as const).map(([key, label]) => (
+          <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? btnPrimary : btnOutline} onClick={() => setTab(key)}>
+            {label}
+          </button>
+        ))}
       </div>
       {error ? <Notice tone="error">{error}</Notice> : null}
-      {data.payslips.length === 0 ? (
+      {tab === "records" ? (
+        <WorkerRecords load={loadRecords} />
+      ) : data.payslips.length === 0 ? (
         <Notice tone="info">아직 확정된 급여명세서가 없습니다.</Notice>
       ) : (
         <>

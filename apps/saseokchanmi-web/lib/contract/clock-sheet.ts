@@ -36,8 +36,12 @@ export interface DayRow {
   dow: number;
   scheduledText: string;
   scheduledMin: number;
+  /** 그 날 약정 출근 시각(자정부터의 분). 약정 근무일이 아니거나 요일별 근무표가 없으면 null. */
+  scheduledStartMin: number | null;
   shifts: ShiftCell[];
   workedMin: number;
+  /** 그 날 첫 출근이 약정 출근 시각보다 늦은 분(유예 시간 이내면 0). 급여 계산에는 쓰지 않는 참고 표시다. */
+  lateMin: number;
   flags: string[];
 }
 
@@ -53,6 +57,9 @@ export interface Sheet {
     shiftCount: number;
     openCount: number;
     strayCount: number;
+    /** 지각한 날 수와 지각 분 합계(참고용). */
+    lateCount: number;
+    lateMin: number;
   };
   pay: { wage: number; amount: number } | null;
 }
@@ -61,6 +68,10 @@ const KST_MS = 9 * 60 * 60 * 1000;
 const p2 = (n: number) => String(n).padStart(2, "0");
 /** 이 시간(분)을 넘는 한 번의 근무는 퇴근 누락일 수 있어 확인을 안내한다. */
 const LONG_SHIFT_MIN = 16 * 60;
+/** 약정 출근 시각보다 이 분까지 늦은 출근은 지각으로 보지 않는다(도착해서 PIN을 누르는 시간). */
+export const LATE_GRACE_MIN = 5;
+/** 직원 본인이 조회할 수 있는 기간: 오늘이 속한 달부터 이 개월 수만큼. */
+export const MAX_RECORD_MONTHS = 12;
 
 export const isMonth = (s: unknown): s is string => typeof s === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(s);
 
@@ -149,15 +160,15 @@ function scheduledBreak(c: SheetConfig, dow: number): number {
   return breakMin(c.brkS, c.brkE);
 }
 
-function scheduledOf(c: SheetConfig, dow: number, date: string): { text: string; min: number } {
-  if (!c.useSched) return { text: "", min: 0 };
-  if (/^\d{4}-\d{2}-\d{2}$/.test(c.start) && date < c.start) return { text: "-", min: 0 };
+function scheduledOf(c: SheetConfig, dow: number, date: string): { text: string; min: number; start: number | null } {
+  if (!c.useSched) return { text: "", min: 0, start: null };
+  if (/^\d{4}-\d{2}-\d{2}$/.test(c.start) && date < c.start) return { text: "-", min: 0, start: null };
   const x = schedOf(c)[dow];
-  if (x.t === "week") return { text: "주휴일", min: 0 };
-  if (x.t !== "work") return { text: "-", min: 0 };
+  if (x.t === "week") return { text: "주휴일", min: 0, start: null };
+  if (x.t !== "work") return { text: "-", min: 0, start: null };
   const min = dayMin(x.s, x.e, x.bs, x.be);
   const brk = breakMin(x.bs, x.be);
-  return { text: `${x.s}~${x.e}${brk ? ` (휴게 ${x.bs}~${x.be})` : ""}`, min };
+  return { text: `${x.s}~${x.e}${brk ? ` (휴게 ${x.bs}~${x.be})` : ""}`, min, start: tm(x.s) };
 }
 
 /**
@@ -172,7 +183,7 @@ export function buildSheet(input: { month: string; events: SheetEvent[]; config:
     const date = `${month}-${p2(d)}`;
     const dow = kst(`${date}T12:00:00+09:00`).dow;
     const s = scheduledOf(config, dow, date);
-    rows.push({ date, day: d, dow, scheduledText: s.text, scheduledMin: s.min, shifts: [], workedMin: 0, flags: [] });
+    rows.push({ date, day: d, dow, scheduledText: s.text, scheduledMin: s.min, scheduledStartMin: s.start, shifts: [], workedMin: 0, lateMin: 0, flags: [] });
   }
   const byDate = new Map(rows.map((r) => [r.date, r]));
   const { shifts, strayOuts } = pairShifts(input.events);
@@ -195,6 +206,15 @@ export function buildSheet(input: { month: string; events: SheetEvent[]; config:
     row.shifts.push({ inId: sh.inEv.id, inAt: sh.inEv.at, outId: sh.outEv?.id ?? null, outAt: sh.outEv?.at ?? null, workedMin: worked, edited });
     row.workedMin += worked;
     if (edited && !row.flags.includes("관리자 입력·정정 포함")) row.flags.push("관리자 입력·정정 포함");
+  }
+
+  // 지각: 그 날 첫 출근이 약정 출근 시각보다 유예 시간을 넘겨 늦었을 때. 근무표 시각이 없는 날은 표시하지 않는다.
+  for (const row of rows) {
+    const first = row.shifts[0];
+    if (!first || row.scheduledStartMin == null) continue;
+    const k = kst(first.inAt);
+    const late = k.hh * 60 + k.mm - row.scheduledStartMin;
+    if (late > LATE_GRACE_MIN) row.lateMin = late;
   }
 
   let strayCount = 0;
@@ -220,6 +240,8 @@ export function buildSheet(input: { month: string; events: SheetEvent[]; config:
       shiftCount: rows.reduce((a, r) => a + r.shifts.length, 0),
       openCount,
       strayCount,
+      lateCount: rows.filter((r) => r.lateMin > 0).length,
+      lateMin: rows.reduce((a, r) => a + r.lateMin, 0),
     },
     pay: hourly ? { wage, amount: Math.round((workedMin / 60) * wage) } : null,
   };
@@ -245,7 +267,7 @@ export function clockSheetHTML(sheet: Sheet, meta: { biz: string; name: string; 
       const weekend = r.dow >= 5;
       const bg = weekend ? "background:#f6f6f6;" : "";
       const cell = (f: (s: ShiftCell) => string) => (r.shifts.length ? r.shifts.map((s) => esc(f(s))).join("<br>") : "");
-      const note = r.flags.map((f) => esc(f)).join(" ");
+      const note = [...(r.lateMin > 0 ? [`지각 ${fmtMin(r.lateMin)}`] : []), ...r.flags].map((f) => esc(f)).join(" ");
       return (
         `<tr><td style="${td};${bg}">${r.day}</td><td style="${td};${bg}${r.dow === 6 ? "color:#c0392b;" : r.dow === 5 ? "color:#2c5aa0;" : ""}">${DAYS[r.dow]}</td>` +
         `<td style="${td};${bg}font-size:10px">${esc(r.scheduledText)}</td>` +
@@ -256,6 +278,7 @@ export function clockSheetHTML(sheet: Sheet, meta: { biz: string; name: string; 
       );
     })
     .join("");
+  const late = t.lateCount > 0 ? ` / 지각 ${t.lateCount}회(${esc(fmtMin(t.lateMin))})` : "";
   const diff = t.diffMin == null ? "" : ` / 약정 ${esc(fmtMin(t.scheduledMin ?? 0))} / 차이 ${t.diffMin > 0 ? "+" : ""}${esc(fmtMin(t.diffMin))}`;
   const pay = sheet.pay
     ? `<p style="margin:2px 0">참고용 예상 임금(기본시급 ${esc(won(sheet.pay.wage))} × 근무시간) : <b>${esc(won(sheet.pay.amount))}</b></p>`
@@ -266,9 +289,9 @@ export function clockSheetHTML(sheet: Sheet, meta: { biz: string; name: string; 
     `<table style="width:100%;border-collapse:collapse;margin:4px 0 8px;font-size:11px;line-height:1.25"><thead><tr>` +
     `<th style="${th};width:6%">일</th><th style="${th};width:6%">요일</th><th style="${th};width:24%">약정 근무</th><th style="${th};width:11%">출근</th><th style="${th};width:11%">퇴근</th><th style="${th};width:14%">근무시간</th><th style="${th}">비고</th>` +
     `</tr></thead><tbody>${rows}</tbody></table>` +
-    `<p style="margin:2px 0">합계 : 근무일 ${t.workedDays}일 / 실제 근무 <b>${esc(fmtMin(t.workedMin))}</b>${diff}</p>` +
+    `<p style="margin:2px 0">합계 : 근무일 ${t.workedDays}일 / 실제 근무 <b>${esc(fmtMin(t.workedMin))}</b>${diff}${late}</p>` +
     pay +
-    `<p style="margin:6px 0 0;font-size:10px;color:#555">※ 근무시간은 출근·퇴근 기록 사이의 시간이며, 약정 휴게시간 자동 차감을 ${meta.deductBreak ? "적용했습니다" : "적용하지 않았습니다"}. 예상 임금은 참고용이며 주휴·연장·야간·휴일 가산수당은 포함하지 않습니다. 출퇴근 시각은 서버 기록(한국 시간) 기준이며 관리자가 정정한 기록은 비고에 표시됩니다.</p>` +
+    `<p style="margin:6px 0 0;font-size:10px;color:#555">※ 근무시간은 출근·퇴근 기록 사이의 시간이며, 약정 휴게시간 자동 차감을 ${meta.deductBreak ? "적용했습니다" : "적용하지 않았습니다"}. 예상 임금은 참고용이며 주휴·연장·야간·휴일 가산수당은 포함하지 않습니다. 출퇴근 시각은 서버 기록(한국 시간) 기준이며 관리자가 정정한 기록은 비고에 표시됩니다. 지각은 요일별 약정 출근 시각보다 ${LATE_GRACE_MIN}분을 넘겨 늦은 첫 출근이며 참고 표시일 뿐 급여 계산에는 반영하지 않습니다.</p>` +
     `<div class="ln" style="padding-left:0;margin-top:12px"><b>직원 확인</b>&nbsp;(서명)&nbsp;＿＿＿＿＿＿＿ &nbsp;&nbsp;&nbsp; <b>사업주 확인</b>&nbsp;(서명)&nbsp;＿＿＿＿＿＿＿</div>`
   );
 }

@@ -233,7 +233,28 @@ export function ReservationsAdmin() {
         <p className="text-sm text-muted">불러오는 중입니다...</p>
       )}
 
-      <FoldPanel title="폰에서 자동으로 보내기">
+      <FoldPanel title="통화 녹음 자동 정리 (폰 연결)">
+        <div className="space-y-3 text-sm leading-relaxed text-foreground">
+          <p>통화가 끝나면 폰의 자동화 앱이 녹음 파일을 보내고, 글로 바꿔 예약 항목으로 정리한 뒤 &quot;확인 대기&quot;에 올립니다. 잘못 들을 수 있으니 확인한 뒤 확정해 주세요.</p>
+          <dl className="space-y-1 rounded-lg bg-secondary/30 p-3 text-xs">
+            <div>
+              <dt className="inline font-semibold">주소(POST): </dt>
+              <dd className="inline break-all">{SITE_URL}/api/reservations/call?name=녹음파일이름&amp;number=상대번호</dd>
+            </div>
+            <div>
+              <dt className="inline font-semibold">헤더: </dt>
+              <dd className="inline">Authorization: Bearer (입금 문자 받기에 쓰는 것과 같은 비밀 키)</dd>
+            </div>
+            <div>
+              <dt className="inline font-semibold">본문: </dt>
+              <dd className="inline">녹음 파일 그대로(m4a 등, 4MB 이하)</dd>
+            </div>
+          </dl>
+          <p className="text-xs text-muted">서버 설정에 OPENAI_API_KEY를 넣어야 내용을 글로 바꿉니다(사용료가 듭니다). 넣기 전에는 통화 시각과 번호만 남습니다. 키를 넣으면 녹음이 OpenAI로 전송되므로 손님 안내가 필요합니다. 녹음 파일은 이 서버에 저장하지 않습니다.</p>
+        </div>
+      </FoldPanel>
+
+      <FoldPanel title="통화 요약 글 자동으로 보내기">
         <div className="space-y-3 text-sm leading-relaxed text-foreground">
           <p>통화가 끝난 뒤 폰의 자동화 앱(MacroDroid 등)이 통화 요약을 이 서버로 보내면, 자동으로 정리되어 위 &quot;확인 대기&quot;에 쌓이고 알림이 옵니다. 입금 문자를 받을 때 쓰는 것과 같은 방식입니다.</p>
           <dl className="space-y-1 rounded-lg bg-secondary/30 p-3 text-xs">

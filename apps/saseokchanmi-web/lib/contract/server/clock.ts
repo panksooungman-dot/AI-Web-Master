@@ -1,5 +1,6 @@
 import { createHmac, randomBytes, randomInt, scryptSync, timingSafeEqual } from "node:crypto";
 import { checkClockGeo, parsePosition } from "../clock-geo";
+import { lateOnDate } from "../clock-late";
 import { fetchWindow, hhmm, isMonth, kst, monthRange, parseKstLocal } from "../clock-sheet";
 import { getAuthConfig, readCookie } from "./auth";
 import { loadSettings, newId } from "./service";
@@ -224,6 +225,24 @@ export async function sheetData(store: ContractStore, submissionId: string, mont
 /** 기록부 계산에 필요한 계약 항목만 추린다(서명·연락처·주소 등은 내보내지 않는다). */
 export function sheetConfigOf(c: ContractConfig) {
   return { type: c.type, wageType: c.wageType, wage: c.wage, start: c.start, useSched: c.useSched, sched: c.sched, workS: c.workS, workE: c.workE, brkS: c.brkS, brkE: c.brkE, days: c.days };
+}
+
+/** 오늘(한국 시간) 지각한 직원. 관리자 출퇴근 화면의 "오늘 지각" 카드에 쓴다. */
+export async function todayLate(store: ContractStore, now: Date = new Date()): Promise<ClockResult> {
+  const date = kst(now.toISOString()).date;
+  const day = 24 * 60 * 60 * 1000;
+  const start = Date.parse(`${date}T00:00:00+09:00`);
+  // 자정 부근 근무를 맞추려고 앞뒤로 하루씩 넉넉히 가져온다.
+  const [subs, events] = await Promise.all([store.listSubmissions(), store.listClockEvents({ from: new Date(start - day).toISOString(), to: new Date(start + 2 * day).toISOString() })]);
+  const byId = new Map<string, ClockEventRecord[]>();
+  for (const e of events) byId.set(e.submissionId, [...(byId.get(e.submissionId) ?? []), e]);
+  const late = lateOnDate(
+    date,
+    confirmed(subs)
+      .filter((s) => byId.has(s.id))
+      .map((s) => ({ id: s.id, name: s.name, config: sheetConfigOf(s.configSnapshot), events: byId.get(s.id) ?? [] })),
+  );
+  return { status: 200, body: { ok: true, date, late } };
 }
 
 /** 전 직원 월간 요약에 필요한 데이터: PIN이 있거나 이 달 앞뒤에 기록이 있는 확정 직원들의 계약 정보와 기록. */

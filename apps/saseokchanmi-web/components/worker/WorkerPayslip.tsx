@@ -10,6 +10,7 @@ import { payslipHTML } from "@/lib/contract/payroll";
 import type { EmployeePayslip } from "@/lib/contract/server/payslip-view";
 import { WorkerRecords, type LoadRecords, type RecordsData } from "./WorkerRecords";
 import { WorkerRequests, type CallRequests, type MyRequest } from "./WorkerRequests";
+import { WorkerSchedule, type LoadSchedule, type ScheduleData } from "./WorkerSchedule";
 
 type Loaded = { name: string; watermark: boolean; payslips: EmployeePayslip[] };
 
@@ -20,7 +21,7 @@ export function WorkerPayslip({ id }: { id: string }) {
   const [error, setError] = useState("");
   const [data, setData] = useState<Loaded | null>(null);
   const [month, setMonth] = useState("");
-  const [tab, setTab] = useState<"payslip" | "records" | "requests">("payslip");
+  const [tab, setTab] = useState<"payslip" | "records" | "schedule" | "requests">("payslip");
   // 출퇴근 기록을 달마다 다시 불러올 때 쓰는 본인 확인 PIN. 화면 메모리에만 두고 저장하지 않는다.
   const pinRef = useRef("");
 
@@ -48,6 +49,11 @@ export function WorkerPayslip({ id }: { id: string }) {
     },
     [id],
   );
+
+  const loadSchedule = useCallback<LoadSchedule>(async () => {
+    const r = await publicApi<ScheduleData>("/api/payslip/schedule", { method: "POST", body: { id, pin: pinRef.current } });
+    return r.ok ? { ok: true, data: { today: r.today, weeks: r.weeks } } : { ok: false, error: r.error };
+  }, [id]);
 
   const callRequests = useCallback<CallRequests>(
     async (body) => {
@@ -96,11 +102,11 @@ export function WorkerPayslip({ id }: { id: string }) {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-xl font-bold text-foreground">{data.name}님의 {tab === "records" ? "출퇴근 기록" : tab === "requests" ? "휴가·근무 변경 신청" : "급여명세서"}</h1>
-        <p className="mt-1 text-sm text-muted">{tab === "requests" ? "쉬고 싶은 날이나 근무 시간을 바꾸고 싶을 때 신청하세요. 사장님이 승인하면 근무표에 반영됩니다." : tab === "records" ? "본인의 출근·퇴근 기록과 지각 여부를 달별로 확인할 수 있습니다." : "사장님이 확정한 명세서만 표시됩니다. 금액 문의는 매장으로 해 주세요."}</p>
+        <h1 className="text-xl font-bold text-foreground">{data.name}님의 {tab === "records" ? "출퇴근 기록" : tab === "schedule" ? "근무표" : tab === "requests" ? "휴가·근무 변경 신청" : "급여명세서"}</h1>
+        <p className="mt-1 text-sm text-muted">{tab === "schedule" ? "이번 주부터 3주 동안의 내 근무 시간입니다. 사장님이 근무표를 바꾸면 여기에도 바로 반영됩니다." : tab === "requests" ? "쉬고 싶은 날이나 근무 시간을 바꾸고 싶을 때 신청하세요. 사장님이 승인하면 근무표에 반영됩니다." : tab === "records" ? "본인의 출근·퇴근 기록과 지각 여부를 달별로 확인할 수 있습니다." : "사장님이 확정한 명세서만 표시됩니다. 금액 문의는 매장으로 해 주세요."}</p>
       </div>
-      <div role="tablist" aria-label="확인할 내용" className="flex gap-2">
-        {([["payslip", "급여명세서"], ["records", "출퇴근 기록"], ["requests", "신청"]] as const).map(([key, label]) => (
+      <div role="tablist" aria-label="확인할 내용" className="flex flex-wrap gap-2">
+        {([["payslip", "급여명세서"], ["records", "출퇴근 기록"], ["schedule", "근무표"], ["requests", "신청"]] as const).map(([key, label]) => (
           <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? btnPrimary : btnOutline} onClick={() => setTab(key)}>
             {label}
           </button>
@@ -109,6 +115,8 @@ export function WorkerPayslip({ id }: { id: string }) {
       {error ? <Notice tone="error">{error}</Notice> : null}
       {tab === "records" ? (
         <WorkerRecords load={loadRecords} />
+      ) : tab === "schedule" ? (
+        <WorkerSchedule load={loadSchedule} />
       ) : tab === "requests" ? (
         <WorkerRequests call={callRequests} />
       ) : data.payslips.length === 0 ? (

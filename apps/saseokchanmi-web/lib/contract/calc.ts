@@ -1,4 +1,4 @@
-import { DAYS, DEFAULT_MIN_WAGE, MIN_WAGE_YEAR, makeDefaultConfig } from "./defaults";
+import { DAYS, DEFAULT_MIN_WAGE, OFFICIAL_MIN_WAGES, makeDefaultConfig } from "./defaults";
 import { nh, num, tm, won } from "./format";
 import type { ContractConfig, SchedDay } from "./types";
 
@@ -127,8 +127,8 @@ export function wageCalcSummary(C: ContractConfig, minWage: number = DEFAULT_MIN
     "월 환산액은 참고용 계산이며, 실제 급여는 근무일수와 개근 여부에 따라 달라집니다. 최저시급 " +
     won(minWage) +
     "은 " +
-    MIN_WAGE_YEAR +
-    "년 기준으로, 변경되면 확인이 필요합니다.";
+    (OFFICIAL_MIN_WAGES.find((e) => e.wage === minWage)?.year ?? "관리자가 설정한") +
+    (OFFICIAL_MIN_WAGES.some((e) => e.wage === minWage) ? "년 기준으로, 변경되면 확인이 필요합니다." : " 값으로, 변경되면 확인이 필요합니다.");
 
   if (C.wageType === "월급") {
     const t = monthlyTotal(C);

@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { buildConfig, DEFAULT_COMPANY, DEFAULT_MIN_WAGE, fmtPhone, insOff, isValidSignature, parseInsForm, validateInsForm, validateWorkerInfo } from "..";
+import { buildConfig, DEFAULT_COMPANY, DEFAULT_MIN_WAGE, effectiveMinWage, fmtPhone, insOff, isValidSignature, parseInsForm, validateInsForm, validateWorkerInfo } from "..";
 import type { ContractConfig } from "..";
 import type { ConfigRecord, ContractStore, SettingsRecord, SubmissionRecord } from "./store";
 
@@ -8,8 +8,15 @@ export const newId = (): string => randomBytes(9).toString("base64url");
 
 export const defaultSettings = (): SettingsRecord => ({ company: { ...DEFAULT_COMPANY }, minWage: DEFAULT_MIN_WAGE, updatedAt: "" });
 
-export async function loadSettings(store: ContractStore): Promise<SettingsRecord> {
-  return (await store.getSettings()) ?? defaultSettings();
+const todayKst = (): string => new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+/**
+ * 공통 설정을 불러온다. 최저시급은 `date`(기본 오늘, 한국 시간)에 적용되는 값으로 돌려준다 — 급여는 그 달 1일 날짜를 넘긴다.
+ * 저장된 값이 법정 최저시급이면 날짜에 맞는 법정 값으로 바뀌고, 사업주가 직접 정한 값은 그대로다.
+ */
+export async function loadSettings(store: ContractStore, date: string = todayKst()): Promise<SettingsRecord> {
+  const s = (await store.getSettings()) ?? defaultSettings();
+  return { ...s, minWage: effectiveMinWage(s.minWage, date) };
 }
 
 /** 저장된 직원 설정 + 현재 공통 설정을 합친 렌더링용 전체 설정. */

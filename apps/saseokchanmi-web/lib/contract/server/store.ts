@@ -1,5 +1,6 @@
 import type { PayrollInput, PayrollRates, PayStatement } from "../payroll";
 import type { ClockGeoSettings } from "../clock-geo";
+import type { RequestStatus, ScheduleRequest } from "../requests";
 import type { WeekRecord } from "../weekly";
 import type { CompanySettings, ContractConfig, InsForm } from "../types";
 
@@ -210,6 +211,12 @@ export interface ContractStore {
   /** 주간 근무표. `week`는 그 주 월요일 "YYYY-MM-DD". 저장한 적이 없으면 빈 기록을 돌려준다. */
   getWeek(week: string): Promise<WeekRecord>;
   putWeek(rec: WeekRecord): Promise<void>;
+
+  /** 직원 신청(휴가·근무 시간 변경). 목록은 최근 신청이 먼저 온다. */
+  insertRequest(rec: ScheduleRequest): Promise<void>;
+  getRequest(id: string): Promise<ScheduleRequest | null>;
+  updateRequest(rec: ScheduleRequest): Promise<void>;
+  listRequests(opts?: { submissionId?: string; status?: RequestStatus }): Promise<ScheduleRequest[]>;
 
   getAttempt(key: string): Promise<LoginAttempt | null>;
   putAttempt(a: LoginAttempt): Promise<void>;

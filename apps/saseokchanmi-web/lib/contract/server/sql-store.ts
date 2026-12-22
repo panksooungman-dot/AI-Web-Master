@@ -1,4 +1,5 @@
 import { normalizeClockGeo } from "../clock-geo";
+import { normalizeRequest, type ScheduleRequest } from "../requests";
 import { normalizeWeek } from "../weekly";
 import { depositKey } from "../deposit";
 import type { ClockAuditRecord, ClockEventRecord, ClockPinRecord, ConfigRecord, ContractStore, DepositRecord, DepositSettings, LoginAttempt, PayrollSettingsRecord, PayslipRecord, SettingsRecord, SubmissionRecord } from "./store";
@@ -108,6 +109,13 @@ export const SCHEMA: readonly string[] = [
     id integer PRIMARY KEY CHECK (id = 1),
     data jsonb NOT NULL,
     updated_at text NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS schedule_request (
+    id text PRIMARY KEY,
+    submission_id text NOT NULL,
+    status text NOT NULL,
+    created_at text NOT NULL,
+    data jsonb NOT NULL
   )`,
   `CREATE TABLE IF NOT EXISTS weekly_schedule (
     week text PRIMARY KEY,
@@ -463,6 +471,25 @@ export function createSqlStore(run: SqlRunner): ContractStore {
          ON CONFLICT (week) DO UPDATE SET data = EXCLUDED.data, updated_at = EXCLUDED.updated_at`,
         [v.week, json({ cells: v.cells, presets: v.presets }), v.updatedAt],
       );
+    },
+
+    insertRequest: async (rec) => {
+      await q("INSERT INTO schedule_request (id, submission_id, status, created_at, data) VALUES ($1, $2, $3, $4, $5::jsonb)", [rec.id, rec.submissionId, rec.status, rec.createdAt, json(rec)]);
+    },
+    getRequest: async (id) => {
+      const r = (await q("SELECT data FROM schedule_request WHERE id = $1", [id]))[0];
+      return r ? normalizeRequest(parse(r.data)) : null;
+    },
+    updateRequest: async (rec) => {
+      await q("UPDATE schedule_request SET status = $2, data = $3::jsonb WHERE id = $1", [rec.id, rec.status, json(rec)]);
+    },
+    listRequests: async (opts = {}) => {
+      const where: string[] = [];
+      const params: unknown[] = [];
+      if (opts.submissionId) where.push(`submission_id = $${params.push(opts.submissionId)}`);
+      if (opts.status) where.push(`status = $${params.push(opts.status)}`);
+      const sql = `SELECT data FROM schedule_request${where.length ? " WHERE " + where.join(" AND ") : ""} ORDER BY created_at DESC, id DESC LIMIT 500`;
+      return (await q(sql, params)).map((r) => normalizeRequest(parse(r.data))).filter((r): r is ScheduleRequest => r !== null);
     },
 
     getAttempt: async (key) => {

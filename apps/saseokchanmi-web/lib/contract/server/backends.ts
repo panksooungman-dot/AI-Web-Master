@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { normalizeClockGeo, type ClockGeoSettings } from "../clock-geo";
+import { normalizeRequest, type ScheduleRequest } from "../requests";
 import { normalizeWeek, type WeekRecord } from "../weekly";
 import { depositKey } from "../deposit";
 import type { ClockAuditRecord, ClockEventRecord, ClockPinRecord, ConfigRecord, ContractStore, DepositRecord, DepositSettings, LoginAttempt, PayrollSettingsRecord, PayslipRecord, SettingsRecord, SubmissionRecord } from "./store";
@@ -28,6 +29,8 @@ export interface DbShape {
   clockGeo?: ClockGeoSettings;
   /** 주간 근무표. 키는 그 주 월요일. 오래된 저장 파일에는 없을 수 있다. */
   weeks?: Record<string, WeekRecord>;
+  /** 직원 신청. 키는 신청 id. 오래된 저장 파일에는 없을 수 있다. */
+  requests?: Record<string, ScheduleRequest>;
 }
 
 export const emptyDb = (): DbShape => ({ configs: {}, settings: null, submissions: {}, attempts: {}, clockPins: {}, clockEvents: {}, clockAudit: {}, payrollSettings: null, payslips: {}, deposits: {}, depositSettings: { excludeNames: [], lastIngestAt: null } });
@@ -223,6 +226,17 @@ export function createStore(backend: Backend): ContractStore {
         const w = normalizeWeek(rec, rec.week);
         db.weeks = { ...(db.weeks ?? {}), [rec.week]: w };
       }),
+
+    insertRequest: (rec) => mutate((db) => void (db.requests = { ...(db.requests ?? {}), [rec.id]: rec })),
+    getRequest: (id) => read((db) => normalizeRequest(db.requests?.[id])),
+    updateRequest: (rec) => mutate((db) => void (db.requests = { ...(db.requests ?? {}), [rec.id]: rec })),
+    listRequests: (opts = {}) =>
+      read((db) =>
+        Object.values(db.requests ?? {})
+          .map(normalizeRequest)
+          .filter((r): r is ScheduleRequest => r !== null && (!opts.submissionId || r.submissionId === opts.submissionId) && (!opts.status || r.status === opts.status))
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id)),
+      ),
 
     getAttempt: (key) => read((db) => db.attempts[key] ?? null),
     putAttempt: (a) => mutate((db) => void (db.attempts[a.key] = a)),

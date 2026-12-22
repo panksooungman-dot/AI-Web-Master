@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { normalizeClockGeo, type ClockGeoSettings } from "../clock-geo";
 import { normalizeRequest, type ScheduleRequest } from "../requests";
+import { normalizeMonthLock, type MonthLock } from "../month-lock";
 import { normalizeWeek, type WeekRecord } from "../weekly";
 import { depositKey } from "../deposit";
 import type { ClockAuditRecord, ClockEventRecord, ClockPinRecord, ConfigRecord, ContractStore, DepositRecord, DepositSettings, LoginAttempt, PayrollSettingsRecord, PayslipRecord, SettingsRecord, SubmissionRecord } from "./store";
@@ -29,6 +30,8 @@ export interface DbShape {
   clockGeo?: ClockGeoSettings;
   /** 주간 근무표. 키는 그 주 월요일. 오래된 저장 파일에는 없을 수 있다. */
   weeks?: Record<string, WeekRecord>;
+  /** 월 마감. 키는 "YYYY-MM". 오래된 저장 파일에는 없을 수 있다. */
+  monthLocks?: Record<string, MonthLock>;
   /** 직원 신청. 키는 신청 id. 오래된 저장 파일에는 없을 수 있다. */
   requests?: Record<string, ScheduleRequest>;
 }
@@ -226,6 +229,10 @@ export function createStore(backend: Backend): ContractStore {
         const w = normalizeWeek(rec, rec.week);
         db.weeks = { ...(db.weeks ?? {}), [rec.week]: w };
       }),
+
+    getMonthLock: (month) => read((db) => normalizeMonthLock(db.monthLocks?.[month], month)),
+    putMonthLock: (rec) => mutate((db) => void (db.monthLocks = { ...(db.monthLocks ?? {}), [rec.month]: normalizeMonthLock(rec, rec.month) })),
+    listMonthLocks: () => read((db) => Object.keys(db.monthLocks ?? {}).sort().map((m) => normalizeMonthLock(db.monthLocks?.[m], m))),
 
     insertRequest: (rec) => mutate((db) => void (db.requests = { ...(db.requests ?? {}), [rec.id]: rec })),
     getRequest: (id) => read((db) => normalizeRequest(db.requests?.[id])),

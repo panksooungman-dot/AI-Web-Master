@@ -1,7 +1,9 @@
 import { schedOf } from "../calc";
 import { contractDayText, kst } from "../clock-sheet";
+import { monthOfDate } from "../month-lock";
 import { addDays, isHm, isYmd, mondayOf, MAX_PRESETS, parseWeekInput, sameShift, weekDates, type ShiftPreset } from "../weekly";
 import { sheetConfigOf } from "./clock";
+import { lockedResponse } from "./month-lock-guard";
 import type { ContractStore } from "./store";
 import { isOwnerSigned } from "./status";
 
@@ -44,6 +46,16 @@ export async function saveSchedule(store: ContractStore, input: unknown, now: Da
   const ids = new Set(subs.filter(isOwnerSigned).map((s) => s.id));
   const parsed = parseWeekInput(input, ids, now.toISOString());
   if (!parsed.ok) return { status: 400, body: { ok: false, error: parsed.error } };
+  // 마감된 달에 속한 날의 칸이 바뀌면 거부한다(마감되지 않은 날만 바뀌는 저장은 그대로 허용).
+  const before = await store.getWeek(parsed.value.week);
+  const changed = new Set<string>();
+  for (const id of new Set([...Object.keys(before.cells), ...Object.keys(parsed.value.cells)])) {
+    for (const date of weekDates(parsed.value.week)) {
+      if (JSON.stringify(before.cells[id]?.[date] ?? null) !== JSON.stringify(parsed.value.cells[id]?.[date] ?? null)) changed.add(monthOfDate(date));
+    }
+  }
+  const locked = await lockedResponse(store, [...changed]);
+  if (locked) return locked;
   await store.putWeek(parsed.value);
   return scheduleView(store, parsed.value.week, now);
 }

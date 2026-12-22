@@ -1,5 +1,6 @@
 import { normalizeClockGeo } from "../clock-geo";
 import { normalizeRequest, type ScheduleRequest } from "../requests";
+import { normalizeMonthLock } from "../month-lock";
 import { normalizeWeek } from "../weekly";
 import { depositKey } from "../deposit";
 import type { ClockAuditRecord, ClockEventRecord, ClockPinRecord, ConfigRecord, ContractStore, DepositRecord, DepositSettings, LoginAttempt, PayrollSettingsRecord, PayslipRecord, SettingsRecord, SubmissionRecord } from "./store";
@@ -119,6 +120,11 @@ export const SCHEMA: readonly string[] = [
   )`,
   `CREATE TABLE IF NOT EXISTS weekly_schedule (
     week text PRIMARY KEY,
+    data jsonb NOT NULL,
+    updated_at text NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS month_lock (
+    month text PRIMARY KEY,
     data jsonb NOT NULL,
     updated_at text NOT NULL
   )`,
@@ -472,6 +478,20 @@ export function createSqlStore(run: SqlRunner): ContractStore {
         [v.week, json({ cells: v.cells, presets: v.presets }), v.updatedAt],
       );
     },
+
+    getMonthLock: async (month) => {
+      const r = (await q("SELECT * FROM month_lock WHERE month = $1", [month]))[0];
+      return normalizeMonthLock(r ? { ...parse<Record<string, unknown>>(r.data), updatedAt: String(r.updated_at) } : null, month);
+    },
+    putMonthLock: async (rec) => {
+      const v = normalizeMonthLock(rec, rec.month);
+      await q(
+        `INSERT INTO month_lock (month, data, updated_at) VALUES ($1, $2::jsonb, $3)
+         ON CONFLICT (month) DO UPDATE SET data = EXCLUDED.data, updated_at = EXCLUDED.updated_at`,
+        [v.month, json({ locked: v.locked, history: v.history }), v.updatedAt],
+      );
+    },
+    listMonthLocks: async () => (await q("SELECT * FROM month_lock ORDER BY month")).map((r) => normalizeMonthLock({ ...parse<Record<string, unknown>>(r.data), updatedAt: String(r.updated_at) }, String(r.month))),
 
     insertRequest: async (rec) => {
       await q("INSERT INTO schedule_request (id, submission_id, status, created_at, data) VALUES ($1, $2, $3, $4, $5::jsonb)", [rec.id, rec.submissionId, rec.status, rec.createdAt, json(rec)]);

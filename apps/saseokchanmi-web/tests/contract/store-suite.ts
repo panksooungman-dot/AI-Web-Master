@@ -238,6 +238,21 @@ export function storeSuite(name: string, make: () => Promise<ContractStore>) {
       expect((await store.getWeek("2026-12-21")).cells).toEqual({});
     });
 
+    it("월 마감: 다룬 적 없는 달은 잠기지 않은 빈 기록이고, 저장한 값이 달별로 따로 돌아오며 목록은 달 순서다", async () => {
+      expect(await store.getMonthLock("2026-11")).toEqual({ month: "2026-11", locked: false, history: [], updatedAt: "" });
+      expect(await store.listMonthLocks()).toEqual([]);
+      const rec = { month: "2026-11", locked: true, history: [{ action: "lock" as const, at: "2026-12-02T01:00:00.000Z", reason: "급여 확정" }], updatedAt: "2026-12-02T01:00:00.000Z" };
+      await store.putMonthLock({ month: "2026-10", locked: false, history: [], updatedAt: "2026-12-01T01:00:00.000Z" });
+      await store.putMonthLock(rec);
+      expect(await store.getMonthLock("2026-11")).toEqual(rec);
+      expect((await store.getMonthLock("2026-12")).locked).toBe(false);
+      expect((await store.listMonthLocks()).map((m) => m.month)).toEqual(["2026-10", "2026-11"]);
+      await store.putMonthLock({ ...rec, locked: false, history: [...rec.history, { action: "unlock" as const, at: "2026-12-03T01:00:00.000Z", reason: "정정" }], updatedAt: "2026-12-03T01:00:00.000Z" }); // 덮어쓰기
+      const after = await store.getMonthLock("2026-11");
+      expect(after.locked).toBe(false);
+      expect(after.history.map((h) => h.action)).toEqual(["lock", "unlock"]);
+    });
+
     it("직원 신청: 저장·조회·상태 갱신, 직원·상태별 필터, 최근 신청이 먼저 온다", async () => {
       const mk = (id: string, submissionId: string, createdAt: string) => ({
         id, submissionId, kind: "leave" as const, date: "2026-12-28", s: "", e: "", note: "", status: "pending" as const, createdAt, decidedAt: null, decisionNote: "",

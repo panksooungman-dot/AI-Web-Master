@@ -1,7 +1,9 @@
 import { kst, scheduleTextOn } from "../clock-sheet";
 import { applyRequest, MAX_PENDING, parseRequestInput, type RequestStatus, type ScheduleRequest } from "../requests";
+import { monthOfDate } from "../month-lock";
 import { mondayOf, overridesOf } from "../weekly";
 import { sheetConfigOf } from "./clock";
+import { lockedResponse } from "./month-lock-guard";
 import type { RequestNotice } from "./notify";
 import { verifyEmployeePin, type PayslipViewResult } from "./payslip-view";
 import { newId } from "./service";
@@ -103,6 +105,8 @@ export async function decideRequest(store: ContractStore, id: string, input: unk
   }
   const sub = await store.getSubmission(rec.submissionId);
   if (!sub || !isOwnerSigned(sub)) return { status: 404, body: { ok: false, error: "확정된 계약의 직원을 찾을 수 없습니다." } };
+  const locked = await lockedResponse(store, [monthOfDate(rec.date)]);
+  if (locked) return locked;
   // 근무표에 먼저 반영하고 신청을 승인 처리한다(반영에 실패하면 신청은 대기로 남는다).
   const week = await store.getWeek(mondayOf(rec.date));
   await store.putWeek(applyRequest(week, rec, at));

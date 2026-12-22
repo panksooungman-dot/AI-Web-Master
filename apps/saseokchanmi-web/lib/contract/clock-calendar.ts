@@ -1,4 +1,4 @@
-import { buildSheet, hhmm, type DayRow } from "./clock-sheet";
+import { buildSheet, hhmm, toKstLocal, type DayRow } from "./clock-sheet";
 import type { SummaryInput } from "./clock-summary";
 
 /**
@@ -8,8 +8,13 @@ import type { SummaryInput } from "./clock-summary";
  */
 
 export interface CalendarShift {
+  /** 출근·퇴근 기록의 id와 한국 날짜(YYYY-MM-DD). 팝업에서 정정할 때 쓴다. */
+  inId: string;
+  inDate: string;
   inTime: string;
   /** 퇴근 기록이 없으면 null */
+  outId: string | null;
+  outDate: string | null;
   outTime: string | null;
   workedMin: number;
   edited: boolean;
@@ -62,7 +67,16 @@ export function buildCalendar(input: { month: string; employees: SummaryInput[];
       cur.people.push({
         id: e.id,
         name: e.name,
-        shifts: r.shifts.map((s) => ({ inTime: hhmm(s.inAt), outTime: s.outAt ? hhmm(s.outAt) : null, workedMin: s.workedMin, edited: s.edited })),
+        shifts: r.shifts.map((s) => ({
+          inId: s.inId,
+          inDate: toKstLocal(s.inAt).slice(0, 10),
+          inTime: hhmm(s.inAt),
+          outId: s.outId,
+          outDate: s.outAt ? toKstLocal(s.outAt).slice(0, 10) : null,
+          outTime: s.outAt ? hhmm(s.outAt) : null,
+          workedMin: s.workedMin,
+          edited: s.edited,
+        })),
         workedMin: r.workedMin,
         scheduledText: r.scheduledText,
         lateMin: r.lateMin,

@@ -1,6 +1,7 @@
 import { normalizeClockGeo } from "../clock-geo";
 import { normalizeRequest, type ScheduleRequest } from "../requests";
 import { normalizeMonthLock } from "../month-lock";
+import { compareReservations, normalizeReservation, type Reservation } from "../reservation";
 import { normalizeWeek } from "../weekly";
 import { depositKey } from "../deposit";
 import type { ClockAuditRecord, ClockEventRecord, ClockPinRecord, ConfigRecord, ContractStore, DepositRecord, DepositSettings, LoginAttempt, PayrollSettingsRecord, PayslipRecord, SettingsRecord, SubmissionRecord } from "./store";
@@ -127,6 +128,13 @@ export const SCHEMA: readonly string[] = [
     month text PRIMARY KEY,
     data jsonb NOT NULL,
     updated_at text NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS reservation (
+    id text PRIMARY KEY,
+    status text NOT NULL,
+    date text NOT NULL,
+    created_at text NOT NULL,
+    data jsonb NOT NULL
   )`,
 ];
 
@@ -492,6 +500,22 @@ export function createSqlStore(run: SqlRunner): ContractStore {
       );
     },
     listMonthLocks: async () => (await q("SELECT * FROM month_lock ORDER BY month")).map((r) => normalizeMonthLock({ ...parse<Record<string, unknown>>(r.data), updatedAt: String(r.updated_at) }, String(r.month))),
+
+    insertReservation: async (rec) => {
+      await q("INSERT INTO reservation (id, status, date, created_at, data) VALUES ($1, $2, $3, $4, $5::jsonb)", [rec.id, rec.status, rec.date, rec.createdAt, json(rec)]);
+    },
+    getReservation: async (id) => {
+      const r = (await q("SELECT data FROM reservation WHERE id = $1", [id]))[0];
+      return r ? normalizeReservation(parse(r.data)) : null;
+    },
+    updateReservation: async (rec) => {
+      await q("UPDATE reservation SET status = $2, date = $3, data = $4::jsonb WHERE id = $1", [rec.id, rec.status, rec.date, json(rec)]);
+    },
+    deleteReservation: async (id) => (await q("DELETE FROM reservation WHERE id = $1 RETURNING id", [id])).length > 0,
+    listReservations: async (opts = {}) => {
+      const rows = opts.status ? await q("SELECT data FROM reservation WHERE status = $1", [opts.status]) : await q("SELECT data FROM reservation");
+      return rows.map((r) => normalizeReservation(parse(r.data))).filter((r): r is Reservation => r !== null).sort(compareReservations);
+    },
 
     insertRequest: async (rec) => {
       await q("INSERT INTO schedule_request (id, submission_id, status, created_at, data) VALUES ($1, $2, $3, $4, $5::jsonb)", [rec.id, rec.submissionId, rec.status, rec.createdAt, json(rec)]);

@@ -253,6 +253,27 @@ export function storeSuite(name: string, make: () => Promise<ContractStore>) {
       expect(after.history.map((h) => h.action)).toEqual(["lock", "unlock"]);
     });
 
+    it("예약: 저장·조회·수정·삭제, 상태별 목록, 날짜·시간 순 정렬(날짜 없는 것은 뒤)", async () => {
+      const mk = (id: string, date: string, time: string, status: "pending" | "confirmed" | "cancelled" = "confirmed") => ({
+        id, status, source: "paste" as const, name: "김철수", phone: "010-1234-5678", date, time, people: 12, note: "송년회", raw: "원문", createdAt: "2026-12-20T01:00:00.000Z", updatedAt: "2026-12-20T01:00:00.000Z",
+      });
+      expect(await store.listReservations()).toEqual([]);
+      expect(await store.getReservation("x")).toBeNull();
+      expect(await store.deleteReservation("x")).toBe(false);
+      await store.insertReservation(mk("b", "2026-12-28", "19:00"));
+      await store.insertReservation(mk("none", "", "", "pending"));
+      await store.insertReservation(mk("a", "2026-12-28", "18:00"));
+      await store.insertReservation(mk("c", "2026-12-27", "12:00", "cancelled"));
+      expect((await store.listReservations()).map((r) => r.id)).toEqual(["c", "a", "b", "none"]);
+      expect((await store.listReservations({ status: "confirmed" })).map((r) => r.id)).toEqual(["a", "b"]);
+      expect(await store.getReservation("a")).toEqual(mk("a", "2026-12-28", "18:00"));
+      await store.updateReservation({ ...mk("a", "2026-12-29", "18:30"), people: 14 });
+      expect(await store.getReservation("a")).toMatchObject({ date: "2026-12-29", time: "18:30", people: 14 });
+      expect((await store.listReservations()).map((r) => r.id)).toEqual(["c", "b", "a", "none"]);
+      expect(await store.deleteReservation("a")).toBe(true);
+      expect(await store.getReservation("a")).toBeNull();
+    });
+
     it("직원 신청: 저장·조회·상태 갱신, 직원·상태별 필터, 최근 신청이 먼저 온다", async () => {
       const mk = (id: string, submissionId: string, createdAt: string) => ({
         id, submissionId, kind: "leave" as const, date: "2026-12-28", s: "", e: "", note: "", status: "pending" as const, createdAt, decidedAt: null, decisionNote: "",

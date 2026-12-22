@@ -99,5 +99,23 @@ export function buildRequestMessage(n: RequestNotice, link = `${SITE_URL}/admin/
 /** 직원 신청 알림. */
 export const notifyRequest = (n: RequestNotice, env: Env = process.env, fetchFn: typeof fetch = fetch): Promise<NotifyResult[]> => notifyOwner(buildRequestMessage(n), env, fetchFn);
 
+export interface ReservationNotice {
+  /** YYYY-MM-DD. 모르면 빈 문자열 */
+  date: string;
+  /** HH:mm. 모르면 빈 문자열 */
+  time: string;
+  /** 모르면 0 */
+  people: number;
+}
+
+/** 새 예약 문의 알림 글. 날짜·시간·인원만 넣는다(고객 이름·연락처는 문자에 남기지 않는다). */
+export function buildReservationMessage(n: ReservationNotice, link = `${SITE_URL}/admin/reservations`): string {
+  const when = n.date ? `${Number(n.date.slice(5, 7))}/${Number(n.date.slice(8))} ${DAYS[(new Date(`${n.date}T00:00:00Z`).getUTCDay() + 6) % 7]}${n.time ? ` ${n.time}` : ""}` : "날짜 미확인";
+  return `[사색찬미] 통화 요약으로 새 예약 문의가 정리됐습니다. (${when}${n.people ? ` · ${n.people}명` : ""})\n확인 후 확정해 주세요.\n${link}`;
+}
+
+/** 새 예약 문의 알림. */
+export const notifyReservation = (n: ReservationNotice, env: Env = process.env, fetchFn: typeof fetch = fetch): Promise<NotifyResult[]> => notifyOwner(buildReservationMessage(n), env, fetchFn);
+
 /** 서명 제출 알림. */
 export const notifySubmission = (name: string, env: Env = process.env, fetchFn: typeof fetch = fetch): Promise<NotifyResult[]> => notifyOwner(buildMessage(name), env, fetchFn);

@@ -14,6 +14,9 @@ describe("관리자 메뉴 활성 판단", () => {
     expect(activeAdminNav("/admin/clock/summary")).toBe("/admin/clock");
     expect(activeAdminNav("/admin/payroll/slip")).toBe("/admin/payroll");
   });
+  it("예약 화면은 예약 메뉴다", () => {
+    expect(activeAdminNav("/admin/reservations")).toBe("/admin/reservations");
+  });
   it("이름만 비슷한 다른 주소는 묶지 않는다", () => {
     expect(activeAdminNav("/admin/contractsX")).toBeNull();
   });

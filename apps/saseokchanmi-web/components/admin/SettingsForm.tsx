@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { DEFAULT_MIN_WAGE, MIN_WAGE_YEAR, type CompanySettings } from "@/lib/contract";
+import { officialMinWage, type CompanySettings } from "@/lib/contract";
 import { adminApi } from "@/lib/contract/client/api";
 import { Field, Notice, Panel, btnPrimary, inputCls } from "./ui";
 import { SignatureSetter } from "./SignatureSetter";
@@ -17,7 +17,9 @@ export function SettingsForm() {
   const [addr, setAddr] = useState("");
   const [bizNo, setBizNo] = useState("");
   const [watermark, setWatermark] = useState(true);
-  const [minWage, setMinWage] = useState(String(DEFAULT_MIN_WAGE));
+  // 오늘(한국 시간) 기준 법정 최저시급
+  const [officialNow] = useState(() => officialMinWage(new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10)));
+  const [minWage, setMinWage] = useState(String(officialNow.wage));
   const [ownerSig, setOwnerSig] = useState("");
   const [sigDirty, setSigDirty] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -118,7 +120,7 @@ export function SettingsForm() {
             <input type="checkbox" checked={watermark} onChange={(e) => setWatermark(e.target.checked)} className="h-4 w-4 accent-[var(--primary)]" />
             계약서 배경에 로고 워터마크 넣기
           </label>
-          <Field id="s-min" label={`최저시급 기준(원) — 기본 ${MIN_WAGE_YEAR}년 ${DEFAULT_MIN_WAGE.toLocaleString("ko-KR")}원`} hint="임금 계산 패널에서 시급이 이 값보다 낮으면 경고합니다. 해가 바뀌어 최저시급이 달라지면 여기만 고치면 됩니다.">
+          <Field id="s-min" label={`최저시급 기준(원) — 법정 ${officialNow.year}년 ${officialNow.wage.toLocaleString("ko-KR")}원`} hint="임금 계산 패널에서 시급이 이 값보다 낮으면 경고합니다. 법정 최저시급(2026년 10,320원, 2027년부터 10,700원)과 같은 값이면 해가 바뀔 때 자동으로 새 값이 적용되고, 직접 정한 다른 값은 그대로 유지됩니다.">
             <input id="s-min" className={inputCls} value={minWage} onChange={(e) => setMinWage(e.target.value.replace(/\D/g, ""))} inputMode="numeric" maxLength={6} />
           </Field>
         </div>

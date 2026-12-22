@@ -13,6 +13,7 @@ import {
   koDateToIso,
   wageCalcSummary,
   DEFAULT_MIN_WAGE,
+  effectiveMinWage,
   type CompanySettings,
   type ContractConfig,
   type EmploymentType,
@@ -55,6 +56,7 @@ export function ContractEditor({ token: initialToken }: { token?: string }) {
   const [token, setToken] = useState(initialToken ?? "");
   const [form, setForm] = useState<ContractConfig | null>(null);
   const [minWage, setMinWage] = useState(DEFAULT_MIN_WAGE);
+  const [todayIso] = useState(() => new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10));
   const [status, setStatus] = useState<{ key: string; label: string; submissionId: string | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
@@ -85,7 +87,12 @@ export function ContractEditor({ token: initialToken }: { token?: string }) {
     };
   }, [initialToken]);
 
-  const wage = useMemo(() => (form ? wageCalcSummary(form, minWage) : null), [form, minWage]);
+  // 최저시급은 근로 개시일 기준으로 비교한다(2027년에 시작하는 계약은 12월에 작성해도 2027년 값으로 본다). 개시일이 없으면 오늘 기준.
+  const wage = useMemo(() => {
+    if (!form) return null;
+    const on = /^\d{4}-\d{2}-\d{2}$/.test(form.start) ? form.start : todayIso;
+    return wageCalcSummary(form, effectiveMinWage(minWage, on));
+  }, [form, minWage, todayIso]);
 
   if (loadError) return <Notice tone="error">{loadError}</Notice>;
   if (!form) return <p className="text-sm text-muted">불러오는 중입니다...</p>;

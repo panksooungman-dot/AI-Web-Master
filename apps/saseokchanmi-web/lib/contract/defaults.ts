@@ -39,6 +39,29 @@ export const INS_CONFIRM: readonly string[] = [
 export const DEFAULT_MIN_WAGE = 10320;
 export const MIN_WAGE_YEAR = 2026;
 
+/** 연도별 법정 최저시급(원). `from`부터 적용한다. 새 연도가 고시되면 아래에 한 줄을 더하면 된다. */
+export const OFFICIAL_MIN_WAGES: readonly { from: string; year: number; wage: number }[] = [
+  { from: "2026-01-01", year: 2026, wage: 10320 },
+  { from: "2027-01-01", year: 2027, wage: 10700 },
+];
+
+/** 그 날짜(YYYY-MM-DD)에 적용되는 법정 최저시급. 가장 이른 연도보다 앞선 날짜는 가장 이른 연도 값을 쓴다. */
+export function officialMinWage(date: string): { year: number; wage: number } {
+  let cur = OFFICIAL_MIN_WAGES[0];
+  for (const e of OFFICIAL_MIN_WAGES) if (date >= e.from) cur = e;
+  return { year: cur.year, wage: cur.wage };
+}
+
+/**
+ * 저장된 "최저시급 기준"을 그 날짜에 맞게 정한다.
+ * 저장된 값이 법정 최저시급(어느 해의 값이든)이면 날짜에 맞는 법정 값으로 바꿔 쓰고, 사업주가 직접 정한 다른 값이면 그대로 쓴다.
+ * 그래서 2026년에 설정을 한 번 저장해 두어도 2027-01-01부터 자동으로 10,700원이 적용된다.
+ */
+export function effectiveMinWage(stored: number, date: string): number {
+  if (!(stored > 0) || OFFICIAL_MIN_WAGES.some((e) => e.wage === stored)) return officialMinWage(date).wage;
+  return stored;
+}
+
 /**
  * 공통 설정 기본값. 전화번호는 사이트 설정(CONTACT.phone)을 그대로 따른다
  * — contract.html에 남아 있던 이전 번호(031-945-8804)는 2026-11-06에 정정된 오타였다.

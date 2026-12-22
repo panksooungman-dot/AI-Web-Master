@@ -222,7 +222,7 @@ export async function sheetData(store: ContractStore, submissionId: string, mont
 }
 
 /** 기록부 계산에 필요한 계약 항목만 추린다(서명·연락처·주소 등은 내보내지 않는다). */
-function sheetConfigOf(c: ContractConfig) {
+export function sheetConfigOf(c: ContractConfig) {
   return { type: c.type, wageType: c.wageType, wage: c.wage, start: c.start, useSched: c.useSched, sched: c.sched, workS: c.workS, workE: c.workE, brkS: c.brkS, brkE: c.brkE, days: c.days };
 }
 

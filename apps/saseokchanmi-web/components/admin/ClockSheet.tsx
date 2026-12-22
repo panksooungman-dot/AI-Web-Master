@@ -160,7 +160,7 @@ export function ClockSheet({ initialId, initialMonth }: { initialId: string; ini
               </div>
             }
           >
-            <dl className="mb-4 grid gap-3 text-sm sm:grid-cols-4">
+            <dl className="mb-4 grid gap-3 text-sm sm:grid-cols-5">
               <div>
                 <dt className="text-muted">근무일</dt>
                 <dd className="text-lg font-bold">{t.workedDays}일</dd>
@@ -176,6 +176,10 @@ export function ClockSheet({ initialId, initialMonth }: { initialId: string; ini
               <div>
                 <dt className="text-muted">차이</dt>
                 <dd className="text-lg font-bold">{t.diffMin == null ? "-" : `${t.diffMin > 0 ? "+" : ""}${fmtMin(t.diffMin)}`}</dd>
+              </div>
+              <div>
+                <dt className="text-muted">지각</dt>
+                <dd className="text-lg font-bold">{t.lateCount}회</dd>
               </div>
             </dl>
             {t.openCount > 0 || t.strayCount > 0 ? (

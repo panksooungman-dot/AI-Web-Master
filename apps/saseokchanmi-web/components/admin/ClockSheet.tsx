@@ -11,7 +11,7 @@ import { Badge, btnDanger, btnOutline, btnPrimary, inputCls, Notice, Panel } fro
 
 type Employee = { id: string; name: string };
 type Audit = { id: string; eventId: string; action: "add" | "edit" | "delete"; before: { kind: "in" | "out"; at: string } | null; after: { kind: "in" | "out"; at: string } | null; reason: string; at: string };
-type Data = { employee: Employee; biz: string; config: SheetConfig; events: SheetEvent[]; audit: Audit[]; month: string };
+type Data = { employee: Employee; biz: string; config: SheetConfig; events: SheetEvent[]; audit: Audit[]; month: string; locked?: boolean };
 
 const kindLabel = (k: "in" | "out") => (k === "in" ? "출근" : "퇴근");
 const fmtDT = (iso: string) => {
@@ -199,7 +199,13 @@ export function ClockSheet({ initialId, initialMonth }: { initialId: string; ini
           </Panel>
 
           <Panel title="기록 정정">
-            <p className="mb-3 text-sm text-muted">빠졌거나 잘못 찍힌 기록을 고칠 수 있습니다. 모든 정정에는 사유가 필요하고, 정정 전 내용이 이력에 남습니다.</p>
+            {data.locked ? (
+              <div className="mb-3">
+                <Notice tone="info">이 달은 마감되어 있어 기록을 고칠 수 없습니다. 고쳐야 한다면 월간 출퇴근 요약의 &quot;월 마감&quot;에서 마감을 해제해 주세요.</Notice>
+              </div>
+            ) : (
+              <p className="mb-3 text-sm text-muted">빠졌거나 잘못 찍힌 기록을 고칠 수 있습니다. 모든 정정에는 사유가 필요하고, 정정 전 내용이 이력에 남습니다.</p>
+            )}
             {monthEvents.length === 0 ? (
               <p className="text-sm text-muted">이 달의 기록이 없습니다.</p>
             ) : (
@@ -211,12 +217,16 @@ export function ClockSheet({ initialId, initialMonth }: { initialId: string; ini
                       <Badge tone={e.kind === "in" ? "ok" : "neutral"}>{kindLabel(e.kind)}</Badge>
                       {e.source === "admin" ? <Badge tone="warn">관리자 입력</Badge> : null}
                       <span className="flex-1 text-xs text-muted">{e.source === "admin" ? e.note : ""}</span>
-                      <button type="button" className={btnOutline} disabled={busy} onClick={() => setEditing({ id: e.id, kind: e.kind, at: toKstLocal(e.at), reason: "" })}>
-                        수정
-                      </button>
-                      <button type="button" className={btnDanger} disabled={busy} onClick={() => remove(e.id)}>
-                        삭제
-                      </button>
+                      {data.locked ? null : (
+                        <>
+                          <button type="button" className={btnOutline} disabled={busy} onClick={() => setEditing({ id: e.id, kind: e.kind, at: toKstLocal(e.at), reason: "" })}>
+                            수정
+                          </button>
+                          <button type="button" className={btnDanger} disabled={busy} onClick={() => remove(e.id)}>
+                            삭제
+                          </button>
+                        </>
+                      )}
                     </div>
                     {editing?.id === e.id ? (
                       <div className="mt-3 flex flex-wrap items-end gap-2 rounded-lg bg-secondary/30 p-3">
@@ -239,7 +249,7 @@ export function ClockSheet({ initialId, initialMonth }: { initialId: string; ini
               </ul>
             )}
 
-            <div className="mt-4 border-t border-secondary pt-4">
+            <div className={`mt-4 border-t border-secondary pt-4 ${data.locked ? "hidden" : ""}`}>
               <p className="mb-2 text-sm font-semibold text-foreground">빠진 기록 추가</p>
               <div className="flex flex-wrap items-end gap-2">
                 <select aria-label="추가할 구분" className={`${inputCls} w-24`} value={add.kind} onChange={(ev) => setAdd({ ...add, kind: ev.target.value as "in" | "out" })}>

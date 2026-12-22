@@ -8,11 +8,12 @@ import { downloadImage, downloadPdf } from "@/lib/contract/client/export";
 import { buildSummary, summaryCsv, summaryHTML, type SummaryInput } from "@/lib/contract/clock-summary";
 import { buildCalendar } from "@/lib/contract/clock-calendar";
 import { ClockCalendar } from "./ClockCalendar";
+import { MonthLockPanel } from "./MonthLockPanel";
 import { MonthStepper } from "./MonthStepper";
 import { fmtMin, isMonth, monthLabel, toKstLocal } from "@/lib/contract/clock-sheet";
 import { Badge, btnOutline, btnPrimary, Notice, Panel } from "./ui";
 
-type Data = { month: string; biz: string; employees: SummaryInput[] };
+type Data = { month: string; biz: string; employees: SummaryInput[]; locked: boolean };
 const nowKstMonth = () => toKstLocal(new Date().toISOString()).slice(0, 7);
 
 function save(blob: Blob, name: string) {
@@ -104,9 +105,11 @@ export function ClockSummary({ initialMonth }: { initialMonth?: string }) {
 
       {loading && !data ? <p className="text-sm text-muted">불러오는 중입니다...</p> : null}
 
+      <MonthLockPanel month={month} onChanged={load} />
+
       {calendar ? (
         <Panel title={`${monthLabel(month)} 출퇴근 달력`}>
-          <ClockCalendar calendar={calendar} month={month} onChanged={load} />
+          <ClockCalendar calendar={calendar} month={month} locked={data?.locked === true} onChanged={load} />
         </Panel>
       ) : null}
 

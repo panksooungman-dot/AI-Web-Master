@@ -5,13 +5,13 @@ import { useEffect, useRef, useState } from "react";
 import { adminApi } from "@/lib/contract/client/api";
 import type { CalendarDay, CalendarMonth, CalendarPerson, CalendarPlan } from "@/lib/contract/clock-calendar";
 import { fmtMin, toKstLocal } from "@/lib/contract/clock-sheet";
-import { Badge, btnOutline, btnPrimary, inputCls } from "./ui";
+import { Badge, btnOutline, btnPrimary, inputCls, Notice } from "./ui";
 
 const DOW = ["월", "화", "수", "목", "금", "토", "일"];
 const dowTone = (i: number) => (i === 6 ? "text-red-600" : i === 5 ? "text-blue-700" : "text-muted");
 
 /** 월간 출퇴근 달력. 날짜를 누르면 그 날 일한 직원별 출퇴근 시각을 팝업으로 보여준다. */
-export function ClockCalendar({ calendar, month, onChanged }: { calendar: CalendarMonth; month: string; onChanged: () => Promise<void> | void }) {
+export function ClockCalendar({ calendar, month, locked = false, onChanged }: { calendar: CalendarMonth; month: string; locked?: boolean; onChanged: () => Promise<void> | void }) {
   const [today] = useState(() => toKstLocal(new Date().toISOString()).slice(0, 10));
   const [picked, setPicked] = useState<string | null>(null);
   const opener = useRef<HTMLElement | null>(null);
@@ -97,7 +97,7 @@ export function ClockCalendar({ calendar, month, onChanged }: { calendar: Calend
         <span>날짜를 누르면 자세히 볼 수 있습니다.</span>
       </p>
 
-      {day ? <DayDialog day={day} today={today} month={month} onClose={() => setPicked(null)} onChanged={onChanged} /> : null}
+      {day ? <DayDialog day={day} today={today} month={month} locked={locked} onClose={() => setPicked(null)} onChanged={onChanged} /> : null}
     </div>
   );
 }
@@ -135,7 +135,7 @@ type Form =
 const scheduledEnd = (text: string) => /\d{2}:\d{2}\s*~\s*(\d{2}:\d{2})/.exec(text)?.[1] ?? "";
 const scheduledStart = (text: string) => /(\d{2}:\d{2})\s*~\s*\d{2}:\d{2}/.exec(text)?.[1] ?? "";
 
-function DayDialog({ day, today, month, onClose, onChanged }: { day: CalendarDay; today: string; month: string; onClose: () => void; onChanged: () => Promise<void> | void }) {
+function DayDialog({ day, today, month, locked, onClose, onChanged }: { day: CalendarDay; today: string; month: string; locked: boolean; onClose: () => void; onChanged: () => Promise<void> | void }) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const [form, setForm] = useState<Form | null>(null);
   const [busy, setBusy] = useState(false);
@@ -209,6 +209,11 @@ function DayDialog({ day, today, month, onClose, onChanged }: { day: CalendarDay
           </button>
         </div>
         <div className="overflow-y-auto px-5 py-4">
+          {locked ? (
+            <div className="mb-4">
+              <Notice tone="info">이 달은 마감되어 있어 기록을 고칠 수 없습니다. 고쳐야 한다면 먼저 위쪽 &quot;월 마감&quot;에서 마감을 해제해 주세요.</Notice>
+            </div>
+          ) : null}
           {day.people.length === 0 && !day.absent.length && !day.planned.length && !day.off.length ? (
             <p className="text-sm text-muted">이 날은 출근 기록도, 근무 예정도 없습니다.</p>
           ) : (
@@ -229,6 +234,7 @@ function DayDialog({ day, today, month, onClose, onChanged }: { day: CalendarDay
                         label="출근"
                         time={s.inTime}
                         disabled={busy}
+                        readOnly={locked}
                         onEdit={() => open({ t: "edit", eventId: s.inId, kind: "in", date: s.inDate, time: s.inTime, reason: "" })}
                         onDelete={() => open({ t: "del", eventId: s.inId, kind: "in", reason: "" })}
                       />
@@ -238,6 +244,7 @@ function DayDialog({ day, today, month, onClose, onChanged }: { day: CalendarDay
                           time={s.outTime}
                           note={fmtMin(s.workedMin)}
                           disabled={busy}
+                          readOnly={locked}
                           onEdit={() => open({ t: "edit", eventId: s.outId!, kind: "out", date: s.outDate!, time: s.outTime!, reason: "" })}
                           onDelete={() => open({ t: "del", eventId: s.outId!, kind: "out", reason: "" })}
                         />
@@ -245,9 +252,11 @@ function DayDialog({ day, today, month, onClose, onChanged }: { day: CalendarDay
                         <div className="flex flex-wrap items-center gap-2 text-sm">
                           <span className="w-9 font-semibold text-muted">퇴근</span>
                           <span className="text-red-700">기록 없음</span>
-                          <button type="button" disabled={busy} className={`${btnOutline} min-h-9 px-3 py-1 text-xs`} onClick={() => open({ t: "add", sid: p.id, time: scheduledEnd(p.scheduledText), reason: "" })}>
-                            퇴근 시각 넣기
-                          </button>
+                          {locked ? null : (
+                            <button type="button" disabled={busy} className={`${btnOutline} min-h-9 px-3 py-1 text-xs`} onClick={() => open({ t: "add", sid: p.id, time: scheduledEnd(p.scheduledText), reason: "" })}>
+                              퇴근 시각 넣기
+                            </button>
+                          )}
                         </div>
                       )}
                     </div>
@@ -269,8 +278,8 @@ function DayDialog({ day, today, month, onClose, onChanged }: { day: CalendarDay
                 </li>
               ))}
               {([
-                ["미출근", "근무 예정이었는데 출근 기록이 없습니다. 결근이거나 기록을 빠뜨린 것입니다.", day.absent, true],
-                ["근무 예정", "아직 출근 기록이 없습니다.", day.planned, day.date <= today],
+                ["미출근", "근무 예정이었는데 출근 기록이 없습니다. 결근이거나 기록을 빠뜨린 것입니다.", day.absent, !locked],
+                ["근무 예정", "아직 출근 기록이 없습니다.", day.planned, !locked && day.date <= today],
                 ["휴무", "", day.off, false],
               ] as [string, string, CalendarPlan[], boolean][]).map(([label, hint, list, canAdd]) =>
                 list.length ? (
@@ -315,18 +324,22 @@ function DayDialog({ day, today, month, onClose, onChanged }: { day: CalendarDay
   );
 }
 
-function TimeLine({ label, time, note, disabled, onEdit, onDelete }: { label: string; time: string; note?: string; disabled: boolean; onEdit: () => void; onDelete: () => void }) {
+function TimeLine({ label, time, note, disabled, readOnly, onEdit, onDelete }: { label: string; time: string; note?: string; disabled: boolean; readOnly: boolean; onEdit: () => void; onDelete: () => void }) {
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
       <span className="w-9 font-semibold text-muted">{label}</span>
       <span className="font-bold tabular-nums text-foreground">{time}</span>
       {note ? <span className="text-xs text-muted">{note}</span> : null}
-      <button type="button" disabled={disabled} className={`${btnOutline} min-h-9 px-3 py-1 text-xs`} onClick={onEdit}>
-        수정
-      </button>
-      <button type="button" disabled={disabled} className="min-h-9 rounded-lg px-2 text-xs font-semibold text-red-700 underline underline-offset-2 disabled:opacity-50" onClick={onDelete}>
-        삭제
-      </button>
+      {readOnly ? null : (
+        <>
+          <button type="button" disabled={disabled} className={`${btnOutline} min-h-9 px-3 py-1 text-xs`} onClick={onEdit}>
+            수정
+          </button>
+          <button type="button" disabled={disabled} className="min-h-9 rounded-lg px-2 text-xs font-semibold text-red-700 underline underline-offset-2 disabled:opacity-50" onClick={onDelete}>
+            삭제
+          </button>
+        </>
+      )}
     </div>
   );
 }

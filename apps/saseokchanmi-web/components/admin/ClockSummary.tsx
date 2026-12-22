@@ -105,7 +105,7 @@ export function ClockSummary({ initialMonth }: { initialMonth?: string }) {
 
       {calendar ? (
         <Panel title={`${monthLabel(month)} 출퇴근 달력`}>
-          <ClockCalendar calendar={calendar} month={month} />
+          <ClockCalendar calendar={calendar} month={month} onChanged={load} />
         </Panel>
       ) : null}
 

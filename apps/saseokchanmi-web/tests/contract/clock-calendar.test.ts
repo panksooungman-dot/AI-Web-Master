@@ -41,6 +41,17 @@ describe("월간 출퇴근 달력", () => {
     expect(d.workedMin).toBe(270 + 300);
   });
 
+  it("정정에 쓸 기록 id와 날짜를 담는다(퇴근이 없으면 퇴근 id는 null)", () => {
+    const days = buildCalendar(input).weeks.flat();
+    const done = days.find((x) => x?.date === "2026-12-03")!.people.find((p) => p.name === "나직원")!.shifts[0];
+    expect(done.inId).toMatch(/^e\d+$/);
+    expect(done.outId).toMatch(/^e\d+$/);
+    expect(done).toMatchObject({ inDate: "2026-12-03", outDate: "2026-12-03" });
+    const open = days.find((x) => x?.date === "2026-12-04")!.people[0].shifts[0];
+    expect(open.outId).toBeNull();
+    expect(open.outDate).toBeNull();
+  });
+
   it("퇴근 기록이 없는 근무는 표시하고 센다", () => {
     const d = buildCalendar(input).weeks.flat().find((x) => x?.date === "2026-12-04")!;
     expect(d.people[0].open).toBe(true);

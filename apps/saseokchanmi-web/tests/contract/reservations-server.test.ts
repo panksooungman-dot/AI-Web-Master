@@ -7,7 +7,8 @@ import type { ContractStore } from "@/lib/contract/server/store";
 import { POST as login } from "@/app/api/admin/login/route";
 import { GET as listGet, POST as listPost } from "@/app/api/admin/reservations/route";
 import { DELETE as itemDelete, PATCH as itemPatch } from "@/app/api/admin/reservations/[id]/route";
-import { POST as ingestPost, reservationIngestAuth } from "@/app/api/reservations/ingest/route";
+import { POST as ingestPost } from "@/app/api/reservations/ingest/route";
+import { reservationIngestAuth } from "@/lib/contract/server/ingest-auth";
 
 const ORIGIN = "http://localhost:4100";
 const PASSWORD = "correct-horse-battery";

@@ -35,6 +35,8 @@ export interface Reservation extends ReservationFields {
   raw: string;
   /** 녹음 파일로 받은 경우 파일 내용의 지문. 같은 파일이 다시 오면 새로 만들지 않는다 */
   audioKey?: string;
+  /** 녹음 파일 이름의 지문. 통화 기록만 먼저 받고 녹음이 뒤따라 올 때 같은 통화로 묶는다 */
+  callKey?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -315,6 +317,7 @@ export function normalizeReservation(v: unknown): Reservation | null {
     note: str(o.note, MAX_NOTE),
     raw: typeof o.raw === "string" ? o.raw.slice(0, MAX_RAW) : "",
     ...(typeof o.audioKey === "string" && o.audioKey ? { audioKey: o.audioKey.slice(0, 64) } : {}),
+    ...(typeof o.callKey === "string" && o.callKey ? { callKey: o.callKey.slice(0, 64) } : {}),
     createdAt: typeof o.createdAt === "string" ? o.createdAt : "",
     updatedAt: typeof o.updatedAt === "string" ? o.updatedAt : "",
   };

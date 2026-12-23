@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createMemoryStore } from "@/lib/contract/server/backends";
-import { callerPhone, ingestCall, MAX_AUDIO, type CallAudio } from "@/lib/contract/server/call-audio";
+import { callerPhone, callParty, ingestCall, logCall, MAX_AUDIO, type CallAudio } from "@/lib/contract/server/call-audio";
 
 const now = new Date("2026-12-22T06:30:00Z"); // 한국 15:30
 const audio = (over: Partial<CallAudio> = {}, size = 500, fill = 1): CallAudio => ({ bytes: new Uint8Array(size).fill(fill), fileName: "통화 녹음 010-1234-5678_261222_153000.m4a", callerNumber: "", ...over });
@@ -82,5 +82,76 @@ describe("ingestCall", () => {
     expect(big.items[0].note).toContain("너무 길어");
     expect(big.send).not.toHaveBeenCalled();
     expect((await run({ a: audio({}, 0) })).res.status).toBe(400);
+  });
+});
+
+describe("callParty", () => {
+  const of = (fileName: string, callerNumber = "") => callParty({ fileName, callerNumber });
+  it("파일 이름으로 저장된 사람과 처음 보는 번호를 가른다", () => {
+    expect(of("통화 녹음 01012345678_261223_150000.m4a")).toEqual({ kind: "unsaved" });
+    expect(of("통화 녹음 +821012345678_261223_150000.m4a")).toEqual({ kind: "unsaved" });
+    expect(of("통화 녹음 우리 엄마_261223_150000.m4a", "01012345678")).toEqual({ kind: "contact", name: "우리 엄마" });
+    expect(of("통화 녹음 거래처 2_261223_150000.m4a")).toEqual({ kind: "contact", name: "거래처 2" });
+    expect(of("")).toEqual({ kind: "unknown" });
+    expect(of("{file_name}")).toEqual({ kind: "unknown" });
+  });
+});
+
+const SAVED = "통화 녹음 우리 엄마_261223_150000.m4a";
+
+describe("저장된 연락처와 알 수 없는 상대", () => {
+  it("저장된 연락처 통화는 밖으로 보내지 않고 이름만 남긴다", async () => {
+    const { items, send, onCreated } = await run({ a: audio({ fileName: SAVED }) });
+    expect(items[0]).toMatchObject({ name: "우리 엄마", note: "12/22 15:30 통화 · 저장된 연락처", raw: "" });
+    expect(send).not.toHaveBeenCalled();
+    expect(onCreated).not.toHaveBeenCalled();
+  });
+
+  it("파일 이름을 알 수 없으면 보내지 않고 받은 이름을 적어 둔다", async () => {
+    const { items, send } = await run({ a: audio({ fileName: "{file_name}" }) });
+    expect(items[0].note).toContain("받은 이름: {file_name}");
+    expect(send).not.toHaveBeenCalled();
+  });
+});
+
+describe("logCall", () => {
+  const file = audio().fileName;
+  it("녹음 없이 시각·번호를 남기고, 녹음이 뒤따라 오면 같은 항목에 채운다", async () => {
+    const store = createMemoryStore();
+    expect((await logCall(store, { fileName: file, callerNumber: "" }, now)).status).toBe(201);
+    expect((await store.listReservations())[0]).toMatchObject({ phone: "010-1234-5678", note: "12/22 15:30 통화", people: 0 });
+    const send = api();
+    const res = await ingestCall(store, audio(), { env, fetch: send as unknown as typeof fetch, now: new Date(now.getTime() + 20_000) });
+    const items = await store.listReservations();
+    expect(res.status).toBe(200);
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ date: "2026-12-28", people: 12, note: "12/22 15:30 통화 · 송년회" });
+  });
+
+  it("같은 통화를 두 번 기록하지 않는다", async () => {
+    const store = createMemoryStore();
+    await logCall(store, { fileName: file, callerNumber: "" }, now);
+    expect((await logCall(store, { fileName: file, callerNumber: "" }, now)).body.duplicate).toBe(true);
+    expect(await store.listReservations()).toHaveLength(1);
+  });
+
+  it("사장님이 이미 처리한 통화는 녹음이 와도 건드리거나 보내지 않는다", async () => {
+    const store = createMemoryStore();
+    await logCall(store, { fileName: file, callerNumber: "" }, now);
+    const [rec] = await store.listReservations();
+    await store.updateReservation({ ...rec, status: "cancelled" });
+    const send = api();
+    expect((await ingestCall(store, audio(), { env, fetch: send as unknown as typeof fetch, now })).body.duplicate).toBe(true);
+    expect(send).not.toHaveBeenCalled();
+    expect(await store.listReservations()).toHaveLength(1);
+  });
+
+  it("사장님이 채운 값은 덮어쓰지 않는다", async () => {
+    const store = createMemoryStore();
+    await logCall(store, { fileName: file, callerNumber: "" }, now);
+    const [rec] = await store.listReservations();
+    await store.updateReservation({ ...rec, people: 30, note: "직접 적음", updatedAt: new Date(now.getTime() + 1000).toISOString() });
+    await ingestCall(store, audio(), { env, fetch: api() as unknown as typeof fetch, now });
+    expect((await store.listReservations())[0]).toMatchObject({ people: 30, note: "직접 적음", date: "2026-12-28" });
   });
 });

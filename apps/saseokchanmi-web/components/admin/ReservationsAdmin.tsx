@@ -250,6 +250,8 @@ export function ReservationsAdmin() {
               <dd className="inline">녹음 파일 그대로(m4a 등, 4MB 이하)</dd>
             </div>
           </dl>
+          <p>긴 통화도 놓치지 않으려면, 녹음을 보내는 동작 <b>앞에</b> 본문 없이 같은 주소에 <span className="break-all">?log=1&amp;name=녹음파일이름</span> 을 보내는 동작을 하나 더 넣으세요. 통화 시각과 번호가 먼저 남습니다.</p>
+          <p>저장 안 된 번호의 통화만 글로 바꿉니다. 연락처에 저장된 사람의 통화는 이름과 시각만 남깁니다.</p>
           <p className="text-xs text-muted">서버 설정에 OPENAI_API_KEY를 넣어야 내용을 글로 바꿉니다(사용료가 듭니다). 넣기 전에는 통화 시각과 번호만 남습니다. 키를 넣으면 녹음이 OpenAI로 전송되므로 손님 안내가 필요합니다. 녹음 파일은 이 서버에 저장하지 않습니다.</p>
         </div>
       </FoldPanel>

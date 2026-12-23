@@ -30,10 +30,53 @@ type Extracted = ReservationFields & { isReservation: boolean };
 export function callerPhone(a: Pick<CallAudio, "callerNumber" | "fileName">): string {
   const own = CONTACT.phone.replace(/\D/g, "");
   for (const s of [a.callerNumber, a.fileName]) {
-    const m = s.replace(/^\+82[- ]?/, "0").match(/(?<!\d)0\d{1,2}[- ]?\d{3,4}[- ]?\d{4}(?!\d)/);
+    const m = s.replace(/\+82[- ]?/, "0").match(/(?<!\d)0\d{1,2}[- ]?\d{3,4}[- ]?\d{4}(?!\d)/);
     if (m && m[0].replace(/\D/g, "") !== own) return formatPhone(m[0]);
   }
   return "";
+}
+
+/**
+ * 녹음 파일 이름("통화 녹음 <이름 또는 번호>_날짜_시간.m4a")으로 상대를 가른다.
+ * contact: 연락처에 저장된 사람(이름이 적힘) / unsaved: 저장 안 된 번호 / unknown: 알 수 없음.
+ * 개인 통화가 밖으로 나가지 않게, 저장 안 된 번호로 확인된 통화만 글로 바꾼다.
+ */
+export function callParty(a: Pick<CallAudio, "callerNumber" | "fileName">): { kind: "contact"; name: string } | { kind: "unsaved" } | { kind: "unknown" } {
+  const m = a.fileName.normalize("NFC").match(/^통화 녹음 (.+)_\d{6}_\d{6}(?: ?\(\d+\))?\.\w+$/);
+  const label = m?.[1].trim() ?? "";
+  if (label && !/^[+\d\s()*#-]+$/.test(label)) return { kind: "contact", name: label.slice(0, MAX_NAME) };
+  return label || callerPhone(a) ? { kind: "unsaved" } : { kind: "unknown" };
+}
+
+const sha = (v: string | Uint8Array) => createHash("sha256").update(v).digest("hex");
+const callKeyOf = (fileName: string) => (fileName ? sha(fileName.normalize("NFC")) : "");
+
+function callStamp(now: Date): string {
+  const { date, hh, mm } = kst(now.toISOString());
+  return `${Number(date.slice(5, 7))}/${Number(date.slice(8))} ${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")} 통화`;
+}
+
+/** 알 수 없는 파일 이름은 설정을 고칠 수 있게 받은 그대로 적어 둔다. */
+const unknownNote = (fileName: string) => `파일 이름에서 상대를 알 수 없어 내용은 적지 않았습니다. (받은 이름: ${fileName.slice(0, 80) || "없음"})`;
+
+/**
+ * 녹음 없이 통화가 있었다는 것만 남긴다. 긴 녹음은 서버가 받지 못하므로, 폰이 파일을 보내기 전에 먼저 부른다.
+ */
+export async function logCall(store: ContractStore, a: Pick<CallAudio, "callerNumber" | "fileName">, now: Date = new Date()): Promise<{ status: number; body: Record<string, unknown> }> {
+  const callKey = callKeyOf(a.fileName);
+  const dup = callKey ? (await store.listReservations()).find((r) => r.callKey === callKey) : undefined;
+  if (dup) return { status: 200, body: { ok: true, duplicate: true, id: dup.id } };
+  const party = callParty(a);
+  const extra = party.kind === "contact" ? "저장된 연락처" : party.kind === "unknown" ? unknownNote(a.fileName) : "";
+  const at = now.toISOString();
+  const rec: Reservation = {
+    id: newId(), status: "pending", source: "phone",
+    name: party.kind === "contact" ? party.name : "", phone: callerPhone(a), date: "", time: "", people: 0,
+    note: `${callStamp(now)}${extra ? ` · ${extra}` : ""}`.slice(0, MAX_NOTE), raw: "",
+    ...(callKey ? { callKey } : {}), createdAt: at, updatedAt: at,
+  };
+  await store.insertReservation(rec);
+  return { status: 201, body: { ok: true, id: rec.id } };
 }
 
 async function transcribe(a: CallAudio, key: string, env: Env, send: typeof fetch): Promise<string> {
@@ -105,24 +148,30 @@ async function extract(text: string, today: string, key: string, env: Env, send:
 
 /**
  * 폰이 보낸 통화 녹음을 글로 바꾸고 예약 항목으로 정리해 "확인 대기"로 저장한다. 녹음 파일 자체는 저장하지 않는다.
+ * 저장 안 된 번호의 통화만 글로 바꾼다. 연락처에 저장된 사람은 이름과 시각만 남긴다.
  * 음성 인식 키(OPENAI_API_KEY)가 없거나 변환에 실패해도 통화 사실(시각·번호)은 남긴다 — 바쁠 때 예약 전화를 놓치지 않기 위해서다.
+ * 먼저 받은 통화 기록(logCall)이 있으면 새로 만들지 않고 거기에 채운다. 사장님이 이미 손댄 값은 덮어쓰지 않는다.
  * 예약과 관계없어 보이는 통화도 버리지 않고 표시만 해서 남기며, 알림은 보내지 않는다.
  */
 export async function ingestCall(store: ContractStore, audio: CallAudio, deps: CallDeps = {}): Promise<{ status: number; body: Record<string, unknown> }> {
   const { env = process.env, fetch: send = fetch, now = new Date(), onCreated } = deps;
   if (audio.bytes.byteLength < 100) return { status: 400, body: { ok: false, error: "녹음 파일이 비어 있습니다." } };
-  const audioKey = createHash("sha256").update(audio.bytes).digest("hex");
-  const dup = (await store.listReservations()).find((r) => r.audioKey === audioKey);
+  const audioKey = sha(audio.bytes);
+  const callKey = callKeyOf(audio.fileName);
+  const all = await store.listReservations();
+  const logged = callKey ? all.find((r) => r.callKey === callKey) : undefined;
+  const dup = all.find((r) => r.audioKey === audioKey) ?? (logged && (logged.audioKey || logged.status !== "pending") ? logged : undefined);
   if (dup) return { status: 200, body: { ok: true, duplicate: true, id: dup.id } };
 
-  const { date: today, hh, mm } = kst(now.toISOString());
-  const time = `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
-  const stamp = `${Number(today.slice(5, 7))}/${Number(today.slice(8))} ${time} 통화`;
+  const today = kst(now.toISOString()).date;
+  const party = callParty(audio);
   const key = env.OPENAI_API_KEY?.trim();
   let text = "";
   let found: Extracted | null = null;
   let problem = "";
-  if (!key) problem = "음성 인식 키가 설정되지 않아 내용은 적지 못했습니다.";
+  if (party.kind === "contact") problem = "저장된 연락처";
+  else if (party.kind === "unknown") problem = unknownNote(audio.fileName);
+  else if (!key) problem = "음성 인식 키가 설정되지 않아 내용은 적지 못했습니다.";
   else if (audio.bytes.byteLength > MAX_AUDIO) problem = "녹음이 너무 길어 글로 바꾸지 못했습니다. 통화를 직접 확인해 주세요.";
   else {
     try {
@@ -144,17 +193,39 @@ export async function ingestCall(store: ContractStore, audio: CallAudio, deps: C
 
   const fields: ReservationFields = found
     ? { name: found.name, date: found.date, time: found.time, people: found.people, phone: callerPhone(audio) || found.phone, note: [found.isReservation ? "" : "[예약 아닌 듯]", found.note].filter(Boolean).join(" ") }
-    : { name: "", date: "", time: "", people: 0, phone: callerPhone(audio), note: problem };
+    : { name: party.kind === "contact" ? party.name : "", date: "", time: "", people: 0, phone: callerPhone(audio), note: problem };
   const at = now.toISOString();
-  const rec: Reservation = { id: newId(), status: "pending", source: "phone", ...fields, note: `${stamp}${fields.note ? ` · ${fields.note}` : ""}`.slice(0, MAX_NOTE), raw: text.slice(0, MAX_RAW), audioKey, createdAt: at, updatedAt: at };
-  await store.insertReservation(rec);
-  // 키가 없을 때와 예약이 아닌 통화는 알리지 않는다(모든 통화마다 문자가 가지 않게).
-  if (onCreated && key && (found ? found.isReservation : true)) {
+  // 받아쓰는 동안 사장님이 고치거나 지웠을 수 있어 다시 읽는다.
+  const current = logged ? await store.getReservation(logged.id) : null;
+  if (logged && (!current || current.status !== "pending")) return { status: 200, body: { ok: true, duplicate: true, id: logged.id } };
+  let rec: Reservation;
+  if (current) {
+    const edited = current.updatedAt !== current.createdAt;
+    const note = edited ? current.note : `${current.note.split(" · ")[0]}${fields.note ? ` · ${fields.note}` : ""}`;
+    rec = {
+      ...current,
+      name: current.name || fields.name,
+      phone: current.phone || fields.phone,
+      date: current.date || fields.date,
+      time: current.time || fields.time,
+      people: current.people || fields.people,
+      note: note.slice(0, MAX_NOTE),
+      raw: text.slice(0, MAX_RAW),
+      audioKey,
+      updatedAt: at,
+    };
+    await store.updateReservation(rec);
+  } else {
+    rec = { id: newId(), status: "pending", source: "phone", ...fields, note: `${callStamp(now)}${fields.note ? ` · ${fields.note}` : ""}`.slice(0, MAX_NOTE), raw: text.slice(0, MAX_RAW), audioKey, ...(callKey ? { callKey } : {}), createdAt: at, updatedAt: at };
+    await store.insertReservation(rec);
+  }
+  // 저장 안 된 번호의 예약 통화만 알린다. 키가 없을 때는 알리지 않는다(모든 통화마다 문자가 가지 않게).
+  if (onCreated && key && party.kind === "unsaved" && (found ? found.isReservation : true)) {
     try {
       await onCreated(rec);
     } catch {
       /* 알림이 실패해도 접수는 끝난 뒤다 */
     }
   }
-  return { status: 201, body: { ok: true, id: rec.id, transcribed: Boolean(text), ...(problem ? { message: problem } : {}) } };
+  return { status: current ? 200 : 201, body: { ok: true, id: rec.id, transcribed: Boolean(text), ...(problem ? { message: problem } : {}) } };
 }

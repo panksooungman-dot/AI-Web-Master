@@ -57,3 +57,20 @@ export function buildReservationMonth(month: string, items: Reservation[]): Rese
     people: days.reduce((sum, d) => sum + d.people, 0),
   };
 }
+
+/** 화면 위 요약: 오늘부터 `days`일(오늘 포함) 안의 확정 예약 건수와 인원. */
+export function confirmedWithin(items: Reservation[], today: string, offset: number, days: number): { count: number; people: number } {
+  const at = (n: number) => new Date(Date.parse(`${today}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+  const from = at(offset);
+  const to = at(offset + days - 1);
+  const list = items.filter((r) => r.status === "confirmed" && r.date >= from && r.date <= to);
+  return { count: list.length, people: list.reduce((sum, r) => sum + r.people, 0) };
+}
+
+/** 이름·연락처(숫자만)·메모에서 찾는다. 빈 검색어는 모두 통과. */
+export function matchesReservation(r: Reservation, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  const digits = q.replace(/\D/g, "");
+  return `${r.name} ${r.note}`.toLowerCase().includes(q) || (digits.length >= 3 && /^[\d\s-]+$/.test(q) && r.phone.replace(/\D/g, "").includes(digits));
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Reservation } from "@/lib/contract/reservation";
-import { buildReservationMonth, shiftMonth } from "@/lib/contract/reservation-calendar";
+import { buildReservationMonth, confirmedWithin, matchesReservation, shiftMonth } from "@/lib/contract/reservation-calendar";
 
 const r = (over: Partial<Reservation>): Reservation => ({
   id: "id",
@@ -45,5 +45,18 @@ describe("예약 달력", () => {
   it("해를 넘겨 달을 옮긴다", () => {
     expect(shiftMonth("2026-12", 1)).toBe("2027-01");
     expect(shiftMonth("2027-01", -1)).toBe("2026-12");
+  });
+
+  it("요약은 확정 예약만 기간 안에서 센다", () => {
+    const items = [r({ date: "2026-12-31", people: 5 }), r({ date: "2027-01-06", people: 7 }), r({ date: "2027-01-07", people: 9 }), r({ date: "2026-12-31", status: "pending" })];
+    expect(confirmedWithin(items, "2026-12-31", 0, 1)).toEqual({ count: 1, people: 5 });
+    expect(confirmedWithin(items, "2026-12-31", 0, 7)).toEqual({ count: 2, people: 12 });
+    expect(confirmedWithin(items, "2026-12-30", 1, 1)).toEqual({ count: 1, people: 5 });
+  });
+
+  it("이름·메모·전화번호로 찾는다", () => {
+    const x = r({ name: "김철수", phone: "010-1234-5678", note: "송년회" });
+    expect(["", "철수", "송년", "5678", "010-1234"].every((q) => matchesReservation(x, q))).toBe(true);
+    expect(["영희", "9999", "김 5678"].some((q) => matchesReservation(x, q))).toBe(false);
   });
 });

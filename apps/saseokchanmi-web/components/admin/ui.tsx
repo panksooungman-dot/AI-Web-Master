@@ -47,8 +47,8 @@ export function Panel({ title, children, aside }: { title: string; children: Rea
  * 접고 펼 수 있는 패널. 데스크탑에서는 펼쳐 두고, 휴대폰처럼 좁은 화면에서는 처음에 접어 둔다
  * (자주 보지 않는 안내·설정이 화면을 길게 늘리지 않도록).
  */
-export function FoldPanel({ title, children }: { title: string; children: ReactNode }) {
-  const [open, setOpen] = useState(true);
+export function FoldPanel({ title, children, defaultOpen = true }: { title: string; children: ReactNode; defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(defaultOpen);
   useEffect(() => {
     if (window.matchMedia("(max-width: 639px)").matches) queueMicrotask(() => setOpen(false));
   }, []);

@@ -22,6 +22,8 @@ type Draft = { fields: ReservationFields; missing: MissingField[]; raw: string; 
 // 같은 예약이 달력과 목록에 함께 보이므로, 어느 쪽에서 고치는지(place)도 기억한다.
 type Place = "list" | "calendar";
 type Tab = "upcoming" | "calendar" | "past";
+type Layout = "grid" | "list";
+const LAYOUT_KEY = "reservation-layout";
 type Editing = { id: string; place: Place; fields: ReservationFields } | null;
 
 const FIELD_LABEL: Record<MissingField, string> = { date: "날짜", time: "시간", people: "인원", name: "이름", phone: "연락처" };
@@ -41,6 +43,23 @@ export function ReservationsAdmin() {
   const [adding, setAdding] = useState(false);
   const [tab, setTab] = useState<Tab>("upcoming");
   const [query, setQuery] = useState("");
+  const [layout, setLayout] = useState<Layout>("grid");
+
+  // 고른 보기는 이 기기에 기억한다. 저장소를 못 쓰는 브라우저에서는 바둑판으로 시작한다.
+  useEffect(() => {
+    queueMicrotask(() => {
+      try {
+        if (window.localStorage.getItem(LAYOUT_KEY) === "list") setLayout("list");
+      } catch {}
+    });
+  }, []);
+
+  function chooseLayout(next: Layout) {
+    setLayout(next);
+    try {
+      window.localStorage.setItem(LAYOUT_KEY, next);
+    } catch {}
+  }
 
   const load = useCallback(async () => {
     const r = await adminApi<View>("/api/admin/reservations");
@@ -108,8 +127,9 @@ export function ReservationsAdmin() {
     await run(() => adminApi(`/api/admin/reservations/${r.id}`, { method: "DELETE" }), "예약을 삭제했습니다.");
   }
 
-  const card = (r: Reservation, place: Place) => (
+  const card = (r: Reservation, place: Place, row = false) => (
     <ReservationCard
+      row={row}
       key={r.id}
       r={r}
       today={view?.today ?? ""}
@@ -259,14 +279,33 @@ export function ReservationsAdmin() {
                 ))}
               </div>
               {tab !== "calendar" && list.length ? (
-                <input type="search" aria-label="이름이나 전화번호로 찾기" placeholder="이름·전화번호 찾기" className={`${inputCls} sm:max-w-60`} value={query} onChange={(e) => setQuery(e.target.value)} />
+                <div className="flex w-full items-center gap-2 sm:w-auto">
+                  <input type="search" aria-label="이름이나 전화번호로 찾기" placeholder="이름·전화번호 찾기" className={`${inputCls} min-w-0 flex-1 sm:w-56`} value={query} onChange={(e) => setQuery(e.target.value)} />
+                  <div className="flex shrink-0 gap-1 rounded-xl bg-secondary/40 p-1" role="group" aria-label="목록 모양">
+                    {(["grid", "list"] as const).map((v) => (
+                      <button
+                        key={v}
+                        type="button"
+                        aria-pressed={layout === v}
+                        aria-label={v === "grid" ? "바둑판으로 보기" : "리스트로 보기"}
+                        title={v === "grid" ? "바둑판" : "리스트"}
+                        onClick={() => chooseLayout(v)}
+                        className={`rounded-lg p-2 ${layout === v ? "bg-white text-primary shadow-sm" : "text-muted hover:text-foreground"}`}
+                      >
+                        <svg aria-hidden viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          <path d={v === "grid" ? "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" : "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"} />
+                        </svg>
+                      </button>
+                    ))}
+                  </div>
+                </div>
               ) : null}
             </div>
 
             {tab === "calendar" ? (
               <ReservationCalendar items={view.items} today={view.today} renderCard={(r) => card(r, "calendar")} />
             ) : found.length ? (
-              <ul className={cardGrid}>{found.map(listCard)}</ul>
+              <ul className={layout === "list" ? "space-y-2" : cardGrid}>{found.map((r) => card(r, "list", layout === "list"))}</ul>
             ) : (
               <p className="rounded-xl border border-dashed border-secondary p-6 text-center text-sm text-muted">
                 {query.trim() ? "찾는 예약이 없습니다." : tab === "past" ? "지난 예약이 없습니다." : "예정된 예약이 없습니다."}
@@ -379,13 +418,94 @@ function ReservationCard(props: {
   onConfirm: () => void;
   onCancel: () => void;
   onRemove: () => void;
+  row: boolean;
 }) {
-  const { r, today, busy, editing } = props;
+  const { r, today, busy, editing, row } = props;
   const [showRaw, setShowRaw] = useState(false);
   const canConfirm = confirmable(r);
   const tone = r.status === "confirmed" ? "ok" : r.status === "pending" ? "warn" : "neutral";
   const band = r.status === "confirmed" ? "bg-emerald-50" : r.status === "pending" ? "bg-amber-50" : "bg-secondary/40";
   const dayTag = r.date === today ? "오늘" : r.date && r.date === new Date(Date.parse(`${today}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10) ? "내일" : "";
+  const actions = editing ? (
+        <div className="mt-3 space-y-3 rounded-lg bg-secondary/30 p-3">
+          <ReservationForm fields={editing.fields} missing={[]} onChange={props.onEditChange} />
+          <div className="flex gap-2">
+            <button type="button" className={btnPrimary} disabled={busy} onClick={props.onSaveEdit}>
+              저장
+            </button>
+            <button type="button" className={btnOutline} disabled={busy} onClick={props.onCancelEdit}>
+              취소
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className={row ? "flex shrink-0 flex-wrap items-center" : "mt-auto pt-3"}>
+          {r.status === "pending" ? (
+            <button type="button" className={`${btnPrimary} ${row ? "mr-3 !py-2" : "mb-2 w-full"}`} disabled={busy} onClick={canConfirm ? props.onConfirm : props.onEdit}>
+              {canConfirm ? "확정" : "채우고 확정하기"}
+            </button>
+          ) : null}
+          <div className={`flex flex-wrap items-center gap-x-4 gap-y-1 ${row ? "" : "border-t border-secondary pt-2"}`}>
+            {r.status === "cancelled" && canConfirm ? (
+              <button type="button" className={`${linkBtn} text-primary`} disabled={busy} onClick={props.onConfirm}>
+                다시 확정
+              </button>
+            ) : null}
+            {r.status !== "pending" || canConfirm ? (
+              <button type="button" className={`${linkBtn} text-primary`} disabled={busy} onClick={props.onEdit}>
+                수정
+              </button>
+            ) : null}
+            {r.status !== "cancelled" ? (
+              <button type="button" className={`${linkBtn} text-foreground`} disabled={busy} onClick={props.onCancel}>
+                {r.status === "pending" ? "문의 취소" : "예약 취소"}
+              </button>
+            ) : null}
+            <button type="button" className={`${linkBtn} text-red-700`} disabled={busy} onClick={props.onRemove}>
+              삭제
+            </button>
+            {r.raw ? (
+              <button type="button" aria-expanded={showRaw} className={`${linkBtn} ${row ? "" : "ml-auto"} text-muted`} onClick={() => setShowRaw((v) => !v)}>
+                {showRaw ? "요약 접기" : "통화 요약"}
+              </button>
+            ) : null}
+          </div>
+        </div>
+      );
+  const rawText = showRaw && r.raw ? <pre className="mt-2 whitespace-pre-wrap break-words rounded-lg bg-secondary/30 p-3 text-xs leading-relaxed text-foreground">{r.raw}</pre> : null;
+
+  if (row) {
+    return (
+      <li className={`rounded-xl border bg-white px-4 py-3 ${dayTag === "오늘" ? "border-primary" : "border-secondary"} ${r.status === "cancelled" ? "opacity-70" : ""}`}>
+        <div className="flex flex-col gap-2 md:flex-row md:items-center md:gap-4">
+          <div className="flex shrink-0 items-center gap-3 md:w-60">
+            <span className="w-20 shrink-0 text-xs font-semibold text-muted">
+              {r.date ? when({ date: r.date, time: "" }) : "날짜 미확인"}
+              {dayTag ? <b className="block text-primary">{dayTag}</b> : null}
+            </span>
+            <span className="text-lg font-bold tabular-nums text-foreground">{r.time || "--:--"}</span>
+            <span className="text-lg font-bold tabular-nums text-foreground">{r.people ? `${r.people}명` : <span className="text-sm text-amber-700">인원 미확인</span>}</span>
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="flex flex-wrap items-baseline gap-x-2">
+              <span className="break-words text-sm font-bold text-foreground">{r.name || "이름 미확인"}</span>
+              {r.phone ? (
+                <a href={`tel:${r.phone.replace(/\D/g, "")}`} className="text-sm tabular-nums text-primary underline underline-offset-2">
+                  {r.phone}
+                </a>
+              ) : null}
+              {r.status !== "confirmed" ? <Badge tone={tone}>{STATUS_LABEL[r.status]}</Badge> : null}
+            </p>
+            {r.note ? <p className="mt-0.5 break-words text-xs leading-relaxed text-muted">{r.note}</p> : null}
+          </div>
+          {editing ? null : actions}
+        </div>
+        {editing ? actions : null}
+        {rawText}
+      </li>
+    );
+  }
+
   return (
     <li className={`flex min-w-0 flex-col overflow-hidden rounded-xl border bg-white ${dayTag === "오늘" ? "border-primary" : "border-secondary"} ${r.status === "cancelled" ? "opacity-70" : ""} ${editing ? "col-span-full" : ""}`}>
       <div className={`flex items-end justify-between gap-3 px-4 py-3 ${band}`}>
@@ -417,53 +537,8 @@ function ReservationCard(props: {
           </p>
         ) : null}
 
-      {editing ? (
-        <div className="mt-3 space-y-3 rounded-lg bg-secondary/30 p-3">
-          <ReservationForm fields={editing.fields} missing={[]} onChange={props.onEditChange} />
-          <div className="flex gap-2">
-            <button type="button" className={btnPrimary} disabled={busy} onClick={props.onSaveEdit}>
-              저장
-            </button>
-            <button type="button" className={btnOutline} disabled={busy} onClick={props.onCancelEdit}>
-              취소
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="mt-auto pt-3">
-          {r.status === "pending" ? (
-            <button type="button" className={`${btnPrimary} mb-2 w-full`} disabled={busy} onClick={canConfirm ? props.onConfirm : props.onEdit}>
-              {canConfirm ? "확정" : "채우고 확정하기"}
-            </button>
-          ) : null}
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-secondary pt-2">
-            {r.status === "cancelled" && canConfirm ? (
-              <button type="button" className={`${linkBtn} text-primary`} disabled={busy} onClick={props.onConfirm}>
-                다시 확정
-              </button>
-            ) : null}
-            {r.status !== "pending" || canConfirm ? (
-              <button type="button" className={`${linkBtn} text-primary`} disabled={busy} onClick={props.onEdit}>
-                수정
-              </button>
-            ) : null}
-            {r.status !== "cancelled" ? (
-              <button type="button" className={`${linkBtn} text-foreground`} disabled={busy} onClick={props.onCancel}>
-                {r.status === "pending" ? "문의 취소" : "예약 취소"}
-              </button>
-            ) : null}
-            <button type="button" className={`${linkBtn} text-red-700`} disabled={busy} onClick={props.onRemove}>
-              삭제
-            </button>
-            {r.raw ? (
-              <button type="button" aria-expanded={showRaw} className={`${linkBtn} ml-auto text-muted`} onClick={() => setShowRaw((v) => !v)}>
-                {showRaw ? "요약 접기" : "통화 요약"}
-              </button>
-            ) : null}
-          </div>
-        </div>
-      )}
-      {showRaw && r.raw ? <pre className="mt-2 whitespace-pre-wrap break-words rounded-lg bg-secondary/30 p-3 text-xs leading-relaxed text-foreground">{r.raw}</pre> : null}
+      {actions}
+      {rawText}
       </div>
     </li>
   );

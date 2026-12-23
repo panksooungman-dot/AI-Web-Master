@@ -24,6 +24,26 @@ type Place = "list" | "calendar";
 type Tab = "upcoming" | "calendar" | "past";
 type Layout = "grid" | "list";
 const LAYOUT_KEY = "reservation-layout";
+const PENDING_LAYOUT_KEY = "reservation-pending-layout";
+
+/** 고른 보기(바둑판·리스트)를 이 기기에 기억한다. 저장소를 못 쓰는 브라우저에서는 바둑판으로 시작한다. */
+function useStoredLayout(key: string): [Layout, (next: Layout) => void] {
+  const [layout, setLayout] = useState<Layout>("grid");
+  useEffect(() => {
+    queueMicrotask(() => {
+      try {
+        if (window.localStorage.getItem(key) === "list") setLayout("list");
+      } catch {}
+    });
+  }, [key]);
+  const choose = (next: Layout) => {
+    setLayout(next);
+    try {
+      window.localStorage.setItem(key, next);
+    } catch {}
+  };
+  return [layout, choose];
+}
 type Editing = { id: string; place: Place; fields: ReservationFields } | null;
 
 const FIELD_LABEL: Record<MissingField, string> = { date: "날짜", time: "시간", people: "인원", name: "이름", phone: "연락처" };
@@ -43,23 +63,8 @@ export function ReservationsAdmin() {
   const [adding, setAdding] = useState(false);
   const [tab, setTab] = useState<Tab>("upcoming");
   const [query, setQuery] = useState("");
-  const [layout, setLayout] = useState<Layout>("grid");
-
-  // 고른 보기는 이 기기에 기억한다. 저장소를 못 쓰는 브라우저에서는 바둑판으로 시작한다.
-  useEffect(() => {
-    queueMicrotask(() => {
-      try {
-        if (window.localStorage.getItem(LAYOUT_KEY) === "list") setLayout("list");
-      } catch {}
-    });
-  }, []);
-
-  function chooseLayout(next: Layout) {
-    setLayout(next);
-    try {
-      window.localStorage.setItem(LAYOUT_KEY, next);
-    } catch {}
-  }
+  const [layout, chooseLayout] = useStoredLayout(LAYOUT_KEY);
+  const [pendingLayout, choosePendingLayout] = useStoredLayout(PENDING_LAYOUT_KEY);
 
   const load = useCallback(async () => {
     const r = await adminApi<View>("/api/admin/reservations");
@@ -147,8 +152,6 @@ export function ReservationsAdmin() {
       onRemove={() => void remove(r)}
     />
   );
-
-  const listCard = (r: Reservation) => card(r, "list");
 
   const today = view?.today ?? "";
   const items = view?.items ?? [];
@@ -255,8 +258,11 @@ export function ReservationsAdmin() {
         <>
           {groups.pending.length ? (
             <section aria-label="확인 대기">
-              <h2 className="mb-2 text-base font-bold text-foreground">확인해 주세요 ({groups.pending.length}건)</h2>
-              <ul className={cardGrid}>{groups.pending.map(listCard)}</ul>
+              <div className="mb-2 flex items-center justify-between gap-3">
+                <h2 className="text-base font-bold text-foreground">확인해 주세요 ({groups.pending.length}건)</h2>
+                <LayoutToggle label="확인할 예약 모양" value={pendingLayout} onChange={choosePendingLayout} />
+              </div>
+              <ul className={pendingLayout === "list" ? "space-y-2" : cardGrid}>{groups.pending.map((r) => card(r, "list", pendingLayout === "list"))}</ul>
             </section>
           ) : null}
 
@@ -281,23 +287,7 @@ export function ReservationsAdmin() {
               {tab !== "calendar" && list.length ? (
                 <div className="flex w-full items-center gap-2 sm:w-auto">
                   <input type="search" aria-label="이름이나 전화번호로 찾기" placeholder="이름·전화번호 찾기" className={`${inputCls} min-w-0 flex-1 sm:w-56`} value={query} onChange={(e) => setQuery(e.target.value)} />
-                  <div className="flex shrink-0 gap-1 rounded-xl bg-secondary/40 p-1" role="group" aria-label="목록 모양">
-                    {(["grid", "list"] as const).map((v) => (
-                      <button
-                        key={v}
-                        type="button"
-                        aria-pressed={layout === v}
-                        aria-label={v === "grid" ? "바둑판으로 보기" : "리스트로 보기"}
-                        title={v === "grid" ? "바둑판" : "리스트"}
-                        onClick={() => chooseLayout(v)}
-                        className={`rounded-lg p-2 ${layout === v ? "bg-white text-primary shadow-sm" : "text-muted hover:text-foreground"}`}
-                      >
-                        <svg aria-hidden viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          <path d={v === "grid" ? "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" : "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"} />
-                        </svg>
-                      </button>
-                    ))}
-                  </div>
+                  <LayoutToggle label="목록 모양" value={layout} onChange={chooseLayout} />
                 </div>
               ) : null}
             </div>
@@ -359,6 +349,28 @@ export function ReservationsAdmin() {
           <p className="text-xs text-muted">예약 전용 키를 따로 쓰려면 서버 설정에 RESERVATION_INGEST_SECRET(16자 이상)을 추가하세요. 갤럭시 통화 요약을 자동화 앱이 읽어 갈 수 있는지는 기종과 버전에 따라 달라서, 안 되면 요약을 복사해 보내는 방식으로 쓰세요.</p>
         </div>
       </FoldPanel>
+    </div>
+  );
+}
+
+function LayoutToggle({ label, value, onChange }: { label: string; value: Layout; onChange: (v: Layout) => void }) {
+  return (
+    <div className="flex shrink-0 gap-1 rounded-xl bg-secondary/40 p-1" role="group" aria-label={label}>
+      {(["grid", "list"] as const).map((v) => (
+        <button
+          key={v}
+          type="button"
+          aria-pressed={value === v}
+          aria-label={v === "grid" ? "바둑판으로 보기" : "리스트로 보기"}
+          title={v === "grid" ? "바둑판" : "리스트"}
+          onClick={() => onChange(v)}
+          className={`rounded-lg p-2 ${value === v ? "bg-white text-primary shadow-sm" : "text-muted hover:text-foreground"}`}
+        >
+          <svg aria-hidden viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d={v === "grid" ? "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" : "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"} />
+          </svg>
+        </button>
+      ))}
     </div>
   );
 }

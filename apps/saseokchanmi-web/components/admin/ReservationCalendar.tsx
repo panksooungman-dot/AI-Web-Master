@@ -14,6 +14,9 @@ function ariaLabel(d: ReservationDay) {
   return parts.filter(Boolean).join(", ") + (d.items.length ? "" : ", 예약 없음");
 }
 
+/** 예약 카드를 늘어놓는 격자. 휴대폰 1칸, 태블릿 2칸, PC 3칸. */
+export const cardGrid = "grid gap-3 sm:grid-cols-2 lg:grid-cols-3";
+
 /** 월간 예약 달력. 날짜를 누르면 아래에 그날 예약이 펼쳐진다. */
 export function ReservationCalendar({ items, today, renderCard }: { items: Reservation[]; today: string; renderCard: (r: Reservation) => ReactNode }) {
   const [month, setMonth] = useState(() => today.slice(0, 7));
@@ -102,7 +105,7 @@ export function ReservationCalendar({ items, today, renderCard }: { items: Reser
             {dayLabel(day.date)}
             {day.date === today ? " · 오늘" : ""}
           </h3>
-          {day.items.length ? <ul className="space-y-3">{day.items.map(renderCard)}</ul> : <p className="text-sm text-muted">이 날은 예약이 없습니다.</p>}
+          {day.items.length ? <ul className={cardGrid}>{day.items.map(renderCard)}</ul> : <p className="text-sm text-muted">이 날은 예약이 없습니다.</p>}
         </section>
       ) : (
         <p className="mt-3 text-sm text-muted">날짜를 누르면 그날 예약이 보입니다.</p>

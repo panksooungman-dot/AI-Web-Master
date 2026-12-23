@@ -13,7 +13,7 @@ import {
   type ReservationStatus,
 } from "@/lib/contract/reservation";
 import { CONTACT, SITE_URL } from "@/lib/site-config";
-import { ReservationCalendar } from "./ReservationCalendar";
+import { cardGrid, ReservationCalendar } from "./ReservationCalendar";
 import { Badge, btnDanger, btnOutline, btnPrimary, FoldPanel, inputCls, Notice, Panel } from "./ui";
 
 type View = { today: string; items: Reservation[]; counts: { pending: number; today: number; tomorrow: number } };
@@ -207,7 +207,7 @@ export function ReservationsAdmin() {
       {view ? (
         <>
           <Panel title={`확인 대기 ${groups.pending.length}건`}>
-            {groups.pending.length === 0 ? <p className="text-sm text-muted">확인할 예약 문의가 없습니다.</p> : <ul className="space-y-3">{groups.pending.map(listCard)}</ul>}
+            {groups.pending.length === 0 ? <p className="text-sm text-muted">확인할 예약 문의가 없습니다.</p> : <ul className={cardGrid}>{groups.pending.map(listCard)}</ul>}
           </Panel>
 
           <ReservationCalendar items={view.items} today={view.today} renderCard={(r) => card(r, "calendar")} />
@@ -216,23 +216,13 @@ export function ReservationsAdmin() {
             {groups.upcoming.length === 0 ? (
               <p className="text-sm text-muted">확정된 예약이 없습니다.</p>
             ) : (
-              <div className="space-y-5">
-                {[...new Set(groups.upcoming.map((r) => r.date))].map((d) => (
-                  <section key={d} aria-label={when({ date: d, time: "" })}>
-                    <h3 className={`mb-2 text-sm font-bold ${d === view.today ? "text-primary" : "text-foreground"}`}>
-                      {when({ date: d, time: "" })}
-                      {d === view.today ? " · 오늘" : ""}
-                    </h3>
-                    <ul className="space-y-3">{groups.upcoming.filter((r) => r.date === d).map(listCard)}</ul>
-                  </section>
-                ))}
-              </div>
+              <ul className={cardGrid}>{groups.upcoming.map(listCard)}</ul>
             )}
           </Panel>
 
           {groups.past.length ? (
             <FoldPanel title={`지난 예약·취소 ${groups.past.length}건`}>
-              <ul className="space-y-3">{groups.past.map(listCard)}</ul>
+              <ul className={cardGrid}>{groups.past.map(listCard)}</ul>
             </FoldPanel>
           ) : null}
         </>
@@ -345,29 +335,34 @@ function ReservationCard(props: {
   const [showRaw, setShowRaw] = useState(false);
   const canConfirm = confirmable(r);
   const tone = r.status === "confirmed" ? "ok" : r.status === "pending" ? "warn" : "neutral";
+  const band = r.status === "confirmed" ? "bg-emerald-50" : r.status === "pending" ? "bg-amber-50" : "bg-secondary/40";
   return (
-    <li className={`rounded-xl border p-4 ${r.status === "cancelled" ? "border-secondary bg-secondary/20 opacity-80" : "border-secondary bg-white"}`}>
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-base font-bold tabular-nums text-foreground">{when(r)}</span>
-        {r.people ? <span className="text-sm font-semibold text-foreground">{r.people}명</span> : <span className="text-xs font-semibold text-amber-700">인원 미확인</span>}
-        <Badge tone={tone}>{STATUS_LABEL[r.status]}</Badge>
-        {r.date === today ? <Badge>오늘</Badge> : null}
-        {r.source === "phone" ? <Badge>폰에서 받음</Badge> : null}
+    <li className={`flex min-w-0 flex-col overflow-hidden rounded-xl border border-secondary bg-white shadow-sm ${r.status === "cancelled" ? "opacity-70" : ""} ${editing ? "col-span-full" : ""}`}>
+      <div className={`flex items-start justify-between gap-3 px-4 py-3 ${band}`}>
+        <div>
+          <p className="text-xs font-semibold text-muted">{r.date ? when({ date: r.date, time: "" }) : "날짜 미확인"}</p>
+          <p className="text-2xl font-bold leading-tight tabular-nums text-foreground">{r.time || <span className="text-base text-amber-700">시간 미확인</span>}</p>
+        </div>
+        <p className="text-right text-2xl font-bold leading-tight tabular-nums text-foreground">
+          <span className="block text-xs font-semibold text-muted">인원</span>
+          {r.people ? `${r.people}명` : <span className="text-base text-amber-700">미확인</span>}
+        </p>
       </div>
-      <p className="mt-1.5 text-sm text-foreground">
-        <span className="font-semibold">{r.name || "이름 미확인"}</span>
+      <div className="flex flex-1 flex-col p-4">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Badge tone={tone}>{STATUS_LABEL[r.status]}</Badge>
+          {r.date === today ? <Badge>오늘</Badge> : null}
+          {r.source === "phone" ? <Badge>폰에서 받음</Badge> : null}
+        </div>
+        <p className="mt-2 break-words text-base font-bold text-foreground">{r.name || "이름 미확인"}</p>
         {r.phone ? (
-          <>
-            {" · "}
-            <a href={`tel:${r.phone.replace(/\D/g, "")}`} className="text-primary underline underline-offset-2">
-              {r.phone}
-            </a>
-          </>
+          <a href={`tel:${r.phone.replace(/\D/g, "")}`} className="self-start text-sm tabular-nums text-primary underline underline-offset-2">
+            {r.phone}
+          </a>
         ) : (
-          <span className="text-xs text-amber-700"> · 연락처 미확인</span>
+          <p className="text-xs text-amber-700">연락처 미확인</p>
         )}
-      </p>
-      {r.note ? <p className="mt-1 text-sm leading-relaxed text-muted">{r.note}</p> : null}
+        {r.note ? <p className="mt-2 break-words text-sm leading-relaxed text-muted">{r.note}</p> : null}
 
       {editing ? (
         <div className="mt-3 space-y-3 rounded-lg bg-secondary/30 p-3">
@@ -382,7 +377,7 @@ function ReservationCard(props: {
           </div>
         </div>
       ) : (
-        <div className="mt-3 flex flex-wrap items-center gap-2">
+        <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-3 [&>button]:whitespace-nowrap [&>button]:px-3">
           {r.status === "pending" ? (
             canConfirm ? (
               <button type="button" className={btnPrimary} disabled={busy} onClick={props.onConfirm}>
@@ -420,6 +415,7 @@ function ReservationCard(props: {
         </div>
       )}
       {showRaw && r.raw ? <pre className="mt-2 whitespace-pre-wrap break-words rounded-lg bg-secondary/30 p-3 text-xs leading-relaxed text-foreground">{r.raw}</pre> : null}
+      </div>
     </li>
   );
 }

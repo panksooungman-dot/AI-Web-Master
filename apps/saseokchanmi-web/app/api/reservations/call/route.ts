@@ -1,4 +1,4 @@
-import { ingestCall, type CallAudio } from "@/lib/contract/server/call-audio";
+import { ingestCall, logCall, type CallAudio } from "@/lib/contract/server/call-audio";
 import { clientKey, fail, guarded, json, loginLockSeconds, recordLoginFailure } from "@/lib/contract/server/http";
 import { reservationIngestAuth } from "@/lib/contract/server/ingest-auth";
 import { notifyReservation } from "@/lib/contract/server/notify";
@@ -25,6 +25,7 @@ async function readAudio(request: Request): Promise<CallAudio> {
 
 /**
  * 사장님 폰의 통화 녹음을 받는 곳. 폰의 자동화 앱이 호출한다(브라우저가 아니므로 같은 출처 검사를 하지 않는다).
+ * ?log=1 로 부르면 녹음 없이 통화가 있었다는 것만 남긴다(긴 녹음은 서버가 받지 못해서 폰이 먼저 부른다).
  * 비밀 키는 통화 요약 받기와 같고, 5번 틀리면 15분간 잠근다. 결과는 "확인 대기"가 되고 사장님이 확인해야 확정된다.
  */
 export async function POST(request: Request) {
@@ -38,6 +39,11 @@ export async function POST(request: Request) {
     if (!ok) {
       await recordLoginFailure(store, key);
       return fail(401, "허용되지 않은 요청입니다.");
+    }
+    const q = new URL(request.url).searchParams;
+    if (q.get("log") === "1") {
+      const logged = await logCall(store, { fileName: q.get("name") ?? "", callerNumber: q.get("number") ?? "" });
+      return json(logged.body, logged.status);
     }
     const r = await ingestCall(store, await readAudio(request), { onCreated: (rec) => notifyReservation({ date: rec.date, time: rec.time, people: rec.people }) });
     return json(r.body, r.status);

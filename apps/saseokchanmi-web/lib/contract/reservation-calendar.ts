@@ -1,0 +1,59 @@
+import { compareReservations, type Reservation } from "./reservation";
+
+export interface ReservationDay {
+  date: string;
+  day: number;
+  /** 월요일이 0, 일요일이 6 */
+  dow: number;
+  /** 취소를 뺀 그날 예약. 시간 순서. */
+  items: Reservation[];
+  confirmed: number;
+  pending: number;
+  /** 확정 예약의 인원 합계 */
+  people: number;
+}
+
+export interface ReservationMonth {
+  weeks: (ReservationDay | null)[][];
+  confirmed: number;
+  pending: number;
+  people: number;
+}
+
+export function shiftMonth(month: string, by: number): string {
+  const d = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1 + by, 1));
+  return d.toISOString().slice(0, 7);
+}
+
+/** 한 달 예약 달력. 월요일부터 시작하며, 날짜를 모르는 예약과 취소한 예약은 넣지 않는다. */
+export function buildReservationMonth(month: string, items: Reservation[]): ReservationMonth {
+  const year = Number(month.slice(0, 4));
+  const mon = Number(month.slice(5, 7));
+  const last = new Date(Date.UTC(year, mon, 0)).getUTCDate();
+  const lead = (new Date(Date.UTC(year, mon - 1, 1)).getUTCDay() + 6) % 7;
+
+  const days: ReservationDay[] = Array.from({ length: last }, (_, i) => {
+    const date = `${month}-${String(i + 1).padStart(2, "0")}`;
+    const list = items.filter((r) => r.date === date && r.status !== "cancelled").sort(compareReservations);
+    const confirmed = list.filter((r) => r.status === "confirmed");
+    return {
+      date,
+      day: i + 1,
+      dow: (lead + i) % 7,
+      items: list,
+      confirmed: confirmed.length,
+      pending: list.length - confirmed.length,
+      people: confirmed.reduce((sum, r) => sum + r.people, 0),
+    };
+  });
+
+  const cells: (ReservationDay | null)[] = [...Array.from({ length: lead }, () => null), ...days];
+  while (cells.length % 7) cells.push(null);
+
+  return {
+    weeks: Array.from({ length: cells.length / 7 }, (_, w) => cells.slice(w * 7, w * 7 + 7)),
+    confirmed: days.reduce((sum, d) => sum + d.confirmed, 0),
+    pending: days.reduce((sum, d) => sum + d.pending, 0),
+    people: days.reduce((sum, d) => sum + d.people, 0),
+  };
+}

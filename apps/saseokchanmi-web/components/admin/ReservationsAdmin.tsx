@@ -13,11 +13,14 @@ import {
   type ReservationStatus,
 } from "@/lib/contract/reservation";
 import { CONTACT, SITE_URL } from "@/lib/site-config";
+import { ReservationCalendar } from "./ReservationCalendar";
 import { Badge, btnDanger, btnOutline, btnPrimary, FoldPanel, inputCls, Notice, Panel } from "./ui";
 
 type View = { today: string; items: Reservation[]; counts: { pending: number; today: number; tomorrow: number } };
 type Draft = { fields: ReservationFields; missing: MissingField[]; raw: string; source: "paste" | "manual" };
-type Editing = { id: string; fields: ReservationFields } | null;
+// 같은 예약이 달력과 목록에 함께 보이므로, 어느 쪽에서 고치는지(place)도 기억한다.
+type Place = "list" | "calendar";
+type Editing = { id: string; place: Place; fields: ReservationFields } | null;
 
 const FIELD_LABEL: Record<MissingField, string> = { date: "날짜", time: "시간", people: "인원", name: "이름", phone: "연락처" };
 const emptyFields = (): ReservationFields => ({ name: "", phone: "", date: "", time: "", people: 0, note: "" });
@@ -99,18 +102,18 @@ export function ReservationsAdmin() {
     await run(() => adminApi(`/api/admin/reservations/${r.id}`, { method: "DELETE" }), "예약을 삭제했습니다.");
   }
 
-  const card = (r: Reservation) => (
+  const card = (r: Reservation, place: Place) => (
     <ReservationCard
       key={r.id}
       r={r}
       today={view?.today ?? ""}
       busy={busy}
-      editing={editing?.id === r.id ? editing : null}
+      editing={editing?.id === r.id && editing.place === place ? editing : null}
       onEdit={() => {
         setError("");
-        setEditing({ id: r.id, fields: { name: r.name, phone: r.phone, date: r.date, time: r.time, people: r.people, note: r.note } });
+        setEditing({ id: r.id, place, fields: { name: r.name, phone: r.phone, date: r.date, time: r.time, people: r.people, note: r.note } });
       }}
-      onEditChange={(fields) => setEditing({ id: r.id, fields })}
+      onEditChange={(fields) => setEditing({ id: r.id, place, fields })}
       onSaveEdit={() => void saveEdit()}
       onCancelEdit={() => setEditing(null)}
       onConfirm={() => void setStatus(r, "confirmed", "예약을 확정했습니다.")}
@@ -118,6 +121,8 @@ export function ReservationsAdmin() {
       onRemove={() => void remove(r)}
     />
   );
+
+  const listCard = (r: Reservation) => card(r, "list");
 
   return (
     <div className="space-y-6">
@@ -202,8 +207,10 @@ export function ReservationsAdmin() {
       {view ? (
         <>
           <Panel title={`확인 대기 ${groups.pending.length}건`}>
-            {groups.pending.length === 0 ? <p className="text-sm text-muted">확인할 예약 문의가 없습니다.</p> : <ul className="space-y-3">{groups.pending.map(card)}</ul>}
+            {groups.pending.length === 0 ? <p className="text-sm text-muted">확인할 예약 문의가 없습니다.</p> : <ul className="space-y-3">{groups.pending.map(listCard)}</ul>}
           </Panel>
+
+          <ReservationCalendar items={view.items} today={view.today} renderCard={(r) => card(r, "calendar")} />
 
           <Panel title={`예정된 예약 ${groups.upcoming.length}건`}>
             {groups.upcoming.length === 0 ? (
@@ -216,7 +223,7 @@ export function ReservationsAdmin() {
                       {when({ date: d, time: "" })}
                       {d === view.today ? " · 오늘" : ""}
                     </h3>
-                    <ul className="space-y-3">{groups.upcoming.filter((r) => r.date === d).map(card)}</ul>
+                    <ul className="space-y-3">{groups.upcoming.filter((r) => r.date === d).map(listCard)}</ul>
                   </section>
                 ))}
               </div>
@@ -225,7 +232,7 @@ export function ReservationsAdmin() {
 
           {groups.past.length ? (
             <FoldPanel title={`지난 예약·취소 ${groups.past.length}건`}>
-              <ul className="space-y-3">{groups.past.map(card)}</ul>
+              <ul className="space-y-3">{groups.past.map(listCard)}</ul>
             </FoldPanel>
           ) : null}
         </>

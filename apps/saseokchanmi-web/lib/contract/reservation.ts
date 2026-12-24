@@ -1,3 +1,5 @@
+import { normalizeFollowUps, type FollowUp } from "./reservation-followup";
+import { normalizeDeposit, type ReservationDeposit } from "./reservation-deposit";
 /**
  * 예약 정리(순수 함수, 서버·클라이언트 공용).
  * 통화 요약처럼 자유롭게 쓴 한글 글에서 날짜·시간·인원·이름·연락처·요청사항을 뽑는다. AI 없이 규칙으로만 읽으므로 항상 같은 결과가 나오고,
@@ -44,6 +46,10 @@ export interface Reservation extends ReservationFields {
   confirmSentKey?: string;
   /** 실패한 알림 대신 문자를 직접 보냈다고 표시한 발송 기록 id */
   smsDone?: string[];
+  /** 30명 이상 예약의 예약금 */
+  deposit?: ReservationDeposit;
+  /** 같은 손님과 다시 통화한 기록 */
+  followUps?: FollowUp[];
   /** 전날 안내를 보낸 방문 날짜 */
   remindSentFor?: string;
   createdAt: string;
@@ -330,6 +336,8 @@ export function normalizeReservation(v: unknown): Reservation | null {
     ...(o.callKind === "inquiry" || o.callKind === "etc" ? { callKind: o.callKind } : {}),
     ...(typeof o.confirmSentKey === "string" && o.confirmSentKey ? { confirmSentKey: o.confirmSentKey.slice(0, 40) } : {}),
     ...(Array.isArray(o.smsDone) && o.smsDone.length ? { smsDone: o.smsDone.filter((x): x is string => typeof x === "string").slice(-20) } : {}),
+    ...(normalizeDeposit(o.deposit) ? { deposit: normalizeDeposit(o.deposit) } : {}),
+    ...(normalizeFollowUps(o.followUps) ? { followUps: normalizeFollowUps(o.followUps) } : {}),
     ...(typeof o.remindSentFor === "string" && o.remindSentFor ? { remindSentFor: o.remindSentFor.slice(0, 10) } : {}),
     createdAt: typeof o.createdAt === "string" ? o.createdAt : "",
     updatedAt: typeof o.updatedAt === "string" ? o.updatedAt : "",

@@ -1,5 +1,7 @@
 import { CONTACT } from "@/lib/site-config";
 import { kst } from "../clock-sheet";
+import { depositHint, depositUnpaid, MAX_QTY, MAX_WON, MENU_PRICES, menuTotal, normalizeDeposit, type DepositMenu } from "../reservation-deposit";
+import { resolveFollowUp } from "../reservation-followup";
 import { parseReservationText, validateReservationFields, MAX_RAW, type Reservation, type ReservationSource, type ReservationStatus } from "../reservation";
 import { callGroup, isOtherCall } from "../reservation-calendar";
 import { newId } from "./service";
@@ -26,6 +28,10 @@ export async function reservationList(store: ContractStore, now: Date = new Date
   const all = await store.listReservations();
   const items = all.filter((r) => r.status === "pending" || !r.date || r.date >= from);
   const tomorrow = addDays(today, 1);
+  // 예약금을 아직 확인하지 않은 예약에, 이름이 같은 입금 문자가 있으면 알려 준다.
+  const waiting = items.filter(depositUnpaid);
+  const received = waiting.length ? await store.listDeposits() : [];
+  const depositHints = Object.fromEntries(waiting.flatMap((r) => { const h = depositHint(r, received); return h ? [[r.id, h]] : []; }));
   const active = (r: Reservation) => r.status === "confirmed";
   return {
     status: 200,
@@ -33,6 +39,7 @@ export async function reservationList(store: ContractStore, now: Date = new Date
       ok: true,
       today,
       items,
+      depositHints,
       counts: { pending: all.filter((r) => r.status === "pending" && !isOtherCall(r)).length, today: all.filter((r) => active(r) && r.date === today).length, tomorrow: all.filter((r) => active(r) && r.date === tomorrow).length },
     },
   };
@@ -83,6 +90,54 @@ export async function markSmsDone(store: ContractStore, id: string, input: unkno
   if (!cur) return { status: 404, body: { ok: false, error: "예약을 찾을 수 없습니다." } };
   const rest = (cur.smsDone ?? []).filter((x) => x !== noticeId);
   await store.updateReservation({ ...cur, smsDone: (b.done === false ? rest : [...rest, noticeId]).slice(-20) });
+  return { status: 200, body: { ok: true } };
+}
+
+/** 재통화 업데이트를 확인한다. apply면 다르게 말한 값으로 바꾼다. */
+export async function confirmFollowUp(store: ContractStore, id: string, input: unknown, now: Date = new Date()): Promise<ReservationResult> {
+  const b = typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
+  const cur = await store.getReservation(id);
+  if (!cur) return { status: 404, body: { ok: false, error: "예약을 찾을 수 없습니다." } };
+  const rec = typeof b.followUpId === "string" ? resolveFollowUp(cur, b.followUpId, b.apply === true) : null;
+  if (!rec) return { status: 400, body: { ok: false, error: "어떤 업데이트인지 알 수 없습니다." } };
+  await store.updateReservation({ ...rec, updatedAt: now.toISOString() });
+  return { status: 200, body: { ok: true } };
+}
+
+/** 고른 메뉴의 가격을 서버에서 매긴다. 이미 적힌 메뉴는 그때 가격을 지킨다. 잘못된 입력은 null. */
+function pricedMenu(input: unknown, saved: DepositMenu[] = []): DepositMenu[] | null {
+  if (!Array.isArray(input) || !input.length || input.length > 30) return null;
+  const out: DepositMenu[] = [];
+  for (const x of input) {
+    const { name, qty } = (x ?? {}) as { name?: unknown; qty?: unknown };
+    const price = (saved.find((m) => m.name === name) ?? MENU_PRICES.find((m) => m.name === name))?.price;
+    if (typeof name !== "string" || !price || typeof qty !== "number" || !Number.isInteger(qty) || qty < 1 || qty > MAX_QTY) return null;
+    if (out.some((m) => m.name === name)) return null;
+    out.push({ name, price, qty });
+  }
+  return out;
+}
+
+/** 예약금 금액을 적고 입금 확인을 남기거나 지운다. 보내지 않은 항목은 그대로 둔다. null은 지움. */
+export async function setReservationDeposit(store: ContractStore, id: string, input: unknown, now: Date = new Date()): Promise<ReservationResult> {
+  const b = typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
+  const keys = (["estimate", "due", "paid"] as const).filter((k) => b[k] !== undefined);
+  const hasMenu = b.menu !== undefined;
+  if ((!keys.length && !hasMenu) || !keys.every((k) => b[k] === null || (typeof b[k] === "number" && Number.isInteger(b[k]) && (b[k] as number) > 0 && (b[k] as number) <= MAX_WON)))
+    return { status: 400, body: { ok: false, error: "금액을 확인해 주세요." } };
+  const cur = await store.getReservation(id);
+  if (!cur) return { status: 404, body: { ok: false, error: "예약을 찾을 수 없습니다." } };
+  const next: Record<string, unknown> = { ...cur.deposit };
+  for (const k of keys) next[k] = b[k] === null ? undefined : k === "paid" ? { amount: b[k], at: now.toISOString() } : b[k];
+  if (hasMenu) {
+    const menu = b.menu === null ? undefined : pricedMenu(b.menu, cur.deposit?.menu);
+    if (menu === null) return { status: 400, body: { ok: false, error: "메뉴와 인분 수를 확인해 주세요." } };
+    next.menu = menu;
+    if (menu) next.estimate = menuTotal(menu);
+  }
+  const rec: Reservation = { ...cur, deposit: normalizeDeposit(next), updatedAt: now.toISOString() };
+  if (!rec.deposit) delete rec.deposit;
+  await store.updateReservation(rec);
   return { status: 200, body: { ok: true } };
 }
 

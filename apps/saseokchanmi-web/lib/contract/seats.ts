@@ -87,3 +87,53 @@ export const teamsAt = (items: Reservation[], time: string): Reservation[] =>
     const gap = minutes(time) - minutes(r.time);
     return gap >= 0 && gap < SEAT_MINUTES;
   });
+
+/** 이 인원까지는 홀의 작은 팀으로 앉힌다. */
+export const SMALL_TEAM = 8;
+// 작은 팀은 홀 17번부터.
+const SMALL_ORDER = [17, 18, 15, 16, 12, 13, 9, 10, 14, 11, 19, 20, 22, 23, 24, 25, 21, 7, 6, 5, 4, 2, 1].map((n) => `H${n}`);
+// 홀에 앉는 단체는 왼쪽부터. 작은 팀 자리와 섞이지 않는다.
+const GROUP_ORDER = [1, 4, 2, 5, 6, 7, 21, 25, 24, 20, 23, 19, 22, 11, 14, 12, 15, 9, 13, 16, 10, 17, 18].map((n) => `H${n}`);
+const ROOMS = SEATS.filter((s) => s.zone === "room").map((s) => s.id);
+
+const touching = (a: string, b: string) => {
+  const x = SEATS[ORDER.get(a)!];
+  const y = SEATS[ORDER.get(b)!];
+  return Math.abs(x.col! - y.col!) + Math.abs(x.row! - y.row!) === 1;
+};
+
+// 순서대로 인원이 다 앉을 때까지 고른다.
+function fill(order: string[], people: number): string[] {
+  const out: string[] = [];
+  for (const id of order) {
+    if (seatCapacity(out) >= people) break;
+    out.push(id);
+  }
+  return out;
+}
+
+/**
+ * 인원에 맞는 자리 추천. 8명 이하는 홀 17번부터(두 테이블은 붙은 것),
+ * 9명부터는 별관 룸1부터, 별관에 다 못 앉으면 홀에 한데 모은다.
+ * 빈 자리가 모자라면 고를 수 있는 만큼만 돌려준다.
+ */
+export function recommendSeats(people: number, taken: ReadonlySet<string> | ReadonlyMap<string, unknown>): string[] {
+  if (!(people > 0)) return [];
+  const free = (list: string[]) => list.filter((id) => !taken.has(id));
+  if (people <= SMALL_TEAM) {
+    const hall = free(SMALL_ORDER);
+    if (people > HALL_CAPACITY) {
+      for (const a of hall) {
+        const b = hall.find((x) => x !== a && touching(a, x));
+        if (b) return [a, b];
+      }
+    }
+    const picks = fill(hall, people);
+    return seatCapacity(picks) >= people ? picks : fill([...hall, ...free(ROOMS)], people);
+  }
+  const rooms = free(ROOMS);
+  if (seatCapacity(rooms) >= people) return fill(rooms, people);
+  const hall = free(GROUP_ORDER);
+  if (seatCapacity(hall) >= people) return fill(hall, people);
+  return fill([...rooms, ...hall], people);
+}

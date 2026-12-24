@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { Reservation } from "@/lib/contract/reservation";
-import { clashingSeats, HALL_CAPACITY, ROOM_CAPACITY, SEATS, SEAT_MINUTES, seatCapacity, seatLabel, takenSeats, type Seat } from "@/lib/contract/seats";
+import { clashingSeats, HALL_CAPACITY, recommendSeats, ROOM_CAPACITY, SEATS, SEAT_MINUTES, seatCapacity, seatLabel, takenSeats, type Seat } from "@/lib/contract/seats";
 import { btnOutline, btnPrimary } from "./ui";
 
 /** 예약 카드의 자리 칸: 고른 자리를 보여 주고, 누르면 POS와 같은 모양의 자리표가 열린다. */
@@ -14,6 +14,11 @@ export default function SeatPicker({ r, items, busy, canEdit, onSave }: { r: Res
   const clash = clashingSeats(items, r);
   const open = picked !== null;
 
+  const recommend = () => {
+    const ids = recommendSeats(r.people, taken);
+    setPicked(ids);
+    if (ids.length) setZone(ids.some((id) => id.startsWith("R")) ? "room" : "hall");
+  };
   const short = (ids: string[]) => (r.people && ids.length && seatCapacity(ids) < r.people ? r.people - seatCapacity(ids) : 0);
   const toggle = (id: string) => setPicked((p) => (p!.includes(id) ? p!.filter((x) => x !== id) : [...p!, id]));
   const seatButton = (s: Seat) => {
@@ -42,14 +47,22 @@ export default function SeatPicker({ r, items, busy, canEdit, onSave }: { r: Res
         <b className="text-foreground">{saved.length ? `자리 ${seatLabel(saved)}` : "자리 미정"}</b>
         {short(saved) ? <span className="font-semibold text-red-700">{short(saved)}명 부족</span> : null}
         {canEdit ? (
-          <button type="button" aria-expanded={open} className="ml-auto py-1 font-semibold text-primary underline underline-offset-2" onClick={() => setPicked(open ? null : saved)}>
+          <span className="ml-auto flex gap-3">
+            {r.people ? (
+              <button type="button" className="py-1 font-semibold text-primary underline underline-offset-2" onClick={recommend}>
+                자리 추천
+              </button>
+            ) : null}
+            <button type="button" aria-expanded={open} className="py-1 font-semibold text-primary underline underline-offset-2" onClick={() => setPicked(open ? null : saved)}>
             {open ? "접기" : saved.length ? "자리 바꾸기" : "자리 정하기"}
-          </button>
+            </button>
+          </span>
         ) : null}
       </div>
       {clash.length ? <p className="mt-1 font-semibold text-red-700">{seatLabel(clash)} 자리가 다른 팀과 겹칩니다.</p> : null}
       {open ? (
         <div className="mt-2 space-y-2">
+          {r.people && !picked!.length && !recommendSeats(r.people, taken).length ? <p className="font-semibold text-red-700">이 시간에는 빈 자리가 없습니다.</p> : null}
           <div className="flex gap-1.5" role="group" aria-label="자리 구역">
             {(["room", "hall"] as const).map((z) => (
               <button key={z} type="button" aria-pressed={zone === z} className={`${zone === z ? btnPrimary : btnOutline} !py-1.5 text-xs`} onClick={() => setZone(z)}>

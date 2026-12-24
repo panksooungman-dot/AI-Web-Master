@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { normalizeReservation, type Reservation } from "@/lib/contract/reservation";
-import { seatCapacity, seatLabel, SEATS, teamsAt } from "@/lib/contract/seats";
+import { recommendSeats, seatCapacity, seatLabel, SEATS, teamsAt } from "@/lib/contract/seats";
 import { createMemoryStore } from "@/lib/contract/server/backends";
 import { setReservationSeats } from "@/lib/contract/server/reservations";
 
@@ -19,6 +19,21 @@ describe("자리 배정", () => {
     const list = [res("a", "12:00"), res("b", "13:59"), res("c", "14:00"), res("d", "12:00", { status: "cancelled" })];
     expect(teamsAt(list, "12:00").map((r) => r.id)).toEqual(["a"]);
     expect(teamsAt(list, "14:00").map((r) => r.id)).toEqual(["b", "c"]);
+  });
+
+  it("추천: 작은 팀은 홀 17번부터, 단체는 별관부터, 넘치면 홀에 한데", () => {
+    const rec = (people: number, taken: string[] = []) => seatLabel(recommendSeats(people, new Set(taken)));
+    expect(rec(3)).toBe("홀 17");
+    expect(rec(6)).toBe("홀 17·18");
+    expect(rec(6, ["H18", "H16"])).toBe("홀 15·17");
+    expect(rec(9)).toBe("룸1·2");
+    expect(rec(42)).toBe("룸1~7");
+    expect(recommendSeats(46, new Set()).every((id) => id.startsWith("H"))).toBe(true);
+    expect(seatCapacity(recommendSeats(46, new Set()))).toBe(48);
+    expect(rec(12, ["R1", "R2", "R3", "R4", "R5", "R6"])).toBe("홀 1·2·4");
+    expect(seatCapacity(recommendSeats(130, new Set()))).toBeGreaterThanOrEqual(130);
+    expect(rec(4, SEATS.map((s) => s.id))).toBe("");
+    expect(rec(0)).toBe("");
   });
 
   it("두 시간 안에 겹치는 자리는 막고, 그 뒤 시간과 취소 예약 자리는 다시 쓴다", async () => {

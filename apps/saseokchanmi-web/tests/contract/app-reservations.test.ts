@@ -96,11 +96,12 @@ describe("앱 예약 확정·취소", () => {
     const fetchFn = (async (url: string, init: RequestInit = {}) => {
       calls.push({ url, method: init.method ?? "GET", body: init.body as string | undefined });
       if (url.includes("identitytoolkit")) return Response.json({ idToken: "t" });
+      if (url.endsWith("/api/deposit")) return Response.json(confirm.body, { status: confirm.status });
       if (url.endsWith("/api/confirm")) return Response.json(confirm.body, { status: confirm.status });
       return Response.json(appDoc);
     }) as unknown as typeof fetch;
-    const act = (action: "confirm" | "cancel") => actOnAppReservation(store, "app-a1", action, ENV, fetchFn, NOW);
-    const sends = () => calls.filter((c) => c.url.endsWith("/api/confirm"));
+    const act = (action: "confirm" | "cancel" | "deposit") => actOnAppReservation(store, "app-a1", action, ENV, fetchFn, NOW);
+    const sends = () => calls.filter((c) => c.url.endsWith("/api/confirm") || c.url.endsWith("/api/deposit"));
     return { db, calls, act, sends };
   }
 
@@ -125,6 +126,17 @@ describe("앱 예약 확정·취소", () => {
     expect((await y.act("confirm")).status).toBe(409);
     expect(y.sends()).toEqual([]);
     expect(y.db.get("app-a1")?.people).toBe(20);
+  });
+
+  it("예약금 확인 안내는 앱의 예약금 서버로 보내고, 앱에서 이미 보냈으면 다시 보내지 않는다", async () => {
+    const x = await setup(doc());
+    expect((await x.act("deposit")).status).toBe(200);
+    expect(x.sends().map((c) => [c.url.endsWith("/api/deposit"), JSON.parse(c.body!)])).toEqual([[true, { id: "a1", markConfirmed: true, force: false }]]);
+    expect(x.db.get("app-a1")).toMatchObject({ status: "confirmed", appDeposit: true });
+
+    const y = await setup(doc("confirmed", { deposit: { mapValue: { fields: { status: { stringValue: "sent" } } } } as never }));
+    expect((await y.act("deposit")).status).toBe(409);
+    expect(y.sends()).toEqual([]);
   });
 
   it("취소는 앱의 상태만 바꾼다", async () => {

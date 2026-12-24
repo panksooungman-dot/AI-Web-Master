@@ -233,11 +233,16 @@ export function ReservationsAdmin() {
 
   const unpaid = (view?.items ?? []).filter((r) => depositUnpaid(r) && (!r.date || r.date >= (view?.today ?? "")));
   const updated = (view?.items ?? []).filter((r) => unseenFollowUps(r).length);
-  // 예약금 확인 안내를 보낼 수 있는 예약: 통화·직접 입력이고, 날짜·시간·인원·휴대전화가 있고, 이 내용으로 아직 안 보낸 것.
-  const canDepositNotice = (r: Reservation) => r.source !== "app" && r.status !== "cancelled" && !!r.time && r.people > 0 && !!r.date && r.date >= (view?.today ?? "") && isMobile(r.phone) && r.depositSentKey !== noticeKey(r);
+  // 예약금 확인 안내를 보낼 수 있는 예약: 날짜·시간·인원·휴대전화가 있고, 이 내용으로 아직 안 보낸 것.
+  const canDepositNotice = (r: Reservation) => !r.appDeposit && r.status !== "cancelled" && !!r.time && r.people > 0 && !!r.date && r.date >= (view?.today ?? "") && isMobile(r.phone) && r.depositSentKey !== noticeKey(r);
   const depositQuestion = (r: Reservation) =>
     `손님(${r.phone})께 예약금 확인 안내를 보낼까요?\n\n${noticeText("deposit", r)}\n\n${r.confirmSentKey === noticeKey(r) ? "※ 이 손님께는 확정 안내를 이미 보냈습니다.\n" : ""}'확인'을 누르면 보내고 확정합니다. 되돌릴 수 없습니다.\n'취소'를 누르면 보내지 않습니다.`;
-  const postDepositNotice = (r: Reservation) => run(() => adminApi(`/api/admin/reservations/${r.id}/deposit-notice`, { method: "POST" }), "예약금 확인 안내를 보내고 확정했습니다.");
+  // 앱 예약은 앱의 안내 서버로 보내 앱에도 보낸 것으로 남긴다.
+  const postDepositNotice = (r: Reservation) =>
+    run(
+      () => (r.source === "app" ? adminApi(`/api/admin/reservations/${r.id}/app-action`, { method: "POST", body: { action: "deposit" } }) : adminApi(`/api/admin/reservations/${r.id}/deposit-notice`, { method: "POST" })),
+      "예약금 확인 안내를 보내고 확정했습니다.",
+    );
   async function sendDepositNotice(r: Reservation) {
     if (window.confirm(depositQuestion(r))) await postDepositNotice(r);
   }

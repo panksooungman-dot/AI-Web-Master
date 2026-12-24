@@ -176,12 +176,37 @@ export async function syncAppReservations(store: ContractStore, env: Env = proce
   return { status: 200, body: { ok: true, configured: true, ...(await mirrorAppInquiries(store, inquiries, now)) } };
 }
 
-export type AppAction = "confirm" | "cancel";
+/** 앱의 안내 서버에 손님 알림을 맡긴다. 성공하면 서버가 앱 예약에 기록한다. */
+async function askAppServer(c: AppConfig, path: "confirm" | "deposit", body: Record<string, unknown>, idToken: string, fetchFn: typeof fetch): Promise<{ ok: true; channel: string | null } | { ok: false; error: string }> {
+  const label = path === "confirm" ? "확정 안내" : "예약금 확인 안내";
+  let sent: { ok?: boolean; channel?: string; error?: string } | null;
+  let status: number;
+  try {
+    const res = await fetchFn(`${c.notifyUrl}/api/${path}`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${idToken}`, "content-type": "application/json; charset=utf-8", accept: "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(25_000),
+    });
+    status = res.status;
+    sent = (await res.json().catch(() => null)) as typeof sent;
+  } catch {
+    return { ok: false, error: `${label} 서버의 응답이 없습니다. 손님께 보내졌는지 앱에서 먼저 확인해 주세요.` };
+  }
+  if (status !== 200 || sent?.ok !== true) {
+    const why = typeof sent?.error === "string" ? sent.error.trim().slice(0, 200) : "";
+    return { ok: false, error: why || `${label}를 보내지 못했습니다. (${status})` };
+  }
+  return { ok: true, channel: sent.channel ?? null };
+}
+
+export type AppAction = "confirm" | "cancel" | "deposit";
 
 const fail = (status: number, error: string): ReservationResult => ({ status, body: { ok: false, error } });
 
 /**
- * 홈페이지에서 누른 앱 예약의 확정·취소를 앱에 반영한다.
+ * 홈페이지에서 누른 앱 예약의 확정·취소·예약금 확인 안내를 앱에 반영한다.
+ * 예약금 안내는 앱의 "예약금 입금 확인"과 같은 서버를 부르므로 앱에도 보낸 것으로 남는다.
  * 확정은 앱의 확정 안내 서버에 맡긴다(손님께 알림을 보내고, 성공하면 앱 상태를 바꾼다). 취소는 앱의 상태만 바꾼다.
  * 보내기 전에 앱의 최신 내용을 다시 읽어, 화면과 다르면 보내지 않는다.
  */
@@ -235,30 +260,28 @@ export async function actOnAppReservation(store: ContractStore, id: string, acti
     return { status: 200, body: { ok: true } };
   }
 
+  if (action === "deposit") {
+    if (app.status === "cancelled") return fail(409, "취소된 예약에는 안내를 보낼 수 없습니다.");
+    if (app.deposit) {
+      await save({ appDeposit: true });
+      return fail(409, "앱에서 이미 예약금 확인 안내를 보냈습니다. 다시 보내지 않았습니다.");
+    }
+    if (!app.date || !app.time || !app.people) return fail(400, "날짜, 시간, 인원이 모두 있어야 보낼 수 있습니다. 앱에서 확인해 주세요.");
+    if (app.date < kst(now.toISOString()).date) return fail(400, "방문 날짜가 지난 예약입니다.");
+    const sent = await askAppServer(c, "deposit", { id: key, markConfirmed: app.status !== "confirmed", force: false }, idToken, fetchFn);
+    if (!sent.ok) return fail(502, sent.error);
+    await save({ status: "confirmed", appDeposit: true });
+    return { status: 200, body: { ok: true, channel: sent.channel } };
+  }
+
   // 앱의 안내 서버는 취소된 예약의 상태를 되살리지 않는다. 보내면 문자만 나가고 취소로 남으므로 막는다.
   if (app.status === "cancelled") return fail(409, "취소된 예약은 여기서 다시 확정할 수 없습니다. 앱에서 상태를 바꾼 뒤 처리해 주세요.");
   // 이미 확정된 예약에는 안내를 다시 보내지 않는다.
   if (app.status === "confirmed") return { status: 200, body: { ok: true, already: true } };
   if (!app.date || !app.time || !app.people) return fail(400, "날짜, 시간, 인원이 모두 있어야 확정할 수 있습니다. 앱에서 확인해 주세요.");
   if (app.date < kst(now.toISOString()).date) return fail(400, "방문 날짜가 지난 예약입니다.");
-  let sent: { ok?: boolean; channel?: string; error?: string } | null;
-  let status: number;
-  try {
-    const res = await fetchFn(`${c.notifyUrl}/api/confirm`, {
-      method: "POST",
-      headers: { authorization: `Bearer ${idToken}`, "content-type": "application/json; charset=utf-8", accept: "application/json" },
-      body: JSON.stringify({ id: key, markConfirmed: true, force: false }),
-      signal: AbortSignal.timeout(25_000),
-    });
-    status = res.status;
-    sent = (await res.json().catch(() => null)) as typeof sent;
-  } catch {
-    return fail(502, "확정 안내 서버의 응답이 없습니다. 손님께 보내졌는지 앱에서 먼저 확인해 주세요.");
-  }
-  if (status !== 200 || sent?.ok !== true) {
-    const why = typeof sent?.error === "string" ? sent.error.trim().slice(0, 200) : "";
-    return fail(502, why || `확정 안내를 보내지 못했습니다. (${status})`);
-  }
+  const sent = await askAppServer(c, "confirm", { id: key, markConfirmed: true, force: false }, idToken, fetchFn);
+  if (!sent.ok) return fail(502, sent.error);
   await save({ status: "confirmed" });
-  return { status: 200, body: { ok: true, channel: sent.channel ?? null } };
+  return { status: 200, body: { ok: true, channel: sent.channel } };
 }

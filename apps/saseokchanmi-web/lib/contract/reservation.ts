@@ -1,4 +1,5 @@
 import { normalizeFollowUps, type FollowUp } from "./reservation-followup";
+import { normalizeSeats } from "./seats";
 import { normalizeDeposit, type ReservationDeposit } from "./reservation-deposit";
 /**
  * 예약 정리(순수 함수, 서버·클라이언트 공용).
@@ -54,6 +55,8 @@ export interface Reservation extends ReservationFields {
   appDeposit?: true;
   /** 예약금 확인 안내를 보낸 때의 "날짜 시간 인원" */
   depositSentKey?: string;
+  /** 배정한 자리(lib/contract/seats의 id) */
+  seats?: string[];
   /** 전날 안내를 보낸 방문 날짜 */
   remindSentFor?: string;
   createdAt: string;
@@ -344,6 +347,7 @@ export function normalizeReservation(v: unknown): Reservation | null {
     ...(normalizeFollowUps(o.followUps) ? { followUps: normalizeFollowUps(o.followUps) } : {}),
     ...(o.appDeposit === true ? { appDeposit: true as const } : {}),
     ...(typeof o.depositSentKey === "string" && o.depositSentKey ? { depositSentKey: o.depositSentKey.slice(0, 40) } : {}),
+    ...(normalizeSeats(o.seats) ? { seats: normalizeSeats(o.seats) } : {}),
     ...(typeof o.remindSentFor === "string" && o.remindSentFor ? { remindSentFor: o.remindSentFor.slice(0, 10) } : {}),
     createdAt: typeof o.createdAt === "string" ? o.createdAt : "",
     updatedAt: typeof o.updatedAt === "string" ? o.updatedAt : "",

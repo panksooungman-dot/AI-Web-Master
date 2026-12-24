@@ -77,6 +77,7 @@ export default function DepositBox({ r, hint, busy, onSave, onNotice }: { r: Res
         </button>
       </div>
       {!open && d?.menu ? <p className="mt-1 text-foreground">{d.menu.map((m) => `${m.name} ${m.qty}인분`).join(" · ")} = {won(menuTotal(d.menu))}</p> : null}
+      {r.appDeposit ? <p className="mt-1 font-semibold text-emerald-800">앱에서 손님께 안내를 이미 보냈습니다. 다시 보내지 않아도 됩니다.</p> : null}
       {r.depositSentKey ? <p className="mt-1 font-semibold text-emerald-800">예약금 확인 안내 보냄</p> : null}
       {onNotice ? (
         <button type="button" className={`${btnOutline} mt-1.5 !py-1.5 text-xs`} disabled={busy} onClick={onNotice}>

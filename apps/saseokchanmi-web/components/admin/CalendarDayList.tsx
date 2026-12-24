@@ -7,6 +7,7 @@ import { depositDue, depositUnpaid, menuSum, needsDeposit, won } from "@/lib/con
 import { sameDayDuplicates, unseenFollowUps } from "@/lib/contract/reservation-followup";
 import { fullTimes, seatLabel } from "@/lib/contract/seats";
 import { channelStyle } from "./ReservationCalendar";
+import KitchenPrep from "./KitchenPrep";
 import SeatMap from "./SeatMap";
 import { btnOutline } from "./ui";
 
@@ -14,6 +15,7 @@ import { btnOutline } from "./ui";
 export default function CalendarDayList({ items, seatItems, renderCard }: { items: Reservation[]; seatItems: Reservation[]; renderCard: (r: Reservation) => ReactNode }) {
   const [openId, setOpenId] = useState("");
   const [showMap, setShowMap] = useState(false);
+  const [showKitchen, setShowKitchen] = useState(false);
   const people = items.reduce((n, r) => n + r.people, 0);
   const pending = items.filter((r) => r.status === "pending").length;
   const unpaid = items.filter(depositUnpaid).length;
@@ -43,6 +45,14 @@ export default function CalendarDayList({ items, seatItems, renderCard }: { item
       <button type="button" aria-expanded={showMap} className={`${btnOutline} mt-2 !py-2 text-sm`} onClick={() => setShowMap(!showMap)}>
         {showMap ? "배치도 닫기" : "배치도 보기"}
       </button>
+      <button type="button" aria-expanded={showKitchen} className={`${btnOutline} ml-2 mt-2 !py-2 text-sm`} onClick={() => setShowKitchen(!showKitchen)}>
+        {showKitchen ? "준비표 닫기" : "주방 준비표"}
+      </button>
+      {showKitchen ? (
+        <div className="mt-2">
+          <KitchenPrep items={seatItems} />
+        </div>
+      ) : null}
       {showMap ? (
         <div className="mt-2">
           <SeatMap items={seatItems} />

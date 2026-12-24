@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { buildReservationMonth, channelOf, CHANNEL_LABEL, shiftMonth, type ReservationChannel, type ReservationDay } from "@/lib/contract/reservation-calendar";
 import { dowLabel, type Reservation } from "@/lib/contract/reservation";
+import CalendarDayList from "./CalendarDayList";
 import { btnOutline, Panel } from "./ui";
 
 const DOW = ["월", "화", "수", "목", "금", "토", "일"];
@@ -113,7 +114,7 @@ export function ReservationCalendar({ items, today, renderCard }: { items: Reser
             {dayLabel(day.date)}
             {day.date === today ? " · 오늘" : ""}
           </h3>
-          {day.items.length ? <ul className={cardGrid}>{day.items.map(renderCard)}</ul> : <p className="text-sm text-muted">이 날은 예약이 없습니다.</p>}
+          {day.items.length ? <CalendarDayList key={day.date} items={day.items} renderCard={renderCard} /> : <p className="text-sm text-muted">이 날은 예약이 없습니다.</p>}
         </section>
       ) : (
         <p className="mt-3 text-sm text-muted">날짜를 누르면 그날 예약이 보입니다.</p>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { normalizeReservation, type Reservation } from "@/lib/contract/reservation";
-import { depositDue, depositHint, depositUnpaid, MENU_PRICES, needsDeposit } from "@/lib/contract/reservation-deposit";
+import { depositDue, depositHint, depositUnpaid, MENU_PRICES, menuSum, needsDeposit } from "@/lib/contract/reservation-deposit";
 import { createMemoryStore } from "@/lib/contract/server/backends";
 import { setReservationDeposit } from "@/lib/contract/server/reservations";
 
@@ -31,6 +31,14 @@ describe("예약금", () => {
     await setReservationDeposit(store, "r1", { menu: null, estimate: 500_000 });
     expect((await store.getReservation("r1"))?.deposit).toMatchObject({ estimate: 500_000 });
     expect((await store.getReservation("r1"))?.deposit?.menu).toBeUndefined();
+  });
+  it("여러 예약의 메뉴별 인분을 메뉴판 순서로 더한다", () => {
+    const [a, b] = MENU_PRICES;
+    const m = (name: string, qty: number) => ({ name, price: 1, qty });
+    expect(menuSum([res({ deposit: { menu: [m(b.name, 2), m(a.name, 30)] } }), res({ deposit: { menu: [m(a.name, 5)] } }), res()])).toEqual([
+      { name: a.name, qty: 35 },
+      { name: b.name, qty: 2 },
+    ]);
   });
   it("이름이 같은 입금 문자만 알려 준다", () => {
     const list = [{ depositor: "김 단체", amount: 90_000 }];

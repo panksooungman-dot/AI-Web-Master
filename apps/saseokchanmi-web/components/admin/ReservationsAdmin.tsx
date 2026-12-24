@@ -20,8 +20,10 @@ import { cardGrid, channelStyle, ReservationCalendar } from "./ReservationCalend
 import { remindInfo, callGroup, channelOf, CHANNEL_LABEL, confirmedWithin, isOtherCall, matchesReservation, sortPending, type ReservationChannel } from "@/lib/contract/reservation-calendar";
 import { Badge, btnOutline, btnPrimary, FoldPanel, inputCls, Notice, Panel } from "./ui";
 import NaverProbePanel from "./NaverProbePanel";
+import DepositBox, { type DepositChange } from "./DepositBox";
+import { depositUnpaid, needsDeposit, type DepositHint } from "@/lib/contract/reservation-deposit";
 
-type View = { today: string; items: Reservation[]; counts: { pending: number; today: number; tomorrow: number } };
+type View = { today: string; items: Reservation[]; counts: { pending: number; today: number; tomorrow: number }; depositHints?: Record<string, DepositHint> };
 type Draft = { fields: ReservationFields; missing: MissingField[]; raw: string; source: "paste" | "manual" };
 // 같은 예약이 달력과 목록에 함께 보이므로, 어느 쪽에서 고치는지(place)도 기억한다.
 type Place = "list" | "calendar" | "tomorrow";
@@ -80,7 +82,7 @@ export function ReservationsAdmin() {
   const load = useCallback(async () => {
     const r = await adminApi<View>("/api/admin/reservations");
     if (r.ok) {
-      setView({ today: r.today, items: r.items, counts: r.counts });
+      setView({ today: r.today, items: r.items, counts: r.counts, depositHints: r.depositHints });
       setError("");
     } else setError(r.error);
   }, []);
@@ -177,7 +179,7 @@ export function ReservationsAdmin() {
     const who = `${when(r)} ${r.name || "이름 미확인"}${r.people ? ` ${r.people}명` : ""}`;
     const ask =
       action === "confirm"
-        ? `${who}\n\n확정하면 손님께 확정 안내(알림톡 또는 문자)가 바로 나갑니다. 되돌릴 수 없습니다.`
+        ? `${who}\n\n확정하면 손님께 확정 안내(알림톡 또는 문자)가 바로 나갑니다. 되돌릴 수 없습니다.${unpaidWarning(r)}`
         : `${who}\n\n취소할까요? 앱에도 취소로 표시됩니다. 손님께 메시지는 가지 않습니다.`;
     if (!window.confirm(ask)) return;
     setBusy(true);
@@ -194,7 +196,7 @@ export function ReservationsAdmin() {
 
   async function notify(r: Reservation) {
     const who = `${when(r)} ${r.name || "이름 미확인"} ${r.people}명 (${r.phone})`;
-    if (!window.confirm(`${who}\n\n확정하고 손님께 확정 안내(알림톡 또는 문자)를 보냅니다. 되돌릴 수 없습니다.`)) return;
+    if (!window.confirm(`${who}\n\n확정하고 손님께 확정 안내(알림톡 또는 문자)를 보냅니다. 되돌릴 수 없습니다.${unpaidWarning(r)}`)) return;
     setBusy(true);
     setError("");
     setNotice("");
@@ -227,6 +229,9 @@ export function ReservationsAdmin() {
     .sort((a, b) => (a.status === b.status ? a.time.localeCompare(b.time) : a.status === "pending" ? -1 : 1));
   const tomorrowWaiting = tomorrow.filter((r) => r.status === "pending").length;
 
+  const unpaid = (view?.items ?? []).filter((r) => depositUnpaid(r) && (!r.date || r.date >= (view?.today ?? "")));
+  const unpaidWarning = (r: Reservation) => (depositUnpaid(r) ? "\n\n※ 예약금 입금이 아직 확인되지 않았습니다." : "");
+
   const card = (r: Reservation, place: Place, row = false) => (
     <ReservationCard
       row={row}
@@ -235,6 +240,8 @@ export function ReservationsAdmin() {
       today={view?.today ?? ""}
       nowLocal={nowLocal}
       notices={noticesFor(log?.items ?? [], r)}
+      depositHint={view?.depositHints?.[r.id] ?? null}
+      onDeposit={(c) => void run(() => adminApi(`/api/admin/reservations/${r.id}/deposit`, { method: "POST", body: c }), "예약금 내용을 저장했습니다.")}
       busy={busy}
       editing={editing?.id === r.id && editing.place === place ? editing : null}
       onEdit={() => {
@@ -383,6 +390,12 @@ export function ReservationsAdmin() {
       </Panel>
       ) : null}
 
+      {unpaid.length ? (
+        <p className="rounded-xl border border-red-200 bg-red-50/70 px-3 py-2.5 text-sm text-red-700">
+          <b>예약금 미입금 {unpaid.length}건</b>
+          <span className="ml-2 text-xs text-foreground">{unpaid.map((r) => `${r.date ? when({ date: r.date, time: "" }) : "날짜 미확인"} ${r.name || "이름 미확인"} ${r.people}명`).join(" · ")}</span>
+        </p>
+      ) : null}
       {tomorrow.length ? (
         <section aria-label="내일 방문" className={`rounded-xl border p-3 sm:p-4 ${tomorrowWaiting ? "border-red-200 bg-red-50/60" : "border-secondary bg-white"}`}>
           <h2 className="mb-2 text-base font-bold text-foreground">
@@ -675,6 +688,8 @@ function ReservationCard(props: {
   onRemove: () => void;
   onApp: (action: "confirm" | "cancel") => void;
   onNotify: () => void;
+  depositHint: DepositHint | null;
+  onDeposit: (c: DepositChange) => void;
   row: boolean;
 }) {
   const { r, today, busy, editing, row } = props;
@@ -788,6 +803,7 @@ function ReservationCard(props: {
           </div>
         </div>
       );
+  const depositBox = needsDeposit(r) ? <DepositBox r={r} hint={props.depositHint} busy={busy} onSave={props.onDeposit} /> : null;
   const rawText = showRaw && r.raw ? <pre className="mt-2 whitespace-pre-wrap break-words rounded-lg bg-secondary/30 p-3 text-xs leading-relaxed text-foreground">{r.raw}</pre> : null;
 
   if (row) {
@@ -816,6 +832,7 @@ function ReservationCard(props: {
               {remindLine}
             </div>
             {r.note ? <p className="mt-0.5 line-clamp-2 break-words text-xs leading-relaxed text-muted sm:line-clamp-none">{r.note}</p> : null}
+            {depositBox}
           </div>
           {editing ? null : actions}
         </div>
@@ -855,6 +872,7 @@ function ReservationCard(props: {
           {callGroup(r) === "check" ? <Badge tone="warn">내용 확인 필요</Badge> : null}
           {remindLine}
         </div>
+        {depositBox}
 
       {actions}
       {rawText}

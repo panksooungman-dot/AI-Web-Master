@@ -142,13 +142,16 @@ export const TOTAL_SEATS = seatCapacity(SEATS.map((s) => s.id));
 /** 남는 자리가 이 이하이면 만석으로 본다. */
 export const FULL_LEFT = 8;
 
+// 한 팀이 차지하는 자리 수. 자리를 안 정한 팀은 홀 테이블 단위로 올려 센다(2명도 테이블 하나).
+const occupied = (r: Reservation) => (r.seats ? Math.max(r.people, seatCapacity(r.seats)) : Math.max(1, Math.ceil(r.people / HALL_CAPACITY)) * HALL_CAPACITY);
+
 /**
- * 그날 만석이 되는 시간. 자리를 정하지 않은 팀도 인원만큼 센다.
+ * 그날 만석이 되는 시간.
  * left가 음수면 그만큼 자리가 모자란다.
  */
 export function fullTimes(items: Reservation[]): { time: string; left: number }[] {
   const times = [...new Set(items.filter((r) => r.status !== "cancelled" && r.time).map((r) => r.time))].sort();
   return times
-    .map((time) => ({ time, left: TOTAL_SEATS - teamsAt(items, time).reduce((n, r) => n + Math.max(r.people, seatCapacity(r.seats ?? [])), 0) }))
+    .map((time) => ({ time, left: TOTAL_SEATS - teamsAt(items, time).reduce((n, r) => n + occupied(r), 0) }))
     .filter((t) => t.left <= FULL_LEFT);
 }

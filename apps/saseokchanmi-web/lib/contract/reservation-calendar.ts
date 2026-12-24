@@ -79,3 +79,21 @@ export function matchesReservation(r: Reservation, query: string): boolean {
 export type ReservationChannel = "app" | "call" | "direct";
 export const CHANNEL_LABEL: Record<ReservationChannel, string> = { app: "앱 예약", call: "통화 예약", direct: "직접 입력" };
 export const channelOf = (r: Pick<Reservation, "source">): ReservationChannel => (r.source === "app" ? "app" : r.source === "manual" ? "direct" : "call");
+
+/**
+ * "기타 통화"로 접어 둘 것: AI가 예약이 아닌 듯하다고 표시한 통화와, 연락처에 저장된 사람이라 내용이 없는 통화.
+ * 날짜·시간·인원이 모두 채워지면 예약으로 본다. 저장 안 된 번호의 내용 없는 통화(긴 통화 등)는 예약일 수 있어 접지 않는다.
+ */
+export function isOtherCall(r: Reservation): boolean {
+  if (r.status !== "pending" || r.source !== "phone" || (r.date && r.time && r.people > 0)) return false;
+  return r.note.includes("[예약 아닌 듯]") || (r.note.includes("저장된 연락처") && !r.date && !r.time && !r.people);
+}
+
+/** 확인 대기 순서: 날짜를 아직 모르는 것(새로 온 것부터)을 먼저, 그다음 방문 날짜가 가까운 순. */
+export function sortPending(items: Reservation[]): Reservation[] {
+  return [...items].sort((a, b) => {
+    if (!a.date !== !b.date) return a.date ? 1 : -1;
+    if (!a.date) return b.createdAt.localeCompare(a.createdAt);
+    return `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`);
+  });
+}

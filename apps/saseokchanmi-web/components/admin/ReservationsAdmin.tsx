@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { adminApi } from "@/lib/contract/client/api";
 import { toKstLocal } from "@/lib/contract/clock-sheet";
 import {
@@ -14,7 +14,7 @@ import {
 } from "@/lib/contract/reservation";
 import { CONTACT, SITE_URL } from "@/lib/site-config";
 import { cardGrid, channelStyle, ReservationCalendar } from "./ReservationCalendar";
-import { channelOf, CHANNEL_LABEL, confirmedWithin, matchesReservation, type ReservationChannel } from "@/lib/contract/reservation-calendar";
+import { channelOf, CHANNEL_LABEL, confirmedWithin, isOtherCall, matchesReservation, sortPending, type ReservationChannel } from "@/lib/contract/reservation-calendar";
 import { Badge, btnOutline, btnPrimary, FoldPanel, inputCls, Notice, Panel } from "./ui";
 
 type View = { today: string; items: Reservation[]; counts: { pending: number; today: number; tomorrow: number } };
@@ -23,6 +23,7 @@ type Draft = { fields: ReservationFields; missing: MissingField[]; raw: string; 
 type Place = "list" | "calendar";
 type Tab = "upcoming" | "calendar" | "past";
 type Layout = "grid" | "list";
+const PENDING_PREVIEW = 4;
 const LAYOUT_KEY = "reservation-layout";
 const PENDING_LAYOUT_KEY = "reservation-pending-layout";
 
@@ -62,7 +63,11 @@ export function ReservationsAdmin() {
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
   const [tab, setTab] = useState<Tab>("upcoming");
+  const tabTop = useRef<HTMLDivElement>(null);
+  const [tabClicks, setTabClicks] = useState(0);
   const [query, setQuery] = useState("");
+  const [morePending, setMorePending] = useState(false);
+  const [showOther, setShowOther] = useState(false);
   const [channel, setChannel] = useState<ReservationChannel | "all">("all");
   const [layout, chooseLayout] = useStoredLayout(LAYOUT_KEY);
   const [pendingLayout, choosePendingLayout] = useStoredLayout(PENDING_LAYOUT_KEY);
@@ -89,11 +94,19 @@ export function ReservationsAdmin() {
     queueMicrotask(() => void load().then(syncApp));
   }, [load, syncApp]);
 
+  // 보기 전환 줄이 화면 아래에 떠 있을 때 누르면 바뀐 내용이 화면 밖에 열리므로, 그 자리로 올려 준다.
+  useEffect(() => {
+    if (!tabClicks) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    tabTop.current?.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
+  }, [tabClicks]);
+
   const groups = useMemo(() => {
     const items = (view?.items ?? []).filter((r) => channel === "all" || channelOf(r) === channel);
     const today = view?.today ?? "";
     return {
-      pending: items.filter((r) => r.status === "pending"),
+      pending: sortPending(items.filter((r) => r.status === "pending" && !isOtherCall(r))),
+      other: sortPending(items.filter(isOtherCall)),
       upcoming: items.filter((r) => r.status === "confirmed" && r.date >= today),
       past: items.filter((r) => r.status === "cancelled" || (r.status === "confirmed" && r.date < today)).reverse(),
     };
@@ -168,13 +181,17 @@ export function ReservationsAdmin() {
   const today = view?.today ?? "";
   const items = view?.items ?? [];
   const summary = [
-    { label: "확인 대기", count: items.filter((r) => r.status === "pending").length, people: null, warn: items.some((r) => r.status === "pending") },
+    { label: "확인 대기", count: items.filter((r) => r.status === "pending" && !isOtherCall(r)).length, people: null, warn: items.some((r) => r.status === "pending" && !isOtherCall(r)) },
     { label: "오늘", ...confirmedWithin(items, today || "2000-01-01", 0, 1), warn: false },
     { label: "내일", ...confirmedWithin(items, today || "2000-01-01", 1, 1), warn: false },
     { label: "7일 안", ...confirmedWithin(items, today || "2000-01-01", 0, 7), warn: false },
   ];
+  const shownPending = morePending ? groups.pending : groups.pending.slice(0, PENDING_PREVIEW);
+  const hiddenPending = groups.pending.slice(PENDING_PREVIEW);
+  const hiddenUndated = hiddenPending.filter((r) => !r.date).length;
+  const pendingClass = pendingLayout === "list" ? "space-y-2" : cardGrid;
   // 버튼의 건수는 앞으로 처리할 것(확인 대기 + 예정)만 센다.
-  const active = (view?.items ?? []).filter((r) => r.status === "pending" || (r.status === "confirmed" && r.date >= (view?.today ?? "")));
+  const active = (view?.items ?? []).filter((r) => (r.status === "pending" && !isOtherCall(r)) || (r.status === "confirmed" && r.date >= (view?.today ?? "")));
   const channels = (["all", "app", "call", "direct"] as const).map((id) => ({
     id,
     label: id === "all" ? "전체" : CHANNEL_LABEL[id],
@@ -294,16 +311,35 @@ export function ReservationsAdmin() {
 
       {view ? (
         <>
-          {groups.pending.length ? (
+          {groups.pending.length || groups.other.length ? (
             <section aria-label="확인 대기">
               <div className="mb-2 flex items-center justify-between gap-3">
                 <h2 className="text-base font-bold text-foreground">확인해 주세요 ({groups.pending.length}건)</h2>
                 <LayoutToggle label="확인할 예약 모양" value={pendingLayout} onChange={choosePendingLayout} />
               </div>
-              <ul className={pendingLayout === "list" ? "space-y-2" : cardGrid}>{groups.pending.map((r) => card(r, "list", pendingLayout === "list"))}</ul>
+              {shownPending.length ? (
+                <ul className={pendingClass}>{shownPending.map((r) => card(r, "list", pendingLayout === "list"))}</ul>
+              ) : (
+                <p className="text-sm text-muted">확인할 예약 문의가 없습니다.</p>
+              )}
+              {hiddenPending.length ? (
+                <button type="button" aria-expanded={morePending} className={`${btnOutline} mt-3 w-full`} onClick={() => setMorePending((v) => !v)}>
+                  {morePending ? "접기" : `나머지 ${hiddenPending.length}건 더 보기${hiddenUndated ? ` (날짜 미확인 ${hiddenUndated}건 포함)` : ""}`}
+                </button>
+              ) : null}
+              {groups.other.length ? (
+                <div className="mt-3">
+                  <button type="button" aria-expanded={showOther} className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xl border border-dashed border-secondary px-4 py-2 text-sm font-semibold text-muted hover:text-foreground" onClick={() => setShowOther((v) => !v)}>
+                    <span>기타 통화 {groups.other.length}건 (예약 아닌 듯·저장된 연락처)</span>
+                    <span className="shrink-0">{showOther ? "접기" : "펼치기"}</span>
+                  </button>
+                  {showOther ? <ul className={`mt-2 ${pendingClass}`}>{groups.other.map((r) => card(r, "list", pendingLayout === "list"))}</ul> : null}
+                </div>
+              ) : null}
             </section>
           ) : null}
 
+          <div ref={tabTop} aria-hidden className="!mt-0" />
           {/* 보기 전환·찾기 줄은 스크롤 위치와 상관없이 화면에 남는다(위로 지나가면 위에, 아직 아래면 아래에 붙는다). */}
           <div className="sticky bottom-0 top-0 z-20 -mx-4 flex flex-wrap items-center justify-between gap-3 bg-background px-4 py-2 shadow-[0_6px_8px_-8px_rgb(0_0_0/0.25)] sm:-mx-6 sm:px-6">
             <div className="flex gap-1 rounded-xl bg-secondary/40 p-1" role="group" aria-label="보기 선택">
@@ -315,6 +351,7 @@ export function ReservationsAdmin() {
                   onClick={() => {
                     setTab(t.id);
                     setQuery("");
+                    setTabClicks((n) => n + 1);
                   }}
                   className={`whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold tabular-nums transition-colors sm:px-4 ${tab === t.id ? "bg-white text-primary shadow-sm" : "text-muted hover:text-foreground"}`}
                 >

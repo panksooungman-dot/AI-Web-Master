@@ -279,7 +279,8 @@ export function ReservationsAdmin() {
           ) : null}
 
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+            {/* 화면을 내려도 보기 전환·찾기 줄이 위에 따라온다(목록이 끝나면 함께 올라간다). */}
+            <div className="sticky top-0 z-20 -mx-4 flex flex-wrap items-center justify-between gap-3 bg-background px-4 py-2 shadow-[0_6px_8px_-8px_rgb(0_0_0/0.25)] sm:-mx-6 sm:px-6">
               <div className="flex gap-1 rounded-xl bg-secondary/40 p-1" role="group" aria-label="보기 선택">
                 {tabs.map((t) => (
                   <button

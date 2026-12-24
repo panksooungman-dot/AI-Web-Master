@@ -1,4 +1,4 @@
-import { compareReservations, type Reservation } from "./reservation";
+import { isMobile, compareReservations, type Reservation } from "./reservation";
 
 export interface ReservationDay {
   date: string;
@@ -94,6 +94,30 @@ export function callGroup(r: Reservation): CallGroup {
 }
 /** 접어 두고 확인 대기 건수에서 빼는 통화인지 */
 export const isOtherCall = (r: Reservation): boolean => ["inquiry", "etc"].includes(callGroup(r));
+
+/**
+ * 카드에 적는 "방문 전날 안내" 상태. nowLocal은 한국 시각 "YYYY-MM-DDTHH:mm".
+ * 홈페이지 자동 발송은 전날 17시대, 앱 서버는 전날 17시 정각에 돈다. 그 뒤에 확정하면 전날 안내는 가지 않는다.
+ * 지난·취소 예약, 날짜를 모르는 것, 예약이 아닌 통화에는 적지 않는다.
+ */
+export interface RemindInfo {
+  tone: "need" | "warn" | "ready" | "done" | "info";
+  text: string;
+}
+export function remindInfo(r: Reservation, nowLocal: string): RemindInfo | null {
+  const today = nowLocal.slice(0, 10);
+  if (r.status === "cancelled" || !r.date || r.date < today || isOtherCall(r)) return null;
+  const app = r.source === "app";
+  if (!app && r.remindSentFor === r.date) return { tone: "done", text: "전날 안내 보냄" };
+  const sendDay = new Date(Date.parse(`${r.date}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+  const passed = today > sendDay || (today === sendDay && Number(nowLocal.slice(11, 13)) >= (app ? 17 : 18));
+  if (passed && !(app && r.status === "confirmed")) return { tone: "info", text: "전날 안내 시간 지남" };
+  if (r.status === "pending") return { tone: "need", text: "확정해야 전날 안내가 갑니다" };
+  if (app) return { tone: "info", text: "전날 안내는 앱에서 발송" };
+  if (!isMobile(r.phone)) return { tone: "warn", text: "번호 확인 필요 · 전날 안내를 못 보냅니다" };
+  if (!r.time || !r.people) return { tone: "warn", text: "시간·인원 확인 필요 · 전날 안내를 못 보냅니다" };
+  return { tone: "ready", text: `전날 안내 예정 · ${Number(sendDay.slice(5, 7))}/${Number(sendDay.slice(8))} 오후 5시` };
+}
 
 /** 확인 대기 순서: 날짜를 아직 모르는 것(새로 온 것부터)을 먼저, 그다음 방문 날짜가 가까운 순. */
 export function sortPending(items: Reservation[]): Reservation[] {

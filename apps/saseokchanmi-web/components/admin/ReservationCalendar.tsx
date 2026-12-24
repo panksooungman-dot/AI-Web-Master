@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { compareReservations } from "@/lib/contract/reservation";
 import { buildReservationMonth, channelOf, CHANNEL_LABEL, shiftMonth, type ReservationChannel, type ReservationDay } from "@/lib/contract/reservation-calendar";
 import { dowLabel, type Reservation } from "@/lib/contract/reservation";
 import CalendarDayList from "./CalendarDayList";
@@ -26,7 +27,7 @@ export const channelStyle: Record<ReservationChannel, { dot: string; badge: stri
 export const cardGrid = "grid gap-3 sm:grid-cols-2 lg:grid-cols-3";
 
 /** 월간 예약 달력. 날짜를 누르면 아래에 그날 예약이 펼쳐진다. */
-export function ReservationCalendar({ items, today, renderCard }: { items: Reservation[]; today: string; renderCard: (r: Reservation) => ReactNode }) {
+export function ReservationCalendar({ items, allItems, today, renderCard }: { items: Reservation[]; allItems: Reservation[]; today: string; renderCard: (r: Reservation) => ReactNode }) {
   const [month, setMonth] = useState(() => today.slice(0, 7));
   const [picked, setPicked] = useState(today);
   // 서버는 지난 예약을 60일 전 것까지만 보내므로 그보다 앞 달로는 넘기지 않는다.
@@ -114,7 +115,7 @@ export function ReservationCalendar({ items, today, renderCard }: { items: Reser
             {dayLabel(day.date)}
             {day.date === today ? " · 오늘" : ""}
           </h3>
-          {day.items.length ? <CalendarDayList key={day.date} items={day.items} renderCard={renderCard} /> : <p className="text-sm text-muted">이 날은 예약이 없습니다.</p>}
+          {day.items.length ? <CalendarDayList key={day.date} items={day.items} seatItems={allItems.filter((r) => r.date === day.date).sort(compareReservations)} renderCard={renderCard} /> : <p className="text-sm text-muted">이 날은 예약이 없습니다.</p>}
         </section>
       ) : (
         <p className="mt-3 text-sm text-muted">날짜를 누르면 그날 예약이 보입니다.</p>

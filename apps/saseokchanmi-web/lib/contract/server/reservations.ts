@@ -2,6 +2,7 @@ import { CONTACT } from "@/lib/site-config";
 import { kst } from "../clock-sheet";
 import { depositHint, depositUnpaid, MAX_QTY, MAX_WON, MENU_PRICES, menuTotal, normalizeDeposit, type DepositMenu } from "../reservation-deposit";
 import { resolveFollowUp } from "../reservation-followup";
+import { normalizeSeats, seatLabel, takenSeats } from "../seats";
 import { parseReservationText, validateReservationFields, MAX_RAW, type Reservation, type ReservationSource, type ReservationStatus } from "../reservation";
 import { callGroup, isOtherCall } from "../reservation-calendar";
 import { newId } from "./service";
@@ -91,6 +92,25 @@ export async function markSmsDone(store: ContractStore, id: string, input: unkno
   if (!cur) return { status: 404, body: { ok: false, error: "예약을 찾을 수 없습니다." } };
   const rest = (cur.smsDone ?? []).filter((x) => x !== noticeId);
   await store.updateReservation({ ...cur, smsDone: (b.done === false ? rest : [...rest, noticeId]).slice(-20) });
+  return { status: 200, body: { ok: true } };
+}
+
+/** 예약에 자리를 정한다. 빈 목록은 자리 비우기. 이용 시간이 겹치는 팀의 자리는 받지 않는다. */
+export async function setReservationSeats(store: ContractStore, id: string, input: unknown, now: Date = new Date()): Promise<ReservationResult> {
+  const raw = (input as { seats?: unknown } | null)?.seats;
+  const seats = normalizeSeats(raw) ?? [];
+  if (!Array.isArray(raw) || seats.length !== new Set(raw).size) return { status: 400, body: { ok: false, error: "자리를 확인해 주세요." } };
+  const cur = await store.getReservation(id);
+  if (!cur) return { status: 404, body: { ok: false, error: "예약을 찾을 수 없습니다." } };
+  if (seats.length) {
+    if (!cur.date || !cur.time) return { status: 400, body: { ok: false, error: "날짜와 시간을 먼저 채워 주세요." } };
+    const taken = takenSeats(await store.listReservations(), cur);
+    const clash = seats.filter((s) => taken.has(s));
+    if (clash.length) return { status: 409, body: { ok: false, error: `${seatLabel(clash)} 자리는 다른 팀이 먼저 잡았습니다. 새로고침한 뒤 다시 골라 주세요.` } };
+  }
+  const rec: Reservation = { ...cur, seats, updatedAt: now.toISOString() };
+  if (!seats.length) delete rec.seats;
+  await store.updateReservation(rec);
   return { status: 200, body: { ok: true } };
 }
 

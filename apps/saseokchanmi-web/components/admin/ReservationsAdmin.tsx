@@ -24,6 +24,7 @@ import DepositBox, { type DepositChange } from "./DepositBox";
 import { depositUnpaid, needsDeposit, type DepositHint } from "@/lib/contract/reservation-deposit";
 import { unseenFollowUps } from "@/lib/contract/reservation-followup";
 import FollowUpBox from "./FollowUpBox";
+import SeatPicker from "./SeatPicker";
 
 type View = { today: string; items: Reservation[]; counts: { pending: number; today: number; tomorrow: number }; depositHints?: Record<string, DepositHint> };
 type Draft = { fields: ReservationFields; missing: MissingField[]; raw: string; source: "paste" | "manual" };
@@ -263,6 +264,8 @@ export function ReservationsAdmin() {
       notices={noticesFor(log?.items ?? [], r)}
       depositHint={view?.depositHints?.[r.id] ?? null}
       onFollowUp={(followUpId, apply) => void run(() => adminApi(`/api/admin/reservations/${r.id}/followup`, { method: "POST", body: { followUpId, apply } }), apply ? "바뀐 내용을 반영했습니다." : "확인했습니다.")}
+      allItems={view?.items ?? []}
+      onSeats={(seats) => run(() => adminApi(`/api/admin/reservations/${r.id}/seats`, { method: "POST", body: { seats } }), "자리를 저장했습니다.")}
       onDeposit={(c) => void saveDeposit(r, c)}
       onDepositNotice={canDepositNotice(r) && r.deposit?.paid ? () => void sendDepositNotice(r) : null}
       busy={busy}
@@ -506,7 +509,7 @@ export function ReservationsAdmin() {
           </div>
 
           {tab === "calendar" ? (
-            <ReservationCalendar items={view.items.filter((r) => channel === "all" || channelOf(r) === channel)} today={view.today} renderCard={(r) => card(r, "calendar")} />
+            <ReservationCalendar items={view.items.filter((r) => channel === "all" || channelOf(r) === channel)} allItems={view.items} today={view.today} renderCard={(r) => card(r, "calendar")} />
           ) : found.length ? (
             <ul className={layout === "list" ? "space-y-2" : cardGrid}>{found.map((r) => card(r, "list", layout === "list"))}</ul>
           ) : (
@@ -734,6 +737,8 @@ function ReservationCard(props: {
   depositHint: DepositHint | null;
   onDeposit: (c: DepositChange) => void;
   onDepositNotice: (() => void) | null;
+  allItems: Reservation[];
+  onSeats: (seats: string[]) => Promise<boolean>;
   onFollowUp: (followUpId: string, apply: boolean) => void;
   row: boolean;
 }) {
@@ -852,6 +857,9 @@ function ReservationCard(props: {
   const isUpdated = unseenFollowUps(r).length > 0;
   const updatedBadge = isUpdated ? <span className="rounded-full bg-blue-600 px-2 py-0.5 text-xs font-bold text-white">업데이트</span> : null;
   const followUpBox = isUpdated ? <FollowUpBox r={r} busy={busy} onResolve={props.onFollowUp} /> : null;
+  // 다가오는 예약에만 자리를 정한다. 이미 적어 둔 자리는 지난 예약에도 보여 준다.
+  const canSeat = r.status !== "cancelled" && !!r.time && !!r.date && r.date >= today;
+  const seatBox = canSeat || r.seats ? <SeatPicker r={r} items={props.allItems} busy={busy} canEdit={canSeat} onSave={props.onSeats} /> : null;
   const rawText = showRaw && r.raw ? <pre className="mt-2 whitespace-pre-wrap break-words rounded-lg bg-secondary/30 p-3 text-xs leading-relaxed text-foreground">{r.raw}</pre> : null;
 
   if (row) {
@@ -882,6 +890,7 @@ function ReservationCard(props: {
             </div>
             {r.note ? <p className="mt-0.5 line-clamp-2 break-words text-xs leading-relaxed text-muted sm:line-clamp-none">{r.note}</p> : null}
             {followUpBox}
+            {seatBox}
             {depositBox}
           </div>
           {editing ? null : actions}
@@ -924,6 +933,7 @@ function ReservationCard(props: {
           {remindLine}
         </div>
         {followUpBox}
+        {seatBox}
         {depositBox}
 
       {actions}

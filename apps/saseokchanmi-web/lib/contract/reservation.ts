@@ -44,8 +44,6 @@ export interface Reservation extends ReservationFields {
   confirmSentKey?: string;
   /** 전날 안내를 보낸 방문 날짜 */
   remindSentFor?: string;
-  /** "문자로 안내 보내기"를 마지막으로 누른 시각 */
-  smsSentAt?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -329,7 +327,6 @@ export function normalizeReservation(v: unknown): Reservation | null {
     ...(typeof o.callKey === "string" && o.callKey ? { callKey: o.callKey.slice(0, 64) } : {}),
     ...(o.callKind === "inquiry" || o.callKind === "etc" ? { callKind: o.callKind } : {}),
     ...(typeof o.confirmSentKey === "string" && o.confirmSentKey ? { confirmSentKey: o.confirmSentKey.slice(0, 40) } : {}),
-    ...(typeof o.smsSentAt === "string" && o.smsSentAt ? { smsSentAt: o.smsSentAt.slice(0, 30) } : {}),
     ...(typeof o.remindSentFor === "string" && o.remindSentFor ? { remindSentFor: o.remindSentFor.slice(0, 10) } : {}),
     createdAt: typeof o.createdAt === "string" ? o.createdAt : "",
     updatedAt: typeof o.updatedAt === "string" ? o.updatedAt : "",

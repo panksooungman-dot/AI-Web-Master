@@ -74,9 +74,19 @@ export function ReservationsAdmin() {
     } else setError(r.error);
   }, []);
 
-  useEffect(() => {
-    queueMicrotask(() => void load());
+  const [appState, setAppState] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+
+  const syncApp = useCallback(async () => {
+    const r = await adminApi<{ configured: boolean; added: number; updated: number; removed: number }>("/api/admin/reservations/sync-app", { method: "POST" });
+    if (!r.ok) return setAppState({ tone: "error", text: r.error ?? "앱 예약을 가져오지 못했습니다." });
+    if (!r.configured) return;
+    setAppState({ tone: "ok", text: "앱 예약을 함께 표시합니다. 앱 예약의 확정·취소는 앱 관리자에서 해 주세요." });
+    if (r.added || r.updated || r.removed) await load();
   }, [load]);
+
+  useEffect(() => {
+    queueMicrotask(() => void load().then(syncApp));
+  }, [load, syncApp]);
 
   const groups = useMemo(() => {
     const items = view?.items ?? [];
@@ -180,6 +190,8 @@ export function ReservationsAdmin() {
 
       {error ? <Notice tone="error">{error}</Notice> : null}
       {notice ? <Notice tone="ok">{notice}</Notice> : null}
+      {appState?.tone === "error" ? <Notice tone="error">{`앱 예약: ${appState.text}`}</Notice> : null}
+      {appState?.tone === "ok" ? <p className="text-xs text-muted">{appState.text}</p> : null}
 
       {view ? (
         <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
@@ -438,7 +450,9 @@ function ReservationCard(props: {
   const tone = r.status === "confirmed" ? "ok" : r.status === "pending" ? "warn" : "neutral";
   const band = r.status === "confirmed" ? "bg-emerald-50" : r.status === "pending" ? "bg-amber-50" : "bg-secondary/40";
   const dayTag = r.date === today ? "오늘" : r.date && r.date === new Date(Date.parse(`${today}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10) ? "내일" : "";
-  const actions = editing ? (
+  const actions = r.source === "app" ? (
+    <p className={row ? "shrink-0 text-xs text-muted" : "mt-auto border-t border-secondary pt-3 text-xs text-muted"}>확정·취소는 앱 관리자에서</p>
+  ) : editing ? (
         <div className="mt-3 space-y-3 rounded-lg bg-secondary/30 p-3">
           <ReservationForm fields={editing.fields} missing={[]} onChange={props.onEditChange} />
           <div className="flex gap-2">
@@ -507,6 +521,7 @@ function ReservationCard(props: {
                 </a>
               ) : null}
               {r.status !== "confirmed" ? <Badge tone={tone}>{STATUS_LABEL[r.status]}</Badge> : null}
+              {r.source === "app" ? <Badge>앱 예약</Badge> : null}
             </p>
             {r.note ? <p className="mt-0.5 break-words text-xs leading-relaxed text-muted">{r.note}</p> : null}
           </div>
@@ -542,10 +557,11 @@ function ReservationCard(props: {
           )}
         </p>
         {r.note ? <p className="mt-1 break-words text-sm leading-relaxed text-muted">{r.note}</p> : null}
-        {r.status !== "confirmed" || r.source === "phone" ? (
+        {r.status !== "confirmed" || r.source === "phone" || r.source === "app" ? (
           <p className="mt-2 flex flex-wrap gap-1.5">
             {r.status !== "confirmed" ? <Badge tone={tone}>{STATUS_LABEL[r.status]}</Badge> : null}
             {r.source === "phone" ? <Badge>폰에서 받음</Badge> : null}
+            {r.source === "app" ? <Badge>앱 예약</Badge> : null}
           </p>
         ) : null}
 

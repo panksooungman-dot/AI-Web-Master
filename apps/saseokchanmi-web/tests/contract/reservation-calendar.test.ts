@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Reservation } from "@/lib/contract/reservation";
-import { buildReservationMonth, callGroup, channelOf, confirmedWithin, isOtherCall, matchesReservation, shiftMonth, sortPending } from "@/lib/contract/reservation-calendar";
+import { buildReservationMonth, callGroup, channelOf, confirmedWithin, isOtherCall, remindInfo, matchesReservation, shiftMonth, sortPending } from "@/lib/contract/reservation-calendar";
 
 const r = (over: Partial<Reservation>): Reservation => ({
   id: "id",
@@ -86,5 +86,25 @@ describe("예약 달력", () => {
       r({ id: "new", date: "", createdAt: "2026-12-24T00:00:00.000Z" }),
     ];
     expect(sortPending(items).map((x) => x.id)).toEqual(["new", "old", "soon", "later"]);
+  });
+});
+
+describe("전날 안내 상태", () => {
+  const r = (over: object) => ({ id: "1", status: "confirmed" as const, source: "phone" as const, name: "", phone: "01012345678", date: "2026-12-26", time: "13:00", people: 4, note: "", raw: "x", createdAt: "x", updatedAt: "x", ...over });
+  const at = "2026-12-25T10:00";
+  it("상태마다 다른 글을 보여 준다", () => {
+    expect(remindInfo(r({}), at)?.text).toBe("전날 안내 예정 · 12/25 오후 5시");
+    expect(remindInfo(r({ status: "pending" }), at)?.tone).toBe("need");
+    expect(remindInfo(r({ remindSentFor: "2026-12-26" }), "2026-12-25T19:00")?.tone).toBe("done");
+    expect(remindInfo(r({ phone: "0311234567" }), at)?.tone).toBe("warn");
+    expect(remindInfo(r({}), "2026-12-25T17:59")?.tone).toBe("ready");
+    expect(remindInfo(r({}), "2026-12-25T18:00")?.text).toBe("전날 안내 시간 지남");
+    expect(remindInfo(r({ source: "app" }), at)?.text).toBe("전날 안내는 앱에서 발송");
+    expect(remindInfo(r({ source: "app", status: "pending" }), "2026-12-25T17:00")?.text).toBe("전날 안내 시간 지남");
+  });
+  it("지난·취소·날짜 없는 예약에는 적지 않는다", () => {
+    expect(remindInfo(r({ status: "cancelled" }), at)).toBeNull();
+    expect(remindInfo(r({ date: "2026-12-24" }), at)).toBeNull();
+    expect(remindInfo(r({ date: "" }), at)).toBeNull();
   });
 });

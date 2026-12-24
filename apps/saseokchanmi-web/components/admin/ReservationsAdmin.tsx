@@ -14,13 +14,13 @@ import {
 } from "@/lib/contract/reservation";
 import { CONTACT, SITE_URL } from "@/lib/site-config";
 import { cardGrid, channelStyle, ReservationCalendar } from "./ReservationCalendar";
-import { callGroup, channelOf, CHANNEL_LABEL, confirmedWithin, isOtherCall, matchesReservation, sortPending, type ReservationChannel } from "@/lib/contract/reservation-calendar";
+import { remindInfo, callGroup, channelOf, CHANNEL_LABEL, confirmedWithin, isOtherCall, matchesReservation, sortPending, type ReservationChannel } from "@/lib/contract/reservation-calendar";
 import { Badge, btnOutline, btnPrimary, FoldPanel, inputCls, Notice, Panel } from "./ui";
 
 type View = { today: string; items: Reservation[]; counts: { pending: number; today: number; tomorrow: number } };
 type Draft = { fields: ReservationFields; missing: MissingField[]; raw: string; source: "paste" | "manual" };
 // 같은 예약이 달력과 목록에 함께 보이므로, 어느 쪽에서 고치는지(place)도 기억한다.
-type Place = "list" | "calendar";
+type Place = "list" | "calendar" | "tomorrow";
 type Tab = "upcoming" | "calendar" | "past";
 type Layout = "grid" | "list";
 const PENDING_PREVIEW = 4;
@@ -196,12 +196,21 @@ export function ReservationsAdmin() {
     await run(() => adminApi("/api/admin/reservations/delete-etc", { method: "POST", body: { ids } }), `기타 통화 ${ids.length}건을 삭제했습니다.`);
   }
 
+  // 화면을 열거나 다시 읽은 때의 한국 시각(전날 안내가 아직 남았는지 판단)
+  const nowLocal = useMemo(() => (view ? toKstLocal(new Date().toISOString()) : ""), [view]);
+  const tomorrowDate = view ? new Date(Date.parse(`${view.today}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10) : "";
+  const tomorrow = (view?.items ?? [])
+    .filter((r) => r.date === tomorrowDate && r.status !== "cancelled" && !isOtherCall(r))
+    .sort((a, b) => (a.status === b.status ? a.time.localeCompare(b.time) : a.status === "pending" ? -1 : 1));
+  const tomorrowWaiting = tomorrow.filter((r) => r.status === "pending").length;
+
   const card = (r: Reservation, place: Place, row = false) => (
     <ReservationCard
       row={row}
       key={r.id}
       r={r}
       today={view?.today ?? ""}
+      nowLocal={nowLocal}
       busy={busy}
       editing={editing?.id === r.id && editing.place === place ? editing : null}
       onEdit={() => {
@@ -348,6 +357,16 @@ export function ReservationsAdmin() {
           </div>
         ) : null}
       </Panel>
+      ) : null}
+
+      {tomorrow.length ? (
+        <section aria-label="내일 방문" className={`rounded-xl border p-3 sm:p-4 ${tomorrowWaiting ? "border-red-200 bg-red-50/60" : "border-secondary bg-white"}`}>
+          <h2 className="mb-2 text-base font-bold text-foreground">
+            내일 방문 {tomorrow.length}건
+            {tomorrowWaiting ? <span className="ml-2 text-sm text-red-700">확정 전 {tomorrowWaiting}건</span> : null}
+          </h2>
+          <ul className="space-y-2">{tomorrow.map((r) => card(r, "tomorrow", true))}</ul>
+        </section>
       ) : null}
 
       {view ? (
@@ -550,9 +569,18 @@ function ReservationForm({ fields, missing, onChange }: { fields: ReservationFie
   );
 }
 
+const remindStyle = {
+  need: "border-red-200 bg-red-50 text-red-700",
+  warn: "border-amber-300 bg-amber-50 text-amber-800",
+  ready: "border-emerald-200 bg-emerald-50 text-emerald-800",
+  done: "border-secondary bg-secondary/30 text-muted",
+  info: "border-secondary bg-white text-muted",
+} as const;
+
 function ReservationCard(props: {
   r: Reservation;
   today: string;
+  nowLocal: string;
   busy: boolean;
   editing: { id: string; fields: ReservationFields } | null;
   onEdit: () => void;
@@ -576,7 +604,9 @@ function ReservationCard(props: {
   // 통화·직접 입력 예약의 손님 안내: 휴대전화 번호가 있고 아직 이 내용으로 보내지 않았을 때
   const confirmSent = r.confirmSentKey === noticeKey(r);
   const canNotify = r.source !== "app" && r.status !== "cancelled" && sendable && isMobile(r.phone) && !confirmSent;
-  const sentText = [confirmSent ? "확정 안내 보냄" : "", r.date && r.remindSentFor === r.date ? "전날 안내 보냄" : ""].filter(Boolean).join(" · ");
+  const sentText = confirmSent ? "확정 안내 보냄" : "";
+  const remind = props.nowLocal ? remindInfo(r, props.nowLocal) : null;
+  const remindLine = remind ? <p className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold ${remindStyle[remind.tone]}`}>{remind.text}</p> : null;
   const actions = r.source === "app" ? (
     <div className={row ? "flex shrink-0 flex-wrap items-center gap-x-4" : "mt-auto pt-3"}>
       {r.status === "pending" && sendable ? (
@@ -678,6 +708,7 @@ function ReservationCard(props: {
               {callGroup(r) === "check" ? <Badge tone="warn">내용 확인 필요</Badge> : null}
             </p>
             {r.note ? <p className="mt-0.5 break-words text-xs leading-relaxed text-muted">{r.note}</p> : null}
+            {remindLine ? <div className="mt-1.5 flex">{remindLine}</div> : null}
           </div>
           {editing ? null : actions}
         </div>
@@ -716,6 +747,7 @@ function ReservationCard(props: {
           {r.status !== "confirmed" ? <Badge tone={tone}>{STATUS_LABEL[r.status]}</Badge> : null}
           {callGroup(r) === "check" ? <Badge tone="warn">내용 확인 필요</Badge> : null}
         </p>
+        {remindLine ? <div className="mt-2 flex">{remindLine}</div> : null}
 
       {actions}
       {rawText}

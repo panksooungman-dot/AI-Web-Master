@@ -1,3 +1,4 @@
+import type { NaverProbe } from "../naver-probe";
 import type { PayrollInput, PayrollRates, PayStatement } from "../payroll";
 import type { ClockGeoSettings } from "../clock-geo";
 import type { RequestStatus, ScheduleRequest } from "../requests";
@@ -225,6 +226,10 @@ export interface ContractStore {
   updateReservation(rec: Reservation): Promise<void>;
   deleteReservation(id: string): Promise<boolean>;
   listReservations(opts?: { status?: ReservationStatus }): Promise<Reservation[]>;
+
+  /** 네이버 톡톡 연결 시험 기록(최근 것이 먼저). */
+  getNaverProbes(): Promise<NaverProbe[]>;
+  putNaverProbes(list: NaverProbe[]): Promise<void>;
 
   /** 직원 신청(휴가·근무 시간 변경). 목록은 최근 신청이 먼저 온다. */
   insertRequest(rec: ScheduleRequest): Promise<void>;

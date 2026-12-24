@@ -14,7 +14,7 @@ import {
 } from "@/lib/contract/reservation";
 import { CONTACT, SITE_URL } from "@/lib/site-config";
 import { cardGrid, channelStyle, ReservationCalendar } from "./ReservationCalendar";
-import { channelOf, CHANNEL_LABEL, confirmedWithin, isOtherCall, matchesReservation, sortPending, type ReservationChannel } from "@/lib/contract/reservation-calendar";
+import { callGroup, channelOf, CHANNEL_LABEL, confirmedWithin, isOtherCall, matchesReservation, sortPending, type ReservationChannel } from "@/lib/contract/reservation-calendar";
 import { Badge, btnOutline, btnPrimary, FoldPanel, inputCls, Notice, Panel } from "./ui";
 
 type View = { today: string; items: Reservation[]; counts: { pending: number; today: number; tomorrow: number } };
@@ -68,6 +68,7 @@ export function ReservationsAdmin() {
   const [query, setQuery] = useState("");
   const [morePending, setMorePending] = useState(false);
   const [showOther, setShowOther] = useState(false);
+  const [showInquiry, setShowInquiry] = useState(false);
   const [channel, setChannel] = useState<ReservationChannel | "all">("all");
   const [layout, chooseLayout] = useStoredLayout(LAYOUT_KEY);
   const [pendingLayout, choosePendingLayout] = useStoredLayout(PENDING_LAYOUT_KEY);
@@ -106,7 +107,8 @@ export function ReservationsAdmin() {
     const today = view?.today ?? "";
     return {
       pending: sortPending(items.filter((r) => r.status === "pending" && !isOtherCall(r))),
-      other: sortPending(items.filter(isOtherCall)),
+      inquiry: sortPending(items.filter((r) => callGroup(r) === "inquiry")),
+      etc: sortPending(items.filter((r) => callGroup(r) === "etc")),
       upcoming: items.filter((r) => r.status === "confirmed" && r.date >= today),
       past: items.filter((r) => r.status === "cancelled" || (r.status === "confirmed" && r.date < today)).reverse(),
     };
@@ -187,6 +189,11 @@ export function ReservationsAdmin() {
     setBusy(false);
     if (!res.ok) return window.alert(res.error ?? "보내지 못했습니다.");
     setNotice("확정했고 손님께 안내 발송을 접수했습니다.");
+  }
+
+  async function removeEtc(ids: string[]) {
+    if (!window.confirm(`기타 통화 ${ids.length}건을 모두 삭제할까요? 되돌릴 수 없습니다.\n\n저장해 둔 손님의 통화가 섞여 있을 수 있으니 먼저 펼쳐 확인해 주세요.`)) return;
+    await run(() => adminApi("/api/admin/reservations/delete-etc", { method: "POST", body: { ids } }), `기타 통화 ${ids.length}건을 삭제했습니다.`);
   }
 
   const card = (r: Reservation, place: Place, row = false) => (
@@ -345,7 +352,7 @@ export function ReservationsAdmin() {
 
       {view ? (
         <>
-          {groups.pending.length || groups.other.length ? (
+          {groups.pending.length || groups.inquiry.length || groups.etc.length ? (
             <section aria-label="확인 대기">
               <div className="mb-2 flex items-center justify-between gap-3">
                 <h2 className="text-base font-bold text-foreground">확인해 주세요 ({groups.pending.length}건)</h2>
@@ -361,15 +368,27 @@ export function ReservationsAdmin() {
                   {morePending ? "접기" : `나머지 ${hiddenPending.length}건 더 보기${hiddenUndated ? ` (날짜 미확인 ${hiddenUndated}건 포함)` : ""}`}
                 </button>
               ) : null}
-              {groups.other.length ? (
-                <div className="mt-3">
-                  <button type="button" aria-expanded={showOther} className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xl border border-dashed border-secondary px-4 py-2 text-sm font-semibold text-muted hover:text-foreground" onClick={() => setShowOther((v) => !v)}>
-                    <span>기타 통화 {groups.other.length}건 (예약 아닌 듯·저장된 연락처)</span>
-                    <span className="shrink-0">{showOther ? "접기" : "펼치기"}</span>
-                  </button>
-                  {showOther ? <ul className={`mt-2 ${pendingClass}`}>{groups.other.map((r) => card(r, "list", pendingLayout === "list"))}</ul> : null}
-                </div>
-              ) : null}
+              {[
+                { id: "inquiry", label: `일반 문의 ${groups.inquiry.length}건 (영업시간·위치·메뉴 등)`, items: groups.inquiry, open: showInquiry, toggle: () => setShowInquiry((v) => !v) },
+                { id: "etc", label: `기타 통화 ${groups.etc.length}건 (광고·거래처·저장된 연락처 등)`, items: groups.etc, open: showOther, toggle: () => setShowOther((v) => !v) },
+              ]
+                .filter((g) => g.items.length)
+                .map((g) => (
+                  <div key={g.id} className="mt-3">
+                    <button type="button" aria-expanded={g.open} className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xl border border-dashed border-secondary px-4 py-2 text-left text-sm font-semibold text-muted hover:text-foreground" onClick={g.toggle}>
+                      <span>{g.label}</span>
+                      <span className="shrink-0">{g.open ? "접기" : "펼치기"}</span>
+                    </button>
+                    {g.id === "etc" ? (
+                      <div className="mt-1 text-right">
+                        <button type="button" className={`${linkBtn} text-red-700`} disabled={busy} onClick={() => void removeEtc(g.items.map((r) => r.id))}>
+                          기타 통화 모두 삭제
+                        </button>
+                      </div>
+                    ) : null}
+                    {g.open ? <ul className={`mt-2 ${pendingClass}`}>{g.items.map((r) => card(r, "list", pendingLayout === "list"))}</ul> : null}
+                  </div>
+                ))}
             </section>
           ) : null}
 
@@ -434,7 +453,7 @@ export function ReservationsAdmin() {
             </div>
           </dl>
           <p>긴 통화도 놓치지 않으려면, 녹음을 보내는 동작 <b>앞에</b> 본문 없이 같은 주소에 <span className="break-all">?log=1&amp;name=녹음파일이름</span> 을 보내는 동작을 하나 더 넣으세요. 통화 시각과 번호가 먼저 남습니다.</p>
-          <p>저장 안 된 번호의 통화만 글로 바꿉니다. 연락처에 저장된 사람의 통화는 이름과 시각만 남깁니다.</p>
+          <p>저장 안 된 번호의 통화와, 연락처 이름에 &quot;단골&quot;이 들어 있는 사람(예: 단골 김사장)의 통화만 글로 바꿉니다. 그 밖의 저장된 사람은 이름과 시각만 남깁니다.</p>
           <p className="text-xs text-muted">서버 설정에 OPENAI_API_KEY를 넣어야 내용을 글로 바꿉니다(사용료가 듭니다). 넣기 전에는 통화 시각과 번호만 남습니다. 키를 넣으면 녹음이 OpenAI로 전송되므로 손님 안내가 필요합니다. 녹음 파일은 이 서버에 저장하지 않습니다.</p>
         </div>
         <h3 className="mb-2 mt-5 border-t border-secondary pt-4 text-sm font-bold text-foreground">통화 요약 글 자동으로 보내기</h3>
@@ -656,6 +675,7 @@ function ReservationCard(props: {
               ) : null}
               {r.status !== "confirmed" ? <Badge tone={tone}>{STATUS_LABEL[r.status]}</Badge> : null}
               <ChannelBadge r={r} />
+              {callGroup(r) === "check" ? <Badge tone="warn">내용 확인 필요</Badge> : null}
             </p>
             {r.note ? <p className="mt-0.5 break-words text-xs leading-relaxed text-muted">{r.note}</p> : null}
           </div>
@@ -694,6 +714,7 @@ function ReservationCard(props: {
         <p className="mt-2 flex flex-wrap gap-1.5">
           <ChannelBadge r={r} />
           {r.status !== "confirmed" ? <Badge tone={tone}>{STATUS_LABEL[r.status]}</Badge> : null}
+          {callGroup(r) === "check" ? <Badge tone="warn">내용 확인 필요</Badge> : null}
         </p>
 
       {actions}

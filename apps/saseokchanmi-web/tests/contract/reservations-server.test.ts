@@ -1,3 +1,5 @@
+import { removeEtcCalls } from "@/lib/contract/server/reservations";
+import { createMemoryStore as etcStore } from "@/lib/contract/server/backends";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryStore } from "@/lib/contract/server/backends";
 import { buildReservationMessage, notifyReservation } from "@/lib/contract/server/notify";
@@ -200,5 +202,18 @@ describe("API", () => {
     process.env.RESERVATION_INGEST_SECRET = SECRET;
     for (let i = 0; i < 5; i++) await ingestPost(req("POST", "/x", { raw: SUMMARY, headers: { authorization: "Bearer wrong-secret-000000000" } }));
     expect((await ingestPost(req("POST", "/x", { raw: SUMMARY, headers: { authorization: `Bearer ${SECRET}` } }))).status).toBe(429);
+  });
+});
+
+describe("기타 통화 일괄 삭제", () => {
+  it("지금도 기타인 것만 지운다", async () => {
+    const store = etcStore();
+    const base = { status: "pending" as const, source: "phone" as const, name: "", phone: "", date: "", time: "", people: 0, raw: "x", createdAt: "x", updatedAt: "x" };
+    await store.insertReservation({ ...base, id: "spam", note: "", callKind: "etc" });
+    await store.insertReservation({ ...base, id: "ask", note: "", callKind: "inquiry" });
+    await store.insertReservation({ ...base, id: "done", note: "", callKind: "etc", status: "confirmed" });
+    expect((await removeEtcCalls(store, { ids: ["spam", "ask", "done", "none"] })).body).toEqual({ ok: true, removed: 1 });
+    expect((await store.listReservations()).map((r) => r.id).sort()).toEqual(["ask", "done"]);
+    expect((await removeEtcCalls(store, { ids: [] })).status).toBe(400);
   });
 });

@@ -155,3 +155,23 @@ describe("logCall", () => {
     expect((await store.listReservations())[0]).toMatchObject({ people: 30, note: "직접 적음", date: "2026-12-28" });
   });
 });
+
+describe("통화 종류와 단골", () => {
+  const none = { name: "", date: "", time: "", people: 0, note: "" };
+  it("예약이 아니면 일반 문의와 기타를 가른다", async () => {
+    const q = await run({ send: api({ ...answer, ...none, isReservation: false, isInquiry: true }) });
+    expect(q.items[0].callKind).toBe("inquiry");
+    const e = await run({ send: api({ ...answer, ...none, isReservation: false, isInquiry: false }) });
+    expect(e.items[0].callKind).toBe("etc");
+    expect((await run()).items[0]).not.toHaveProperty("callKind");
+  });
+
+  it("연락처 이름에 단골이 있으면 글로 바꾸고, 다른 저장된 사람은 바꾸지 않는다", async () => {
+    const regular = await run({ a: audio({ fileName: "통화 녹음 단골 김사장_261222_153000.m4a" }), send: api({ ...answer, name: "" }) });
+    expect(regular.items[0]).toMatchObject({ name: "단골 김사장", people: 12 });
+    expect(regular.onCreated).toHaveBeenCalledTimes(1);
+    const other = await run({ a: audio({ fileName: "통화 녹음 엄마_261222_153000.m4a" }) });
+    expect(other.send).not.toHaveBeenCalled();
+    expect(other.items[0].note).toContain("저장된 연락처");
+  });
+});

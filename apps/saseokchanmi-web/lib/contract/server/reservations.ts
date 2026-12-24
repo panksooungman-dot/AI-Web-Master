@@ -1,7 +1,7 @@
 import { CONTACT } from "@/lib/site-config";
 import { kst } from "../clock-sheet";
 import { parseReservationText, validateReservationFields, MAX_RAW, type Reservation, type ReservationSource, type ReservationStatus } from "../reservation";
-import { isOtherCall } from "../reservation-calendar";
+import { callGroup, isOtherCall } from "../reservation-calendar";
 import { newId } from "./service";
 import type { ContractStore } from "./store";
 
@@ -71,6 +71,18 @@ export async function updateReservation(store: ContractStore, id: string, input:
   }
   await store.updateReservation(rec);
   return { status: 200, body: { ok: true, reservation: rec } };
+}
+
+/** "기타 통화" 일괄 삭제. 화면에서 본 것만 받고, 지금도 기타인 것만 지운다(그사이 채우거나 확정한 것은 남긴다). */
+export async function removeEtcCalls(store: ContractStore, input: unknown): Promise<ReservationResult> {
+  const ids = (input as { ids?: unknown } | null)?.ids;
+  if (!Array.isArray(ids) || !ids.length || ids.length > 500 || !ids.every((x) => typeof x === "string")) return { status: 400, body: { ok: false, error: "삭제할 통화가 없습니다." } };
+  let removed = 0;
+  for (const id of ids as string[]) {
+    const r = await store.getReservation(id);
+    if (r && callGroup(r) === "etc" && (await store.deleteReservation(id))) removed++;
+  }
+  return { status: 200, body: { ok: true, removed } };
 }
 
 export async function removeReservation(store: ContractStore, id: string): Promise<ReservationResult> {

@@ -38,6 +38,8 @@ export interface Reservation extends ReservationFields {
   audioKey?: string;
   /** 녹음 파일 이름의 지문. 통화 기록만 먼저 받고 녹음이 뒤따라 올 때 같은 통화로 묶는다 */
   callKey?: string;
+  /** 예약이 아닌 통화의 종류: 일반 문의(영업시간·위치 등) / 기타(광고·거래처 등). 예약 통화는 없다 */
+  callKind?: "inquiry" | "etc";
   /** 확정 안내를 보낸 때의 "날짜 시간 인원". 내용이 바뀌면 다시 보낼 수 있다 */
   confirmSentKey?: string;
   /** 전날 안내를 보낸 방문 날짜 */
@@ -323,6 +325,7 @@ export function normalizeReservation(v: unknown): Reservation | null {
     raw: typeof o.raw === "string" ? o.raw.slice(0, MAX_RAW) : "",
     ...(typeof o.audioKey === "string" && o.audioKey ? { audioKey: o.audioKey.slice(0, 64) } : {}),
     ...(typeof o.callKey === "string" && o.callKey ? { callKey: o.callKey.slice(0, 64) } : {}),
+    ...(o.callKind === "inquiry" || o.callKind === "etc" ? { callKind: o.callKind } : {}),
     ...(typeof o.confirmSentKey === "string" && o.confirmSentKey ? { confirmSentKey: o.confirmSentKey.slice(0, 40) } : {}),
     ...(typeof o.remindSentFor === "string" && o.remindSentFor ? { remindSentFor: o.remindSentFor.slice(0, 10) } : {}),
     createdAt: typeof o.createdAt === "string" ? o.createdAt : "",

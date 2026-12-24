@@ -22,7 +22,7 @@ import { Badge, btnOutline, btnPrimary, FoldPanel, inputCls, Notice, Panel } fro
 import NaverProbePanel from "./NaverProbePanel";
 import DepositBox, { type DepositChange } from "./DepositBox";
 import { depositUnpaid, needsDeposit, type DepositHint } from "@/lib/contract/reservation-deposit";
-import { unseenFollowUps } from "@/lib/contract/reservation-followup";
+import { unseenFollowUps, sameDayDuplicates } from "@/lib/contract/reservation-followup";
 import FollowUpBox from "./FollowUpBox";
 import SeatPicker from "./SeatPicker";
 
@@ -860,6 +860,12 @@ function ReservationCard(props: {
   // 다가오는 예약에만 자리를 정한다. 이미 적어 둔 자리는 지난 예약에도 보여 준다.
   const canSeat = r.status !== "cancelled" && !!r.time && !!r.date && r.date >= today;
   const seatBox = canSeat || r.seats ? <SeatPicker r={r} items={props.allItems} busy={busy} canEdit={canSeat} onSave={props.onSeats} /> : null;
+  const dups = sameDayDuplicates(props.allItems, r);
+  const dupLine = dups.length ? (
+    <p className="mt-2 w-full rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-800">
+      중복 의심: 같은 번호 예약이 {dups.map((d) => `${d.time || "시간 미확인"} ${d.people ? `${d.people}명` : ""}`.trim()).join(", ")}에도 있습니다. 확인하고 하나를 취소해 주세요.
+    </p>
+  ) : null;
   const rawText = showRaw && r.raw ? <pre className="mt-2 whitespace-pre-wrap break-words rounded-lg bg-secondary/30 p-3 text-xs leading-relaxed text-foreground">{r.raw}</pre> : null;
 
   if (row) {
@@ -890,6 +896,7 @@ function ReservationCard(props: {
             </div>
             {r.note ? <p className="mt-0.5 line-clamp-2 break-words text-xs leading-relaxed text-muted sm:line-clamp-none">{r.note}</p> : null}
             {followUpBox}
+            {dupLine}
             {seatBox}
             {depositBox}
           </div>
@@ -933,6 +940,7 @@ function ReservationCard(props: {
           {remindLine}
         </div>
         {followUpBox}
+        {dupLine}
         {seatBox}
         {depositBox}
 

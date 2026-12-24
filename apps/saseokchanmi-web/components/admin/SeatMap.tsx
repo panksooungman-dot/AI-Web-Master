@@ -5,6 +5,8 @@ import type { Reservation } from "@/lib/contract/reservation";
 import { channelOf, CHANNEL_LABEL } from "@/lib/contract/reservation-calendar";
 import { depositDue, depositUnpaid, menuSum, needsDeposit, won } from "@/lib/contract/reservation-deposit";
 import { seatCapacity, seatLabel, SEATS, teamsAt, type Seat } from "@/lib/contract/seats";
+import SeatPrint from "./SeatPrint";
+import { btnOutline } from "./ui";
 
 // 팀 색. 흰 글씨가 읽히는 진한 색만 쓴다. 한 날의 팀 순서대로 돌려 쓴다.
 const COLORS = ["bg-blue-700", "bg-emerald-700", "bg-rose-700", "bg-violet-700", "bg-amber-700", "bg-cyan-800", "bg-fuchsia-800", "bg-slate-700"];
@@ -14,6 +16,7 @@ export default function SeatMap({ items }: { items: Reservation[] }) {
   const times = [...new Set(items.filter((r) => r.status !== "cancelled" && r.time).map((r) => r.time))].sort();
   const [time, setTime] = useState("");
   const [picked, setPicked] = useState("");
+  const [printing, setPrinting] = useState(0);
   const at = times.includes(time) ? time : (times[0] ?? "");
   const teams = teamsAt(items, at);
   const color = (r: Reservation) => COLORS[items.indexOf(r) % COLORS.length];
@@ -132,6 +135,10 @@ export default function SeatMap({ items }: { items: Reservation[] }) {
         {at} 빈 자리: 룸 {free("room").length}개, 홀 {free("hall").length}개 ({seatCapacity([...free("room"), ...free("hall")])}석)
         {teams.some((r) => !r.seats) ? " · 자리 미정 팀은 빠진 숫자입니다." : ""}
       </p>
+      <button type="button" className={`${btnOutline} !py-2 text-sm`} onClick={() => setPrinting(printing + 1)}>
+        배치도 인쇄
+      </button>
+      {printing ? <SeatPrint items={items} request={printing} /> : null}
     </div>
   );
 }

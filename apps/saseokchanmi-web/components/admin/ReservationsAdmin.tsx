@@ -541,9 +541,9 @@ function ReservationCard(props: {
   const sendable = canConfirm && r.date >= today;
   const actions = r.source === "app" ? (
     <div className={row ? "flex shrink-0 flex-wrap items-center gap-x-4" : "mt-auto pt-3"}>
-      {r.status !== "confirmed" && sendable ? (
+      {r.status === "pending" && sendable ? (
         <button type="button" className={`${btnPrimary} ${row ? "!py-2" : "mb-2 w-full"}`} disabled={busy} onClick={() => props.onApp("confirm")}>
-          {r.status === "cancelled" ? "다시 확정하고 안내 보내기" : "확정하고 안내 보내기"}
+          확정하고 안내 보내기
         </button>
       ) : null}
       {r.status === "pending" && !sendable ? <p className="mb-1 text-xs text-amber-700">{canConfirm ? "방문 날짜가 지났습니다." : "날짜·시간·인원이 빠져 있어 앱에서 확인해 주세요."}</p> : null}

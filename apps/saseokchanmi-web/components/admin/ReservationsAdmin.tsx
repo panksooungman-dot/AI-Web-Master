@@ -13,8 +13,8 @@ import {
   type ReservationStatus,
 } from "@/lib/contract/reservation";
 import { CONTACT, SITE_URL } from "@/lib/site-config";
-import { cardGrid, ReservationCalendar } from "./ReservationCalendar";
-import { confirmedWithin, matchesReservation } from "@/lib/contract/reservation-calendar";
+import { cardGrid, channelStyle, ReservationCalendar } from "./ReservationCalendar";
+import { channelOf, CHANNEL_LABEL, confirmedWithin, matchesReservation, type ReservationChannel } from "@/lib/contract/reservation-calendar";
 import { Badge, btnOutline, btnPrimary, FoldPanel, inputCls, Notice, Panel } from "./ui";
 
 type View = { today: string; items: Reservation[]; counts: { pending: number; today: number; tomorrow: number } };
@@ -63,6 +63,7 @@ export function ReservationsAdmin() {
   const [adding, setAdding] = useState(false);
   const [tab, setTab] = useState<Tab>("upcoming");
   const [query, setQuery] = useState("");
+  const [channel, setChannel] = useState<ReservationChannel | "all">("all");
   const [layout, chooseLayout] = useStoredLayout(LAYOUT_KEY);
   const [pendingLayout, choosePendingLayout] = useStoredLayout(PENDING_LAYOUT_KEY);
 
@@ -89,14 +90,14 @@ export function ReservationsAdmin() {
   }, [load, syncApp]);
 
   const groups = useMemo(() => {
-    const items = view?.items ?? [];
+    const items = (view?.items ?? []).filter((r) => channel === "all" || channelOf(r) === channel);
     const today = view?.today ?? "";
     return {
       pending: items.filter((r) => r.status === "pending"),
       upcoming: items.filter((r) => r.status === "confirmed" && r.date >= today),
       past: items.filter((r) => r.status === "cancelled" || (r.status === "confirmed" && r.date < today)).reverse(),
     };
-  }, [view]);
+  }, [view, channel]);
 
   function parse() {
     const today = toKstLocal(new Date().toISOString()).slice(0, 10);
@@ -126,6 +127,7 @@ export function ReservationsAdmin() {
       setDraft(null);
       setRaw("");
       setAdding(false);
+      setChannel("all"); // 방금 저장한 예약이 걸러져 안 보이는 일이 없게
     }
   }
 
@@ -166,11 +168,18 @@ export function ReservationsAdmin() {
   const today = view?.today ?? "";
   const items = view?.items ?? [];
   const summary = [
-    { label: "확인 대기", count: groups.pending.length, people: null, warn: groups.pending.length > 0 },
+    { label: "확인 대기", count: items.filter((r) => r.status === "pending").length, people: null, warn: items.some((r) => r.status === "pending") },
     { label: "오늘", ...confirmedWithin(items, today || "2000-01-01", 0, 1), warn: false },
     { label: "내일", ...confirmedWithin(items, today || "2000-01-01", 1, 1), warn: false },
     { label: "7일 안", ...confirmedWithin(items, today || "2000-01-01", 0, 7), warn: false },
   ];
+  // 버튼의 건수는 앞으로 처리할 것(확인 대기 + 예정)만 센다.
+  const active = (view?.items ?? []).filter((r) => r.status === "pending" || (r.status === "confirmed" && r.date >= (view?.today ?? "")));
+  const channels = (["all", "app", "call", "direct"] as const).map((id) => ({
+    id,
+    label: id === "all" ? "전체" : CHANNEL_LABEL[id],
+    count: id === "all" ? active.length : active.filter((r) => channelOf(r) === id).length,
+  }));
   const list = tab === "past" ? groups.past : groups.upcoming;
   const found = list.filter((r) => matchesReservation(r, query));
   const tabs: { id: Tab; label: string }[] = [
@@ -206,6 +215,23 @@ export function ReservationsAdmin() {
             </div>
           ))}
         </dl>
+      ) : null}
+
+      {view ? (
+        <div className="flex flex-wrap gap-2" role="group" aria-label="들어온 길로 나눠 보기">
+          {channels.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              aria-pressed={channel === c.id}
+              onClick={() => setChannel(c.id)}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-sm font-semibold tabular-nums transition-colors ${channel === c.id ? "border-primary bg-primary text-white" : "border-secondary bg-white text-foreground hover:bg-primary/5"}`}
+            >
+              {c.id === "all" ? null : <i className={`size-2 rounded-full ${channel === c.id ? "bg-white" : channelStyle[c.id].dot}`} />}
+              {c.label} {c.count}
+            </button>
+          ))}
+        </div>
       ) : null}
 
       {adding ? (
@@ -278,43 +304,41 @@ export function ReservationsAdmin() {
             </section>
           ) : null}
 
-          <div className="space-y-4">
-            {/* 화면을 내려도 보기 전환·찾기 줄이 위에 따라온다(목록이 끝나면 함께 올라간다). */}
-            <div className="sticky top-0 z-20 -mx-4 flex flex-wrap items-center justify-between gap-3 bg-background px-4 py-2 shadow-[0_6px_8px_-8px_rgb(0_0_0/0.25)] sm:-mx-6 sm:px-6">
-              <div className="flex gap-1 rounded-xl bg-secondary/40 p-1" role="group" aria-label="보기 선택">
-                {tabs.map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    aria-pressed={tab === t.id}
-                    onClick={() => {
-                      setTab(t.id);
-                      setQuery("");
-                    }}
-                    className={`whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold tabular-nums transition-colors sm:px-4 ${tab === t.id ? "bg-white text-primary shadow-sm" : "text-muted hover:text-foreground"}`}
-                  >
-                    {t.label}
-                  </button>
-                ))}
-              </div>
-              {tab !== "calendar" && list.length ? (
-                <div className="flex w-full items-center gap-2 sm:w-auto">
-                  <input type="search" aria-label="이름이나 전화번호로 찾기" placeholder="이름·전화번호 찾기" className={`${inputCls} min-w-0 flex-1 sm:w-56`} value={query} onChange={(e) => setQuery(e.target.value)} />
-                  <LayoutToggle label="목록 모양" value={layout} onChange={chooseLayout} />
-                </div>
-              ) : null}
+          {/* 보기 전환·찾기 줄은 스크롤 위치와 상관없이 화면에 남는다(위로 지나가면 위에, 아직 아래면 아래에 붙는다). */}
+          <div className="sticky bottom-0 top-0 z-20 -mx-4 flex flex-wrap items-center justify-between gap-3 bg-background px-4 py-2 shadow-[0_6px_8px_-8px_rgb(0_0_0/0.25)] sm:-mx-6 sm:px-6">
+            <div className="flex gap-1 rounded-xl bg-secondary/40 p-1" role="group" aria-label="보기 선택">
+              {tabs.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  aria-pressed={tab === t.id}
+                  onClick={() => {
+                    setTab(t.id);
+                    setQuery("");
+                  }}
+                  className={`whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold tabular-nums transition-colors sm:px-4 ${tab === t.id ? "bg-white text-primary shadow-sm" : "text-muted hover:text-foreground"}`}
+                >
+                  {t.label}
+                </button>
+              ))}
             </div>
-
-            {tab === "calendar" ? (
-              <ReservationCalendar items={view.items} today={view.today} renderCard={(r) => card(r, "calendar")} />
-            ) : found.length ? (
-              <ul className={layout === "list" ? "space-y-2" : cardGrid}>{found.map((r) => card(r, "list", layout === "list"))}</ul>
-            ) : (
-              <p className="rounded-xl border border-dashed border-secondary p-6 text-center text-sm text-muted">
-                {query.trim() ? "찾는 예약이 없습니다." : tab === "past" ? "지난 예약이 없습니다." : "예정된 예약이 없습니다."}
-              </p>
-            )}
+            {tab !== "calendar" && list.length ? (
+              <div className="flex w-full items-center gap-2 sm:w-auto">
+                <input type="search" aria-label="이름이나 전화번호로 찾기" placeholder="이름·전화번호 찾기" className={`${inputCls} min-w-0 flex-1 sm:w-56`} value={query} onChange={(e) => setQuery(e.target.value)} />
+                <LayoutToggle label="목록 모양" value={layout} onChange={chooseLayout} />
+              </div>
+            ) : null}
           </div>
+
+          {tab === "calendar" ? (
+            <ReservationCalendar items={view.items.filter((r) => channel === "all" || channelOf(r) === channel)} today={view.today} renderCard={(r) => card(r, "calendar")} />
+          ) : found.length ? (
+            <ul className={layout === "list" ? "space-y-2" : cardGrid}>{found.map((r) => card(r, "list", layout === "list"))}</ul>
+          ) : (
+            <p className="rounded-xl border border-dashed border-secondary p-6 text-center text-sm text-muted">
+              {query.trim() ? "찾는 예약이 없습니다." : tab === "past" ? "지난 예약이 없습니다." : "예정된 예약이 없습니다."}
+            </p>
+          )}
         </>
       ) : error ? null : (
         <p className="text-sm text-muted">불러오는 중입니다...</p>
@@ -389,6 +413,11 @@ function LayoutToggle({ label, value, onChange }: { label: string; value: Layout
 }
 
 const linkBtn = "min-h-9 text-sm font-semibold underline-offset-2 hover:underline disabled:opacity-50";
+
+function ChannelBadge({ r }: { r: Reservation }) {
+  const c = channelOf(r);
+  return <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${channelStyle[c].badge}`}>{CHANNEL_LABEL[c]}</span>;
+}
 
 function L({ id, children }: { id: string; children: ReactNode }) {
   return (
@@ -503,7 +532,7 @@ function ReservationCard(props: {
 
   if (row) {
     return (
-      <li className={`rounded-xl border bg-white px-4 py-3 ${dayTag === "오늘" ? "border-primary" : "border-secondary"} ${r.status === "cancelled" ? "opacity-70" : ""}`}>
+      <li className={`rounded-xl border bg-white px-4 py-3 ${channelStyle[channelOf(r)].stripe} ${dayTag === "오늘" ? "border-primary" : "border-secondary"} ${r.status === "cancelled" ? "opacity-70" : ""}`}>
         <div className="flex flex-col gap-2 md:flex-row md:items-center md:gap-4">
           <div className="flex shrink-0 items-center gap-3 md:w-60">
             <span className="w-20 shrink-0 text-xs font-semibold text-muted">
@@ -522,7 +551,7 @@ function ReservationCard(props: {
                 </a>
               ) : null}
               {r.status !== "confirmed" ? <Badge tone={tone}>{STATUS_LABEL[r.status]}</Badge> : null}
-              {r.source === "app" ? <Badge>앱 예약</Badge> : null}
+              <ChannelBadge r={r} />
             </p>
             {r.note ? <p className="mt-0.5 break-words text-xs leading-relaxed text-muted">{r.note}</p> : null}
           </div>
@@ -535,7 +564,7 @@ function ReservationCard(props: {
   }
 
   return (
-    <li className={`flex min-w-0 flex-col overflow-hidden rounded-xl border bg-white ${dayTag === "오늘" ? "border-primary" : "border-secondary"} ${r.status === "cancelled" ? "opacity-70" : ""} ${editing ? "col-span-full" : ""}`}>
+    <li className={`flex min-w-0 flex-col overflow-hidden rounded-xl border bg-white ${channelStyle[channelOf(r)].stripe} ${dayTag === "오늘" ? "border-primary" : "border-secondary"} ${r.status === "cancelled" ? "opacity-70" : ""} ${editing ? "col-span-full" : ""}`}>
       <div className={`flex items-end justify-between gap-3 px-4 py-3 ${band}`}>
         <div className="min-w-0">
           <p className="text-xs font-semibold text-muted">
@@ -558,13 +587,10 @@ function ReservationCard(props: {
           )}
         </p>
         {r.note ? <p className="mt-1 break-words text-sm leading-relaxed text-muted">{r.note}</p> : null}
-        {r.status !== "confirmed" || r.source === "phone" || r.source === "app" ? (
-          <p className="mt-2 flex flex-wrap gap-1.5">
-            {r.status !== "confirmed" ? <Badge tone={tone}>{STATUS_LABEL[r.status]}</Badge> : null}
-            {r.source === "phone" ? <Badge>폰에서 받음</Badge> : null}
-            {r.source === "app" ? <Badge>앱 예약</Badge> : null}
-          </p>
-        ) : null}
+        <p className="mt-2 flex flex-wrap gap-1.5">
+          <ChannelBadge r={r} />
+          {r.status !== "confirmed" ? <Badge tone={tone}>{STATUS_LABEL[r.status]}</Badge> : null}
+        </p>
 
       {actions}
       {rawText}

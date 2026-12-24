@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { buildReservationMonth, shiftMonth, type ReservationDay } from "@/lib/contract/reservation-calendar";
+import { buildReservationMonth, channelOf, CHANNEL_LABEL, shiftMonth, type ReservationChannel, type ReservationDay } from "@/lib/contract/reservation-calendar";
 import { dowLabel, type Reservation } from "@/lib/contract/reservation";
 import { btnOutline, Panel } from "./ui";
 
@@ -13,6 +13,13 @@ function ariaLabel(d: ReservationDay) {
   const parts = [dayLabel(d.date), d.confirmed ? `확정 ${d.confirmed}건 ${d.people}명` : "", d.pending ? `확인 대기 ${d.pending}건` : ""];
   return parts.filter(Boolean).join(", ") + (d.items.length ? "" : ", 예약 없음");
 }
+
+/** 들어온 길마다 다른 색: 점(달력·버튼), 배지, 카드 왼쪽 띠. */
+export const channelStyle: Record<ReservationChannel, { dot: string; badge: string; stripe: string }> = {
+  app: { dot: "bg-blue-600", badge: "bg-blue-100 text-blue-800", stripe: "border-l-4 !border-l-blue-600" },
+  call: { dot: "bg-violet-600", badge: "bg-violet-100 text-violet-800", stripe: "border-l-4 !border-l-violet-600" },
+  direct: { dot: "bg-slate-400", badge: "bg-slate-100 text-slate-700", stripe: "border-l-4 !border-l-slate-400" },
+};
 
 /** 예약 카드를 늘어놓는 격자. 휴대폰 1칸, 태블릿 2칸, PC 3칸. */
 export const cardGrid = "grid gap-3 sm:grid-cols-2 lg:grid-cols-3";
@@ -84,6 +91,7 @@ export function ReservationCalendar({ items, today, renderCard }: { items: Reser
                   <span className="mt-0.5 hidden text-[11px] leading-snug tabular-nums sm:block">
                     {d.items.slice(0, 3).map((r) => (
                       <span key={r.id} className={`block truncate ${r.status === "pending" ? "text-amber-700" : "text-foreground"}`}>
+                        <i className={`mr-1 inline-block size-1.5 rounded-full align-middle ${channelStyle[channelOf(r)].dot}`} title={CHANNEL_LABEL[channelOf(r)]} />
                         {r.status === "pending" ? "대기 " : ""}
                         {r.time || "시간?"} {r.people ? `${r.people}명` : ""}
                       </span>

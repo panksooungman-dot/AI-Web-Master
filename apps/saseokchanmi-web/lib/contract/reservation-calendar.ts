@@ -74,3 +74,8 @@ export function matchesReservation(r: Reservation, query: string): boolean {
   const digits = q.replace(/\D/g, "");
   return `${r.name} ${r.note}`.toLowerCase().includes(q) || (digits.length >= 3 && /^[\d\s-]+$/.test(q) && r.phone.replace(/\D/g, "").includes(digits));
 }
+
+/** 예약이 들어온 길. 통화 요약은 폰에서 자동으로 받았든 붙여넣었든 "통화 예약"이다. */
+export type ReservationChannel = "app" | "call" | "direct";
+export const CHANNEL_LABEL: Record<ReservationChannel, string> = { app: "앱 예약", call: "통화 예약", direct: "직접 입력" };
+export const channelOf = (r: Pick<Reservation, "source">): ReservationChannel => (r.source === "app" ? "app" : r.source === "manual" ? "direct" : "call");

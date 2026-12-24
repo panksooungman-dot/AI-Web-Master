@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Reservation } from "@/lib/contract/reservation";
-import { buildReservationMonth, confirmedWithin, matchesReservation, shiftMonth } from "@/lib/contract/reservation-calendar";
+import { buildReservationMonth, channelOf, confirmedWithin, matchesReservation, shiftMonth } from "@/lib/contract/reservation-calendar";
 
 const r = (over: Partial<Reservation>): Reservation => ({
   id: "id",
@@ -58,5 +58,9 @@ describe("예약 달력", () => {
     const x = r({ name: "김철수", phone: "010-1234-5678", note: "송년회" });
     expect(["", "철수", "송년", "5678", "010-1234"].every((q) => matchesReservation(x, q))).toBe(true);
     expect(["영희", "9999", "김 5678"].some((q) => matchesReservation(x, q))).toBe(false);
+  });
+
+  it("앱·통화·직접 입력을 가른다", () => {
+    expect((["app", "phone", "paste", "manual"] as const).map((source) => channelOf({ source }))).toEqual(["app", "call", "call", "direct"]);
   });
 });

@@ -477,6 +477,8 @@ export function ReservationsAdmin() {
         <p className="text-sm text-muted">불러오는 중입니다...</p>
       )}
 
+      <p className="text-xs text-muted">방문일(없으면 접수·통화한 날)이 1년 지난 예약·통화 기록은 자동으로 지워집니다.</p>
+
       <FoldPanel title="알림 발송 기록 (최근 7일)" defaultOpen={false}>
         <div className="space-y-2">
           <button type="button" className={btnOutline} onClick={() => void loadLog()}>

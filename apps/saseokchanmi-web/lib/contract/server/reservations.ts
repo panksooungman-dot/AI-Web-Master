@@ -13,7 +13,7 @@ export const KEEP_DAYS = 60;
 const DUPLICATE_MINUTES = 10;
 
 /** 앱에서 온 예약을 홈페이지에서 고치면 다음에 가져올 때 앱 내용으로 되돌아가고, 손님 알림도 나가지 않는다. */
-const APP_READONLY: ReservationResult = { status: 409, body: { ok: false, error: "앱 예약은 앱 관리자에서 확정·수정·취소해 주세요." } };
+const APP_READONLY: ReservationResult = { status: 409, body: { ok: false, error: "앱 예약은 확정·취소 버튼을 쓰고, 수정·삭제는 앱 관리자에서 해 주세요." } };
 
 const addDays = (ymd: string, n: number) => new Date(Date.parse(`${ymd}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const STATUSES: ReservationStatus[] = ["pending", "confirmed", "cancelled"];

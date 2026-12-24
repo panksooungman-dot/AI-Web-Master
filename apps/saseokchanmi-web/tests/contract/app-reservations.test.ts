@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Reservation } from "@/lib/contract/reservation";
-import { appConfig, mirrorAppInquiries, syncAppReservations, toInquiry, type AppInquiry } from "@/lib/contract/server/app-reservations";
+import { actOnAppReservation, appConfig, mirrorAppInquiries, syncAppReservations, toInquiry, type AppInquiry } from "@/lib/contract/server/app-reservations";
 import { removeReservation, updateReservation } from "@/lib/contract/server/reservations";
 import type { ContractStore } from "@/lib/contract/server/store";
 
@@ -46,7 +46,7 @@ describe("앱 예약 가져오기", () => {
     expect([...db.keys()]).toEqual(["app-b2"]);
   });
 
-  it("앱 예약은 홈페이지에서 고치거나 지울 수 없다", async () => {
+  it("앱 예약은 홈페이지에서 수정·삭제 요청으로는 바꿀 수 없다", async () => {
     const { db, store } = memory();
     await mirrorAppInquiries(store, [q({})], NOW);
     expect((await updateReservation(store, "app-a1", { status: "confirmed" })).status).toBe(409);
@@ -75,5 +75,59 @@ describe("앱 예약 가져오기", () => {
     const r = await syncAppReservations(memory().store, ENV, bad, NOW);
     expect(r.status).toBe(502);
     expect(String(r.body.error)).toContain("비밀번호");
+  });
+});
+
+describe("앱 예약 확정·취소", () => {
+  const doc = (status = "received", over: Record<string, { stringValue?: string; integerValue?: string }> = {}) => ({
+    name: "projects/p/databases/(default)/documents/reservation_inquiries/a1",
+    fields: { name: { stringValue: "홍길동" }, phone: { stringValue: "010-0000-0000" }, visitDate: { stringValue: "2027-01-05" }, visitTime: { stringValue: "12:00" }, partySize: { integerValue: "8" }, status: { stringValue: status }, ...over },
+  });
+  async function setup(appDoc: object, confirm = { status: 200, body: { ok: true, channel: "alimtalk" } as object }) {
+    const { db, store } = memory();
+    await mirrorAppInquiries(store, [q({})], NOW);
+    const calls: { url: string; method: string; body?: string }[] = [];
+    const fetchFn = (async (url: string, init: RequestInit = {}) => {
+      calls.push({ url, method: init.method ?? "GET", body: init.body as string | undefined });
+      if (url.includes("identitytoolkit")) return Response.json({ idToken: "t" });
+      if (url.endsWith("/api/confirm")) return Response.json(confirm.body, { status: confirm.status });
+      return Response.json(appDoc);
+    }) as unknown as typeof fetch;
+    const act = (action: "confirm" | "cancel") => actOnAppReservation(store, "app-a1", action, ENV, fetchFn, NOW);
+    const sends = () => calls.filter((c) => c.url.endsWith("/api/confirm"));
+    return { db, calls, act, sends };
+  }
+
+  it("확정하면 앱의 안내 서버를 부르고 성공했을 때만 확정으로 바꾼다", async () => {
+    const ok = await setup(doc());
+    expect((await ok.act("confirm")).body).toEqual({ ok: true, channel: "alimtalk" });
+    expect(ok.sends().map((c) => JSON.parse(c.body!))).toEqual([{ id: "a1", markConfirmed: true, force: false }]);
+    expect(ok.db.get("app-a1")?.status).toBe("confirmed");
+
+    const bad = await setup(doc(), { status: 500, body: { ok: false, error: "잔액 부족" } });
+    expect(await bad.act("confirm")).toEqual({ status: 502, body: { ok: false, error: "잔액 부족" } });
+    expect(bad.db.get("app-a1")?.status).toBe("pending");
+  });
+
+  it("앱에서 바뀐 예약에는 안내를 보내지 않고 화면을 앱에 맞춘다", async () => {
+    const x = await setup(doc("canceled"));
+    expect((await x.act("confirm")).status).toBe(409);
+    expect(x.sends()).toEqual([]);
+    expect(x.db.get("app-a1")?.status).toBe("cancelled");
+
+    const y = await setup(doc("received", { partySize: { integerValue: "20" } }));
+    expect((await y.act("confirm")).status).toBe(409);
+    expect(y.sends()).toEqual([]);
+    expect(y.db.get("app-a1")?.people).toBe(20);
+  });
+
+  it("취소는 앱의 상태만 바꾼다", async () => {
+    const x = await setup(doc());
+    expect((await x.act("cancel")).status).toBe(200);
+    const patch = x.calls.find((c) => c.method === "PATCH")!;
+    expect(patch.url).toContain("/reservation_inquiries/a1?updateMask.fieldPaths=status");
+    expect(JSON.parse(patch.body!)).toEqual({ fields: { status: { stringValue: "canceled" } } });
+    expect(x.sends()).toEqual([]);
+    expect(x.db.get("app-a1")?.status).toBe("cancelled");
   });
 });

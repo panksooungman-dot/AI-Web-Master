@@ -47,7 +47,7 @@ export default function CalendarDayList({ items, renderCard }: { items: Reservat
                   {unseenFollowUps(r).length ? <span className="rounded-full bg-blue-600 px-2 py-0.5 text-xs font-bold text-white">업데이트</span> : null}
                   {depositUnpaid(r) ? (
                     <span className="text-xs font-bold text-red-700">미입금{due ? ` ${won(due)}` : ""}</span>
-                  ) : needsDeposit(r) && r.deposit?.paid ? (
+                  ) : needsDeposit(r) && (r.deposit?.paid || r.appDeposit) ? (
                     <span className="text-xs font-semibold text-emerald-700">입금 완료</span>
                   ) : null}
                 </span>

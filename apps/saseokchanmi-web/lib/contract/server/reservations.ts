@@ -74,6 +74,7 @@ export async function updateReservation(store: ContractStore, id: string, input:
   // 취소했다가 되살리면 손님 안내를 다시 보낼 수 있어야 한다.
   if (status === "cancelled") {
     delete rec.confirmSentKey;
+    delete rec.depositSentKey;
     delete rec.remindSentFor;
   }
   await store.updateReservation(rec);

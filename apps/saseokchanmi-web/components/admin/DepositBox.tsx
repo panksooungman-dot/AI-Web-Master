@@ -17,9 +17,10 @@ const digits = (v: string) => v.replace(/\D/g, "").slice(0, 9);
 const comma = (v: string) => (v ? Number(v).toLocaleString("ko-KR") : "");
 
 /** 예약 카드의 예약금 칸: 받을 금액(예상 총액의 10%)과 입금 확인. */
-export default function DepositBox({ r, hint, busy, onSave }: { r: Reservation; hint: DepositHint | null; busy: boolean; onSave: (c: DepositChange) => void }) {
+export default function DepositBox({ r, hint, busy, onSave, onNotice }: { r: Reservation; hint: DepositHint | null; busy: boolean; onSave: (c: DepositChange) => void; onNotice: (() => void) | null }) {
   const d = r.deposit;
   const paid = d?.paid;
+  const done = !!paid || !!r.appDeposit;
   const [open, setOpen] = useState(false);
   const [estimate, setEstimate] = useState("");
   const [due, setDue] = useState("");
@@ -65,10 +66,10 @@ export default function DepositBox({ r, hint, busy, onSave }: { r: Reservation; 
   );
 
   return (
-    <div className={`mt-2 w-full rounded-lg border px-2.5 py-2 text-xs ${paid ? "border-emerald-200 bg-emerald-50" : "border-red-200 bg-red-50/70"}`}>
+    <div className={`mt-2 w-full rounded-lg border px-2.5 py-2 text-xs ${done ? "border-emerald-200 bg-emerald-50" : "border-red-200 bg-red-50/70"}`}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <b className={paid ? "text-emerald-800" : "text-red-700"}>
-          {paid ? `예약금 ${won(paid.amount)} 입금 완료 (${toKstLocal(paid.at).slice(5, 10).replace("-", "/")})` : `예약금 미입금${depositDue(d) ? ` · ${won(depositDue(d))}` : ""}`}
+        <b className={done ? "text-emerald-800" : "text-red-700"}>
+          {paid ? `예약금 ${won(paid.amount)} 입금 완료 (${toKstLocal(paid.at).slice(5, 10).replace("-", "/")})` : r.appDeposit ? "예약금 입금 확인됨 (앱)" : `예약금 미입금${depositDue(d) ? ` · ${won(depositDue(d))}` : ""}`}
         </b>
         {paid ? <span className="text-muted">{!d?.estimate ? "잔액: 메뉴가 정해지면 인분 입력" : d.estimate > paid.amount ? `예상 잔액 ${won(d.estimate - paid.amount)}` : null}</span> : null}
         <button type="button" aria-expanded={open} className="ml-auto py-1 font-semibold text-primary underline underline-offset-2" onClick={toggle}>
@@ -76,7 +77,13 @@ export default function DepositBox({ r, hint, busy, onSave }: { r: Reservation; 
         </button>
       </div>
       {!open && d?.menu ? <p className="mt-1 text-foreground">{d.menu.map((m) => `${m.name} ${m.qty}인분`).join(" · ")} = {won(menuTotal(d.menu))}</p> : null}
-      {!paid && hint ? (
+      {r.depositSentKey ? <p className="mt-1 font-semibold text-emerald-800">예약금 확인 안내 보냄</p> : null}
+      {onNotice ? (
+        <button type="button" className={`${btnOutline} mt-1.5 !py-1.5 text-xs`} disabled={busy} onClick={onNotice}>
+          예약금 확인 안내 보내기
+        </button>
+      ) : null}
+      {!done && hint ? (
         <p className="mt-1 flex flex-wrap items-center gap-2 text-foreground">
           입금 문자 있음: {hint.depositor} {won(hint.amount)}
           <button type="button" className={`${btnOutline} !py-1.5 text-xs`} disabled={busy} onClick={() => onSave({ paid: hint.amount })}>

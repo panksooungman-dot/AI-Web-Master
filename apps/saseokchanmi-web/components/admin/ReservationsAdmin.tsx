@@ -233,6 +233,19 @@ export function ReservationsAdmin() {
 
   const unpaid = (view?.items ?? []).filter((r) => depositUnpaid(r) && (!r.date || r.date >= (view?.today ?? "")));
   const updated = (view?.items ?? []).filter((r) => unseenFollowUps(r).length);
+  // 예약금 확인 안내를 보낼 수 있는 예약: 통화·직접 입력이고, 날짜·시간·인원·휴대전화가 있고, 이 내용으로 아직 안 보낸 것.
+  const canDepositNotice = (r: Reservation) => r.source !== "app" && r.status !== "cancelled" && !!r.time && r.people > 0 && !!r.date && r.date >= (view?.today ?? "") && isMobile(r.phone) && r.depositSentKey !== noticeKey(r);
+  const depositQuestion = (r: Reservation) =>
+    `손님(${r.phone})께 예약금 확인 안내를 보낼까요?\n\n${noticeText("deposit", r)}\n\n${r.confirmSentKey === noticeKey(r) ? "※ 이 손님께는 확정 안내를 이미 보냈습니다.\n" : ""}'확인'을 누르면 보내고 확정합니다. 되돌릴 수 없습니다.\n'취소'를 누르면 보내지 않습니다.`;
+  const postDepositNotice = (r: Reservation) => run(() => adminApi(`/api/admin/reservations/${r.id}/deposit-notice`, { method: "POST" }), "예약금 확인 안내를 보내고 확정했습니다.");
+  async function sendDepositNotice(r: Reservation) {
+    if (window.confirm(depositQuestion(r))) await postDepositNotice(r);
+  }
+  async function saveDeposit(r: Reservation, c: DepositChange) {
+    const ok = await run(() => adminApi(`/api/admin/reservations/${r.id}/deposit`, { method: "POST", body: c }), "예약금 내용을 저장했습니다.");
+    // 처음 입금 확인을 누른 때에만 묻는다. 나중에는 카드의 "보내기" 버튼으로 보낸다.
+    if (ok && c.paid && !r.deposit?.paid && canDepositNotice(r)) await sendDepositNotice(r);
+  }
   const unpaidWarning = (r: Reservation) => (depositUnpaid(r) ? "\n\n※ 예약금 입금이 아직 확인되지 않았습니다." : "");
 
   const card = (r: Reservation, place: Place, row = false) => (
@@ -245,7 +258,8 @@ export function ReservationsAdmin() {
       notices={noticesFor(log?.items ?? [], r)}
       depositHint={view?.depositHints?.[r.id] ?? null}
       onFollowUp={(followUpId, apply) => void run(() => adminApi(`/api/admin/reservations/${r.id}/followup`, { method: "POST", body: { followUpId, apply } }), apply ? "바뀐 내용을 반영했습니다." : "확인했습니다.")}
-      onDeposit={(c) => void run(() => adminApi(`/api/admin/reservations/${r.id}/deposit`, { method: "POST", body: c }), "예약금 내용을 저장했습니다.")}
+      onDeposit={(c) => void saveDeposit(r, c)}
+      onDepositNotice={canDepositNotice(r) && r.deposit?.paid ? () => void sendDepositNotice(r) : null}
       busy={busy}
       editing={editing?.id === r.id && editing.place === place ? editing : null}
       onEdit={() => {
@@ -714,6 +728,7 @@ function ReservationCard(props: {
   onNotify: () => void;
   depositHint: DepositHint | null;
   onDeposit: (c: DepositChange) => void;
+  onDepositNotice: (() => void) | null;
   onFollowUp: (followUpId: string, apply: boolean) => void;
   row: boolean;
 }) {
@@ -828,7 +843,7 @@ function ReservationCard(props: {
           </div>
         </div>
       );
-  const depositBox = needsDeposit(r) ? <DepositBox r={r} hint={props.depositHint} busy={busy} onSave={props.onDeposit} /> : null;
+  const depositBox = needsDeposit(r) ? <DepositBox r={r} hint={props.depositHint} busy={busy} onSave={props.onDeposit} onNotice={props.onDepositNotice} /> : null;
   const isUpdated = unseenFollowUps(r).length > 0;
   const updatedBadge = isUpdated ? <span className="rounded-full bg-blue-600 px-2 py-0.5 text-xs font-bold text-white">업데이트</span> : null;
   const followUpBox = isUpdated ? <FollowUpBox r={r} busy={busy} onResolve={props.onFollowUp} /> : null;

@@ -30,6 +30,12 @@ describe("앱 예약 가져오기", () => {
     expect(x).toMatchObject({ key: "AbC123", phone: "010-0000-0000", people: 8, status: "confirmed", note: "목적: 가족 모임 / 조용한 방" });
   });
 
+  it("앱에서 예약금 안내를 보낸 예약만 입금 확인으로 읽는다", () => {
+    const of = (status: string) => toInquiry({ name: "x/abc", fields: { deposit: { mapValue: { fields: { status: { stringValue: status } } } } } });
+    expect(of("sent")?.deposit).toBe(true);
+    expect(of("failed")?.deposit).toBeUndefined();
+  });
+
   it("지난 문의와 취소 문의는 새로 가져오지 않고, 가져온 것은 앱을 따라간다", async () => {
     const { db, store } = memory();
     const first = await mirrorAppInquiries(store, [q({}), q({ key: "old", date: "2026-12-01" }), q({ key: "x", status: "cancelled" })], NOW);

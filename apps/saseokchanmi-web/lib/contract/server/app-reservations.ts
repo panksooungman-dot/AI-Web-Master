@@ -38,9 +38,11 @@ export interface AppInquiry {
   note: string;
   status: ReservationStatus;
   submittedAt: string;
+  /** 앱에서 예약금 입금 확인 안내를 보냈다 */
+  deposit?: true;
 }
 
-type Value = { stringValue?: string; integerValue?: string; doubleValue?: number; timestampValue?: string };
+type Value = { stringValue?: string; integerValue?: string; doubleValue?: number; timestampValue?: string; mapValue?: { fields?: Record<string, { stringValue?: string }> } };
 type Doc = { name?: string; fields?: Record<string, Value>; createTime?: string };
 
 const text = (v: Value | undefined) => (typeof v?.stringValue === "string" ? v.stringValue.trim() : "");
@@ -65,6 +67,8 @@ export function toInquiry(doc: Doc): AppInquiry | null {
     note: note.slice(0, MAX_NOTE),
     status: code === "confirmed" || code === "visited" ? "confirmed" : code === "canceled" ? "cancelled" : "pending",
     submittedAt: f.submittedAt?.timestampValue ?? (text(f.submittedAt) || doc.createTime || ""),
+    // 앱은 손님 안내가 발송된 경우에만 "sent"로 남긴다.
+    ...(f.deposit?.mapValue?.fields?.status?.stringValue === "sent" ? { deposit: true as const } : {}),
   };
 }
 
@@ -137,7 +141,7 @@ export async function mirrorAppInquiries(store: ContractStore, inquiries: AppInq
     }
     if (!cur && (past || q.status === "cancelled")) continue;
 
-    const fields = { status: q.status, name: q.name, phone: q.phone, date: q.date, time: q.time, people: q.people, note: q.note };
+    const fields = { status: q.status, name: q.name, phone: q.phone, date: q.date, time: q.time, people: q.people, note: q.note, appDeposit: q.deposit };
     if (!cur) {
       const rec: Reservation = { id, source: "app", raw: "", ...fields, createdAt: q.submittedAt || now.toISOString(), updatedAt: now.toISOString() };
       try {

@@ -29,7 +29,8 @@ export function toNotice(m: SolapiMessage, env: Env): Omit<NoticeEntry, "name"> 
   const is = (id: string | undefined) => !!id?.trim() && template === id.trim();
   const owner = text.startsWith("[사색찬미] ");
   let kind: NoticeEntry["kind"];
-  if (is(env.SOLAPI_TPL_RESERVATION_CONFIRM) || (!owner && text.includes("예약이 확정되었습니다"))) kind = "confirm";
+  if (is(env.SOLAPI_TPL_RESERVATION_DEPOSIT) || (!owner && text.includes("예약금이 확인되었습니다"))) kind = "deposit";
+  else if (is(env.SOLAPI_TPL_RESERVATION_CONFIRM) || (!owner && text.includes("예약이 확정되었습니다"))) kind = "confirm";
   else if (is(env.SOLAPI_TPL_RESERVATION_REMIND) || (!owner && text.includes("내일 예약이 있습니다"))) kind = "remind";
   else if (!owner && text.includes("접수되었습니다") && text.includes("예약")) kind = "receipt";
   else if (text.includes("예약")) kind = owner ? "owner" : "other";

@@ -50,6 +50,10 @@ export interface Reservation extends ReservationFields {
   deposit?: ReservationDeposit;
   /** 같은 손님과 다시 통화한 기록 */
   followUps?: FollowUp[];
+  /** 앱에서 예약금 입금을 확인하고 안내를 보낸 앱 예약 */
+  appDeposit?: true;
+  /** 예약금 확인 안내를 보낸 때의 "날짜 시간 인원" */
+  depositSentKey?: string;
   /** 전날 안내를 보낸 방문 날짜 */
   remindSentFor?: string;
   createdAt: string;
@@ -338,6 +342,8 @@ export function normalizeReservation(v: unknown): Reservation | null {
     ...(Array.isArray(o.smsDone) && o.smsDone.length ? { smsDone: o.smsDone.filter((x): x is string => typeof x === "string").slice(-20) } : {}),
     ...(normalizeDeposit(o.deposit) ? { deposit: normalizeDeposit(o.deposit) } : {}),
     ...(normalizeFollowUps(o.followUps) ? { followUps: normalizeFollowUps(o.followUps) } : {}),
+    ...(o.appDeposit === true ? { appDeposit: true as const } : {}),
+    ...(typeof o.depositSentKey === "string" && o.depositSentKey ? { depositSentKey: o.depositSentKey.slice(0, 40) } : {}),
     ...(typeof o.remindSentFor === "string" && o.remindSentFor ? { remindSentFor: o.remindSentFor.slice(0, 10) } : {}),
     createdAt: typeof o.createdAt === "string" ? o.createdAt : "",
     updatedAt: typeof o.updatedAt === "string" ? o.updatedAt : "",

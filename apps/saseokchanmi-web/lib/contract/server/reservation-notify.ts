@@ -11,7 +11,7 @@ import type { ContractStore } from "./store";
  * 문구는 SOLAPI에서 승인받은 템플릿(앱과 같은 것)과 글자까지 같아야 한다. 알림톡이 닿지 않으면 같은 글을 문자로 보낸다.
  */
 
-const TEMPLATE_ENV: Record<NoticeKind, string> = { confirm: "SOLAPI_TPL_RESERVATION_CONFIRM", remind: "SOLAPI_TPL_RESERVATION_REMIND" };
+const TEMPLATE_ENV: Record<NoticeKind, string> = { confirm: "SOLAPI_TPL_RESERVATION_CONFIRM", remind: "SOLAPI_TPL_RESERVATION_REMIND", deposit: "SOLAPI_TPL_RESERVATION_DEPOSIT" };
 /** 한 번의 자동 발송에서 보내는 최대 건수(요금 폭주 방지) */
 const MAX_PER_RUN = 60;
 
@@ -58,6 +58,29 @@ export async function sendConfirmNotice(store: ContractStore, id: string, env: E
   const sent = await send("confirm", r, to, env, fetchFn);
   if (!sent.ok) return fail(502, `안내를 보내지 못했습니다. (${sent.error ?? "오류"}) 예약 상태는 바꾸지 않았습니다.`);
   await store.updateReservation({ ...r, status: "confirmed", confirmSentKey: noticeKey(r), updatedAt: now.toISOString() });
+  return { status: 200, body: { ok: true } };
+}
+
+/**
+ * 예약금 입금을 확인한 예약의 "예약금이 확인되었습니다" 안내. 접수된 경우에만 확정으로 바꾼다.
+ * 글에 확정 안내가 들어 있어 확정 안내도 보낸 것으로 친다. 같은 날짜·시간·인원으로는 한 번만 보낸다.
+ */
+export async function sendDepositNotice(store: ContractStore, id: string, env: Env = process.env, fetchFn: typeof fetch = fetch, now: Date = new Date()): Promise<ReservationResult> {
+  const r = await store.getReservation(id);
+  if (!r) return fail(404, "예약을 찾을 수 없습니다.");
+  if (r.source === "app") return fail(409, "앱 예약의 예약금 안내는 앱에서 보내 주세요.");
+  if (r.status === "cancelled") return fail(409, "취소된 예약에는 안내를 보낼 수 없습니다.");
+  if (!r.deposit?.paid) return fail(400, "입금 확인을 먼저 해 주세요.");
+  if (!r.date || !r.time || !r.people) return fail(400, "날짜, 시간, 인원이 모두 있어야 보낼 수 있습니다.");
+  if (r.date < kst(now.toISOString()).date) return fail(400, "방문 날짜가 지난 예약입니다.");
+  const to = isMobile(r.phone) ? mobileOf(r.phone) : null;
+  if (!to) return fail(400, "휴대전화 번호가 있어야 보낼 수 있습니다.");
+  if (r.depositSentKey === noticeKey(r)) return fail(409, "이 내용의 예약금 확인 안내는 이미 보냈습니다.");
+  const missing = noticeMissing("deposit", env);
+  if (missing.length) return fail(503, `입금 확인은 저장했습니다. 알림톡 설정이 비어 있어 안내는 보내지 않았습니다: ${missing.join(", ")}`);
+  const sent = await send("deposit", r, to, env, fetchFn);
+  if (!sent.ok) return fail(502, `입금 확인은 저장했습니다. 안내는 보내지 못했습니다. (${sent.error ?? "오류"})`);
+  await store.updateReservation({ ...r, status: "confirmed", confirmSentKey: noticeKey(r), depositSentKey: noticeKey(r), updatedAt: now.toISOString() });
   return { status: 200, body: { ok: true } };
 }
 

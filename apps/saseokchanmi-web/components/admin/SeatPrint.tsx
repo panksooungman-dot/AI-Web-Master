@@ -5,26 +5,20 @@ import { createPortal } from "react-dom";
 import { dowLabel, type Reservation } from "@/lib/contract/reservation";
 import { menuSum } from "@/lib/contract/reservation-deposit";
 import { seatLabel, SEATS, teamsAt, type Seat } from "@/lib/contract/seats";
+import { openPrint, printCss } from "./print";
 
-// 화면에서는 숨기고, 인쇄할 때는 이 종이만 남긴다.
-const CSS = `
-.seat-print { display: none; }
+const CSS = `${printCss("seats")}
 @media print {
-  @page { size: A4; margin: 10mm; }
-  body:has(> .seat-print) > :not(.seat-print) { display: none !important; }
-  .seat-print { display: block; color: #000; background: #fff; font-size: 11pt; }
-  .seat-print section + section { break-before: page; }
-  .seat-print table { width: 100%; border-collapse: collapse; margin: 3mm 0; }
-  .seat-print th, .seat-print td { border: 1px solid #000; padding: 1.5mm 2mm; text-align: left; vertical-align: top; }
-  .seat-print .grid-seats { display: grid; gap: 1.5mm; margin-bottom: 3mm; }
-  .seat-print .seat { border: 1px solid #999; min-height: 14mm; padding: 1mm; text-align: center; overflow: hidden; }
-  .seat-print .used { border: 2.5px solid #000; }
+  .print-seats section + section { break-before: page; }
+  .print-seats .grid-seats { display: grid; gap: 1.5mm; margin-bottom: 3mm; }
+  .print-seats .seat { border: 1px solid #999; min-height: 14mm; padding: 1mm; text-align: center; overflow: hidden; }
+  .print-seats .used { border: 2.5px solid #000; }
 }`;
 
 /** 그날 배치도를 시간마다 한 장씩 인쇄한다. request가 바뀔 때마다 인쇄 창을 연다. 전화번호는 넣지 않는다. */
 export default function SeatPrint({ items, request }: { items: Reservation[]; request: number }) {
   useEffect(() => {
-    window.print();
+    openPrint("seats");
   }, [request]);
 
   const live = items.filter((r) => r.status !== "cancelled" && r.time);
@@ -33,7 +27,7 @@ export default function SeatPrint({ items, request }: { items: Reservation[]; re
   const times = [...new Set(live.map((r) => r.time))].sort();
 
   return createPortal(
-    <div className="seat-print">
+    <div className="print-seats">
       <style>{CSS}</style>
       {times.map((time) => {
         const teams = teamsAt(live, time);

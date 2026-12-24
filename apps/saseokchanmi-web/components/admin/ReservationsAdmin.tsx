@@ -86,7 +86,7 @@ export function ReservationsAdmin() {
     const r = await adminApi<{ configured: boolean; added: number; updated: number; removed: number }>("/api/admin/reservations/sync-app", { method: "POST" });
     if (!r.ok) return setAppState({ tone: "error", text: r.error ?? "앱 예약을 가져오지 못했습니다." });
     if (!r.configured) return;
-    setAppState({ tone: "ok", text: "앱 예약을 함께 표시합니다. 앱 예약의 확정·취소는 앱 관리자에서 해 주세요." });
+    setAppState({ tone: "ok", text: "앱 예약을 함께 표시합니다. 여기서 확정·취소하면 앱에도 반영됩니다." });
     if (r.added || r.updated || r.removed) await load();
   }, [load]);
 
@@ -157,6 +157,25 @@ export function ReservationsAdmin() {
     await run(() => adminApi(`/api/admin/reservations/${r.id}`, { method: "DELETE" }), "예약을 삭제했습니다.");
   }
 
+  async function appAction(r: Reservation, action: "confirm" | "cancel") {
+    const who = `${when(r)} ${r.name || "이름 미확인"}${r.people ? ` ${r.people}명` : ""}`;
+    const ask =
+      action === "confirm"
+        ? `${who}\n\n확정하면 손님께 확정 안내(알림톡 또는 문자)가 바로 나갑니다. 되돌릴 수 없습니다.`
+        : `${who}\n\n취소할까요? 앱에도 취소로 표시됩니다. 손님께 메시지는 가지 않습니다.`;
+    if (!window.confirm(ask)) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    const res = await adminApi<{ already?: boolean; channel?: string | null }>(`/api/admin/reservations/${r.id}/app-action`, { method: "POST", body: { action } });
+    await load();
+    setBusy(false);
+    // 카드가 화면 아래쪽에 있어도 실패를 놓치지 않게 창으로 알린다.
+    if (!res.ok) return window.alert(res.error ?? "처리하지 못했습니다.");
+    if (action === "cancel") setNotice("앱 예약을 취소했습니다.");
+    else setNotice(res.already ? "이미 확정된 예약이라 안내를 다시 보내지 않았습니다." : `확정했고 손님께 ${res.channel === "sms" ? "문자" : "카카오톡"} 안내를 보냈습니다.`);
+  }
+
   const card = (r: Reservation, place: Place, row = false) => (
     <ReservationCard
       row={row}
@@ -175,6 +194,7 @@ export function ReservationsAdmin() {
       onConfirm={() => void setStatus(r, "confirmed", "예약을 확정했습니다.")}
       onCancel={() => void setStatus(r, "cancelled", "예약을 취소했습니다.")}
       onRemove={() => void remove(r)}
+      onApp={(action) => void appAction(r, action)}
     />
   );
 
@@ -509,6 +529,7 @@ function ReservationCard(props: {
   onConfirm: () => void;
   onCancel: () => void;
   onRemove: () => void;
+  onApp: (action: "confirm" | "cancel") => void;
   row: boolean;
 }) {
   const { r, today, busy, editing, row } = props;
@@ -517,8 +538,24 @@ function ReservationCard(props: {
   const tone = r.status === "confirmed" ? "ok" : r.status === "pending" ? "warn" : "neutral";
   const band = r.status === "confirmed" ? "bg-emerald-50" : r.status === "pending" ? "bg-amber-50" : "bg-secondary/40";
   const dayTag = r.date === today ? "오늘" : r.date && r.date === new Date(Date.parse(`${today}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10) ? "내일" : "";
+  const sendable = canConfirm && r.date >= today;
   const actions = r.source === "app" ? (
-    <p className={row ? "shrink-0 text-xs text-muted" : "mt-auto border-t border-secondary pt-3 text-xs text-muted"}>확정·취소는 앱 관리자에서</p>
+    <div className={row ? "flex shrink-0 flex-wrap items-center gap-x-4" : "mt-auto pt-3"}>
+      {r.status !== "confirmed" && sendable ? (
+        <button type="button" className={`${btnPrimary} ${row ? "!py-2" : "mb-2 w-full"}`} disabled={busy} onClick={() => props.onApp("confirm")}>
+          {r.status === "cancelled" ? "다시 확정하고 안내 보내기" : "확정하고 안내 보내기"}
+        </button>
+      ) : null}
+      {r.status === "pending" && !sendable ? <p className="mb-1 text-xs text-amber-700">{canConfirm ? "방문 날짜가 지났습니다." : "날짜·시간·인원이 빠져 있어 앱에서 확인해 주세요."}</p> : null}
+      <div className={`flex flex-wrap items-center gap-x-4 gap-y-1 ${row ? "" : "border-t border-secondary pt-2"}`}>
+        {r.status !== "cancelled" ? (
+          <button type="button" className={`${linkBtn} text-foreground`} disabled={busy} onClick={() => props.onApp("cancel")}>
+            {r.status === "pending" ? "문의 취소" : "예약 취소"}
+          </button>
+        ) : null}
+        <span className={`text-xs text-muted ${row ? "" : "ml-auto"}`}>수정·삭제는 앱에서</span>
+      </div>
+    </div>
   ) : editing ? (
         <div className="mt-3 space-y-3 rounded-lg bg-secondary/30 p-3">
           <ReservationForm fields={editing.fields} missing={[]} onChange={props.onEditChange} />

@@ -3,6 +3,7 @@ import { CONTACT } from "@/lib/site-config";
 import { kst } from "../clock-sheet";
 import { dowLabel, formatPhone, isHm, isRealDate, parseReservationText, MAX_NAME, MAX_NOTE, MAX_PEOPLE, MAX_RAW, type Reservation, type ReservationFields } from "../reservation";
 import { DEPOSIT_MIN_PEOPLE, MAX_QTY, MENU_PRICES, menuTotal, normalizeDeposit, type DepositMenu, type ReservationDeposit } from "../reservation-deposit";
+import { attachFollowUp, followUpTarget, openByPhone, sameNumberNote } from "../reservation-followup";
 import { newId } from "./service";
 import type { ContractStore } from "./store";
 
@@ -69,7 +70,7 @@ const unknownNote = (fileName: string) => `파일 이름에서 상대를 알 수
  */
 export async function logCall(store: ContractStore, a: Pick<CallAudio, "callerNumber" | "fileName">, now: Date = new Date()): Promise<{ status: number; body: Record<string, unknown> }> {
   const callKey = callKeyOf(a.fileName);
-  const dup = callKey ? (await store.listReservations()).find((r) => r.callKey === callKey) : undefined;
+  const dup = callKey ? (await store.listReservations()).find((r) => r.callKey === callKey || r.followUps?.some((f) => f.callKey === callKey)) : undefined;
   if (dup) return { status: 200, body: { ok: true, duplicate: true, id: dup.id } };
   const party = callParty(a);
   const extra = isRegular(party) ? "" : party.kind === "contact" ? "저장된 연락처" : party.kind === "unknown" ? unknownNote(a.fileName) : "";
@@ -197,7 +198,7 @@ export async function ingestCall(store: ContractStore, audio: CallAudio, deps: C
   const callKey = callKeyOf(audio.fileName);
   const all = await store.listReservations();
   const logged = callKey ? all.find((r) => r.callKey === callKey) : undefined;
-  const dup = all.find((r) => r.audioKey === audioKey) ?? (logged && (logged.audioKey || logged.status !== "pending") ? logged : undefined);
+  const dup = all.find((r) => r.audioKey === audioKey || r.followUps?.some((f) => f.audioKey === audioKey || (!!callKey && f.callKey === callKey))) ?? (logged && (logged.audioKey || logged.status !== "pending") ? logged : undefined);
   if (dup) return { status: 200, body: { ok: true, duplicate: true, id: dup.id } };
 
   const today = kst(now.toISOString()).date;
@@ -237,6 +238,19 @@ export async function ingestCall(store: ContractStore, audio: CallAudio, deps: C
   // 받아쓰는 동안 사장님이 고치거나 지웠을 수 있어 다시 읽는다.
   const current = logged ? await store.getReservation(logged.id) : null;
   if (logged && (!current || current.status !== "pending")) return { status: 200, body: { ok: true, duplicate: true, id: logged.id } };
+  // 이미 예약이 있는 손님이 다시 통화했으면 새로 만들지 않고 그 예약을 업데이트한다. 사장님이 손댄 통화 카드는 그대로 둔다.
+  const untouched = !current || current.updatedAt === current.createdAt;
+  const open = found && (found.isReservation || found.isInquiry) && untouched ? openByPhone((await store.listReservations()).filter((r) => r.id !== logged?.id), callerPhone(audio) || found.phone, today) : [];
+  const target = found ? followUpTarget(open, found.date) : null;
+  if (found && target) {
+    const values = { name: found.name, date: found.date, time: found.time, people: found.people, menu: found.menu ?? [], due: found.deposit ?? 0, summary: found.note };
+    const merged = { ...attachFollowUp(target, values, { id: newId(), at, audioKey, ...(callKey ? { callKey } : {}) }), updatedAt: at };
+    await store.updateReservation(merged);
+    if (logged) await store.deleteReservation(logged.id);
+    return { status: 200, body: { ok: true, id: merged.id, updated: true, transcribed: true } };
+  }
+  const other = open.find((r) => r.date);
+  if (other) fields.note = [sameNumberNote(other.date), fields.note].filter(Boolean).join(" · ");
   let rec: Reservation;
   if (current) {
     const edited = current.updatedAt !== current.createdAt;

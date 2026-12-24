@@ -1,6 +1,7 @@
 import { CONTACT } from "@/lib/site-config";
 import { kst } from "../clock-sheet";
 import { depositHint, depositUnpaid, MAX_QTY, MAX_WON, MENU_PRICES, menuTotal, normalizeDeposit, type DepositMenu } from "../reservation-deposit";
+import { resolveFollowUp } from "../reservation-followup";
 import { parseReservationText, validateReservationFields, MAX_RAW, type Reservation, type ReservationSource, type ReservationStatus } from "../reservation";
 import { callGroup, isOtherCall } from "../reservation-calendar";
 import { newId } from "./service";
@@ -89,6 +90,17 @@ export async function markSmsDone(store: ContractStore, id: string, input: unkno
   if (!cur) return { status: 404, body: { ok: false, error: "예약을 찾을 수 없습니다." } };
   const rest = (cur.smsDone ?? []).filter((x) => x !== noticeId);
   await store.updateReservation({ ...cur, smsDone: (b.done === false ? rest : [...rest, noticeId]).slice(-20) });
+  return { status: 200, body: { ok: true } };
+}
+
+/** 재통화 업데이트를 확인한다. apply면 다르게 말한 값으로 바꾼다. */
+export async function confirmFollowUp(store: ContractStore, id: string, input: unknown, now: Date = new Date()): Promise<ReservationResult> {
+  const b = typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
+  const cur = await store.getReservation(id);
+  if (!cur) return { status: 404, body: { ok: false, error: "예약을 찾을 수 없습니다." } };
+  const rec = typeof b.followUpId === "string" ? resolveFollowUp(cur, b.followUpId, b.apply === true) : null;
+  if (!rec) return { status: 400, body: { ok: false, error: "어떤 업데이트인지 알 수 없습니다." } };
+  await store.updateReservation({ ...rec, updatedAt: now.toISOString() });
   return { status: 200, body: { ok: true } };
 }
 

@@ -22,6 +22,8 @@ import { Badge, btnOutline, btnPrimary, FoldPanel, inputCls, Notice, Panel } fro
 import NaverProbePanel from "./NaverProbePanel";
 import DepositBox, { type DepositChange } from "./DepositBox";
 import { depositUnpaid, needsDeposit, type DepositHint } from "@/lib/contract/reservation-deposit";
+import { unseenFollowUps } from "@/lib/contract/reservation-followup";
+import FollowUpBox from "./FollowUpBox";
 
 type View = { today: string; items: Reservation[]; counts: { pending: number; today: number; tomorrow: number }; depositHints?: Record<string, DepositHint> };
 type Draft = { fields: ReservationFields; missing: MissingField[]; raw: string; source: "paste" | "manual" };
@@ -230,6 +232,7 @@ export function ReservationsAdmin() {
   const tomorrowWaiting = tomorrow.filter((r) => r.status === "pending").length;
 
   const unpaid = (view?.items ?? []).filter((r) => depositUnpaid(r) && (!r.date || r.date >= (view?.today ?? "")));
+  const updated = (view?.items ?? []).filter((r) => unseenFollowUps(r).length);
   const unpaidWarning = (r: Reservation) => (depositUnpaid(r) ? "\n\n※ 예약금 입금이 아직 확인되지 않았습니다." : "");
 
   const card = (r: Reservation, place: Place, row = false) => (
@@ -241,6 +244,7 @@ export function ReservationsAdmin() {
       nowLocal={nowLocal}
       notices={noticesFor(log?.items ?? [], r)}
       depositHint={view?.depositHints?.[r.id] ?? null}
+      onFollowUp={(followUpId, apply) => void run(() => adminApi(`/api/admin/reservations/${r.id}/followup`, { method: "POST", body: { followUpId, apply } }), apply ? "바뀐 내용을 반영했습니다." : "확인했습니다.")}
       onDeposit={(c) => void run(() => adminApi(`/api/admin/reservations/${r.id}/deposit`, { method: "POST", body: c }), "예약금 내용을 저장했습니다.")}
       busy={busy}
       editing={editing?.id === r.id && editing.place === place ? editing : null}
@@ -390,6 +394,12 @@ export function ReservationsAdmin() {
       </Panel>
       ) : null}
 
+      {updated.length ? (
+        <p className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-800">
+          <b>업데이트된 예약 {updated.length}건</b>
+          <span className="ml-2 text-xs text-foreground">{updated.map((r) => `${r.date ? when({ date: r.date, time: "" }) : "날짜 미확인"} ${r.name || "이름 미확인"}`).join(" · ")}</span>
+        </p>
+      ) : null}
       {unpaid.length ? (
         <p className="rounded-xl border border-red-200 bg-red-50/70 px-3 py-2.5 text-sm text-red-700">
           <b>예약금 미입금 {unpaid.length}건</b>
@@ -690,6 +700,7 @@ function ReservationCard(props: {
   onNotify: () => void;
   depositHint: DepositHint | null;
   onDeposit: (c: DepositChange) => void;
+  onFollowUp: (followUpId: string, apply: boolean) => void;
   row: boolean;
 }) {
   const { r, today, busy, editing, row } = props;
@@ -804,6 +815,9 @@ function ReservationCard(props: {
         </div>
       );
   const depositBox = needsDeposit(r) ? <DepositBox r={r} hint={props.depositHint} busy={busy} onSave={props.onDeposit} /> : null;
+  const isUpdated = unseenFollowUps(r).length > 0;
+  const updatedBadge = isUpdated ? <span className="rounded-full bg-blue-600 px-2 py-0.5 text-xs font-bold text-white">업데이트</span> : null;
+  const followUpBox = isUpdated ? <FollowUpBox r={r} busy={busy} onResolve={props.onFollowUp} /> : null;
   const rawText = showRaw && r.raw ? <pre className="mt-2 whitespace-pre-wrap break-words rounded-lg bg-secondary/30 p-3 text-xs leading-relaxed text-foreground">{r.raw}</pre> : null;
 
   if (row) {
@@ -828,10 +842,12 @@ function ReservationCard(props: {
               ) : null}
               {r.status !== "confirmed" ? <Badge tone={tone}>{STATUS_LABEL[r.status]}</Badge> : null}
               <ChannelBadge r={r} />
+              {updatedBadge}
               {callGroup(r) === "check" ? <Badge tone="warn">내용 확인 필요</Badge> : null}
               {remindLine}
             </div>
             {r.note ? <p className="mt-0.5 line-clamp-2 break-words text-xs leading-relaxed text-muted sm:line-clamp-none">{r.note}</p> : null}
+            {followUpBox}
             {depositBox}
           </div>
           {editing ? null : actions}
@@ -868,10 +884,12 @@ function ReservationCard(props: {
         {r.note ? <p className="mt-1 line-clamp-2 break-words text-xs leading-relaxed text-muted sm:line-clamp-none sm:text-sm">{r.note}</p> : null}
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
           <ChannelBadge r={r} />
+          {updatedBadge}
           {r.status !== "confirmed" ? <Badge tone={tone}>{STATUS_LABEL[r.status]}</Badge> : null}
           {callGroup(r) === "check" ? <Badge tone="warn">내용 확인 필요</Badge> : null}
           {remindLine}
         </div>
+        {followUpBox}
         {depositBox}
 
       {actions}

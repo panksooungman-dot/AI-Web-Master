@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createMemoryStore } from "@/lib/contract/server/backends";
+import { confirmFollowUp } from "@/lib/contract/server/reservations";
 import { callerPhone, callParty, ingestCall, logCall, MAX_AUDIO, type CallAudio } from "@/lib/contract/server/call-audio";
 
 const now = new Date("2026-12-22T06:30:00Z"); // 한국 15:30
@@ -83,6 +84,28 @@ describe("ingestCall", () => {
     expect(big.items[0].deposit).toEqual({ menu: [{ name: "제육 + 조기·가자미 정식", price: 20_000, qty: 30 }], estimate: 600_000, due: 100_000 });
     const small = await run({ send: api({ ...answer, menu: [{ name: "제육 + 조기·가자미 정식", qty: 12 }], deposit: 0 }) });
     expect(small.items[0].deposit).toBeUndefined();
+  });
+
+  it("예약이 있는 번호로 다시 통화하면 그 예약의 빈 칸을 채우고 다른 값은 남겨 둔다", async () => {
+    const { store } = await run({ send: api({ ...answer, people: 30, menu: [], deposit: 0 }) });
+    const again = api({ ...answer, date: "", time: "", people: 35, note: "메뉴 결정", menu: [{ name: "제육 + 조기·가자미 정식", qty: 35 }], deposit: 100_000 });
+    const res = await ingestCall(store, audio({ fileName: "통화 녹음 010-1234-5678_261222_170000.m4a" }, 500, 2), { env, fetch: again as unknown as typeof fetch, now });
+    expect(res.body).toMatchObject({ updated: true });
+    const [r, ...rest] = await store.listReservations();
+    expect(rest).toEqual([]);
+    expect(r).toMatchObject({ people: 30, deposit: { estimate: 700_000, due: 100_000 }, followUps: [{ filled: ["메뉴", "예약금"], changes: { people: 35 } }] });
+    expect((await confirmFollowUp(store, r.id, { followUpId: r.followUps![0].id, apply: true })).status).toBe(200);
+    expect(await store.getReservation(r.id)).toMatchObject({ people: 35, followUps: [{ seen: true }] });
+    // 같은 녹음이 다시 와도 두 번 붙이지 않는다
+    expect((await ingestCall(store, audio({ fileName: "통화 녹음 010-1234-5678_261222_170000.m4a" }, 500, 2), { env, fetch: again as unknown as typeof fetch, now })).body).toMatchObject({ duplicate: true });
+  });
+
+  it("같은 번호라도 다른 날짜를 말하면 새로 올리고 기존 예약이 있다고 적는다", async () => {
+    const { store } = await run();
+    await ingestCall(store, audio({ fileName: "통화 녹음 010-1234-5678_261222_180000.m4a" }, 500, 4), { env, fetch: api({ ...answer, date: "2027-01-05" }) as unknown as typeof fetch, now });
+    const items = await store.listReservations();
+    expect(items).toHaveLength(2);
+    expect(items.find((r) => r.date === "2027-01-05")?.note).toContain("같은 번호 예약 12/28(월) 있음");
   });
 
   it("너무 큰 파일은 보내지 않고, 빈 파일은 거절한다", async () => {

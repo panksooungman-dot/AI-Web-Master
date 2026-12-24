@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { adminApi } from "@/lib/contract/client/api";
+import { maskPhone, NOTICE_KIND_LABEL, NOTICE_STATE_LABEL, noticesFor, type NoticeEntry } from "@/lib/contract/notice-log";
 import { toKstLocal } from "@/lib/contract/clock-sheet";
 import {
   dowLabel, isMobile, noticeKey,
@@ -80,6 +81,16 @@ export function ReservationsAdmin() {
       setError("");
     } else setError(r.error);
   }, []);
+
+  // 알림 발송 기록(솔라피). 화면을 열 때와 처리한 뒤에 다시 읽고, 못 읽어도 예약 화면은 그대로 쓴다.
+  const [log, setLog] = useState<{ items: NoticeEntry[]; configured: boolean; error: string } | null>(null);
+  const loadLog = useCallback(async () => {
+    const r = await adminApi<{ configured: boolean; items: NoticeEntry[] }>("/api/admin/reservations/notices");
+    setLog(r.ok ? { items: r.items ?? [], configured: r.configured, error: "" } : { items: [], configured: true, error: r.error ?? "발송 기록을 읽지 못했습니다." });
+  }, []);
+  useEffect(() => {
+    if (view) queueMicrotask(() => void loadLog());
+  }, [view, loadLog]);
 
   const [appState, setAppState] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
 
@@ -211,6 +222,7 @@ export function ReservationsAdmin() {
       r={r}
       today={view?.today ?? ""}
       nowLocal={nowLocal}
+      notices={noticesFor(log?.items ?? [], r)}
       busy={busy}
       editing={editing?.id === r.id && editing.place === place ? editing : null}
       onEdit={() => {
@@ -453,6 +465,35 @@ export function ReservationsAdmin() {
         <p className="text-sm text-muted">불러오는 중입니다...</p>
       )}
 
+      <FoldPanel title="알림 발송 기록 (최근 7일)" defaultOpen={false}>
+        <div className="space-y-2">
+          <button type="button" className={btnOutline} onClick={() => void loadLog()}>
+            새로고침
+          </button>
+          {log?.error ? <p className="text-sm font-semibold text-red-700">{log.error}</p> : null}
+          {log && !log.configured ? <p className="text-sm text-muted">서버에 솔라피 키가 설정되어 있지 않습니다.</p> : null}
+          {log && log.configured && !log.error && !log.items.length ? <p className="text-sm text-muted">보낸 예약 알림이 없습니다.</p> : null}
+          <ul className="divide-y divide-secondary">
+            {(log?.items ?? []).slice(0, 50).map((e) => (
+              <li key={e.id} className="py-2 text-sm">
+                <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <Badge tone={e.state === "ok" ? "ok" : "warn"}>{NOTICE_STATE_LABEL[e.state]}</Badge>
+                  <b className="text-foreground">{NOTICE_KIND_LABEL[e.kind]}</b>
+                  <span className="tabular-nums text-muted">
+                    {e.at ? toKstLocal(e.at).slice(5).replace("T", " ") : ""} · {e.channel}
+                  </span>
+                </p>
+                <p className="mt-0.5 tabular-nums text-muted">
+                  {e.name ? `${e.name} ` : ""}
+                  {maskPhone(e.phone)}
+                </p>
+                {e.reason ? <p className="mt-0.5 break-words text-xs text-red-700">{e.reason}</p> : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </FoldPanel>
+
       <FoldPanel title="폰 자동 연결 설정" defaultOpen={false}>
         <h3 className="mb-2 text-sm font-bold text-foreground">통화 녹음 자동 정리</h3>
         <div className="space-y-3 text-sm leading-relaxed text-foreground">
@@ -581,6 +622,7 @@ function ReservationCard(props: {
   r: Reservation;
   today: string;
   nowLocal: string;
+  notices: NoticeEntry[];
   busy: boolean;
   editing: { id: string; fields: ReservationFields } | null;
   onEdit: () => void;
@@ -606,7 +648,18 @@ function ReservationCard(props: {
   const canNotify = r.source !== "app" && r.status !== "cancelled" && sendable && isMobile(r.phone) && !confirmSent;
   const sentText = confirmSent ? "확정 안내 보냄" : "";
   const remind = props.nowLocal ? remindInfo(r, props.nowLocal) : null;
-  const remindLine = remind ? <p className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold ${remindStyle[remind.tone]}`}>{remind.text}</p> : null;
+  const sent = props.notices.map((n) => (
+    <p key={n.id} className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold ${remindStyle[n.state === "ok" ? "ready" : n.state === "fail" ? "need" : "info"]}`}>
+      {NOTICE_KIND_LABEL[n.kind]} {NOTICE_STATE_LABEL[n.state]}
+    </p>
+  ));
+  const remindLine =
+    remind || sent.length ? (
+      <>
+        {remind ? <p className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold ${remindStyle[remind.tone]}`}>{remind.text}</p> : null}
+        {sent}
+      </>
+    ) : null;
   const actions = r.source === "app" ? (
     <div className={row ? "flex shrink-0 flex-wrap items-center gap-x-4" : "mt-auto pt-3"}>
       {r.status === "pending" && sendable ? (
@@ -708,7 +761,7 @@ function ReservationCard(props: {
               {callGroup(r) === "check" ? <Badge tone="warn">내용 확인 필요</Badge> : null}
             </p>
             {r.note ? <p className="mt-0.5 break-words text-xs leading-relaxed text-muted">{r.note}</p> : null}
-            {remindLine ? <div className="mt-1.5 flex">{remindLine}</div> : null}
+            {remindLine ? <div className="mt-1.5 flex flex-wrap gap-1.5">{remindLine}</div> : null}
           </div>
           {editing ? null : actions}
         </div>
@@ -747,7 +800,7 @@ function ReservationCard(props: {
           {r.status !== "confirmed" ? <Badge tone={tone}>{STATUS_LABEL[r.status]}</Badge> : null}
           {callGroup(r) === "check" ? <Badge tone="warn">내용 확인 필요</Badge> : null}
         </p>
-        {remindLine ? <div className="mt-2 flex">{remindLine}</div> : null}
+        {remindLine ? <div className="mt-2 flex flex-wrap gap-1.5">{remindLine}</div> : null}
 
       {actions}
       {rawText}

@@ -1,0 +1,65 @@
+"use client";
+
+import { useState, type ReactNode } from "react";
+import type { Reservation } from "@/lib/contract/reservation";
+import { channelOf } from "@/lib/contract/reservation-calendar";
+import { depositDue, depositUnpaid, menuSum, needsDeposit, won } from "@/lib/contract/reservation-deposit";
+import { unseenFollowUps } from "@/lib/contract/reservation-followup";
+import { channelStyle } from "./ReservationCalendar";
+
+/** 달력에서 고른 날: 팀 수·인원·미입금·메뉴 합계와 한 팀 한 줄. 줄을 누르면 카드가 펼쳐진다. */
+export default function CalendarDayList({ items, renderCard }: { items: Reservation[]; renderCard: (r: Reservation) => ReactNode }) {
+  const [openId, setOpenId] = useState("");
+  const people = items.reduce((n, r) => n + r.people, 0);
+  const pending = items.filter((r) => r.status === "pending").length;
+  const unpaid = items.filter(depositUnpaid).length;
+  const menu = menuSum(items);
+
+  return (
+    <>
+      <p className="text-sm text-foreground">
+        <b>
+          {items.length}팀 · {people}명
+        </b>
+        {pending ? <span className="text-amber-700"> · 확인 대기 {pending}팀 포함</span> : null}
+        {unpaid ? <b className="text-red-700"> · 예약금 미입금 {unpaid}팀</b> : null}
+      </p>
+      {menu.length ? (
+        <p className="mt-1 text-xs leading-relaxed text-muted">정해진 메뉴: {menu.map((m) => `${m.name} ${m.qty}인분`).join(" · ")}</p>
+      ) : null}
+      <ul className="mt-2 space-y-1.5">
+        {items.map((r) => {
+          const open = openId === r.id;
+          const due = depositDue(r.deposit);
+          return (
+            <li key={r.id}>
+              <button
+                type="button"
+                aria-expanded={open}
+                className={`flex w-full items-center gap-2 rounded-lg border border-secondary px-3 py-2.5 text-left hover:bg-primary/5 ${channelStyle[channelOf(r)].stripe} ${open ? "bg-primary/5" : "bg-white"}`}
+                onClick={() => setOpenId(open ? "" : r.id)}
+              >
+                <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1">
+                  <span className="text-base font-bold tabular-nums text-foreground">{r.time || "--:--"}</span>
+                  <span className="min-w-10 text-base font-bold tabular-nums text-foreground">{r.people ? `${r.people}명` : "?명"}</span>
+                  <span className="min-w-24 flex-1 break-words text-sm font-semibold text-foreground">{r.name || "이름 미확인"}</span>
+                  {r.status === "pending" ? <span className="text-xs font-semibold text-amber-700">확인 대기</span> : null}
+                  {unseenFollowUps(r).length ? <span className="rounded-full bg-blue-600 px-2 py-0.5 text-xs font-bold text-white">업데이트</span> : null}
+                  {depositUnpaid(r) ? (
+                    <span className="text-xs font-bold text-red-700">미입금{due ? ` ${won(due)}` : ""}</span>
+                  ) : needsDeposit(r) && r.deposit?.paid ? (
+                    <span className="text-xs font-semibold text-emerald-700">입금 완료</span>
+                  ) : null}
+                </span>
+                <span aria-hidden className="shrink-0 text-muted">
+                  {open ? "▴" : "▾"}
+                </span>
+              </button>
+              {open ? <ul className="mt-1.5">{renderCard(r)}</ul> : null}
+            </li>
+          );
+        })}
+      </ul>
+    </>
+  );
+}

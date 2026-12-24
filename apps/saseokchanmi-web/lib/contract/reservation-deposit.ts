@@ -27,6 +27,14 @@ export const MENU_PRICES: { name: string; price: number; extra: boolean }[] = [S
 
 export const menuTotal = (menu: { price: number; qty: number }[]): number => menu.reduce((sum, m) => sum + m.price * m.qty, 0);
 
+/** 여러 예약의 메뉴별 인분 합계. 메뉴판 순서. */
+export function menuSum(items: Reservation[]): { name: string; qty: number }[] {
+  const qty = new Map<string, number>();
+  for (const r of items) for (const m of r.deposit?.menu ?? []) qty.set(m.name, (qty.get(m.name) ?? 0) + m.qty);
+  const order = (name: string) => (MENU_PRICES.findIndex((m) => m.name === name) + 1 || MENU_PRICES.length + 1);
+  return [...qty].map(([name, n]) => ({ name, qty: n })).sort((a, b) => order(a.name) - order(b.name));
+}
+
 export interface ReservationDeposit {
   /** 고른 메뉴. 있으면 estimate는 이 합계다. */
   menu?: DepositMenu[];

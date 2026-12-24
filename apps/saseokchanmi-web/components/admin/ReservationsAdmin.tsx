@@ -254,6 +254,8 @@ export function ReservationsAdmin() {
   }
   const unpaidWarning = (r: Reservation) => (depositUnpaid(r) ? "\n\n※ 예약금 입금이 아직 확인되지 않았습니다." : "");
 
+  const saveSeats = (r: Reservation, seats: string[]) => run(() => adminApi(`/api/admin/reservations/${r.id}/seats`, { method: "POST", body: { seats } }), "자리를 저장했습니다.");
+
   const card = (r: Reservation, place: Place, row = false) => (
     <ReservationCard
       row={row}
@@ -265,7 +267,7 @@ export function ReservationsAdmin() {
       depositHint={view?.depositHints?.[r.id] ?? null}
       onFollowUp={(followUpId, apply) => void run(() => adminApi(`/api/admin/reservations/${r.id}/followup`, { method: "POST", body: { followUpId, apply } }), apply ? "바뀐 내용을 반영했습니다." : "확인했습니다.")}
       allItems={view?.items ?? []}
-      onSeats={(seats) => run(() => adminApi(`/api/admin/reservations/${r.id}/seats`, { method: "POST", body: { seats } }), "자리를 저장했습니다.")}
+      onSeats={(seats) => saveSeats(r, seats)}
       onDeposit={(c) => void saveDeposit(r, c)}
       onDepositNotice={canDepositNotice(r) && r.deposit?.paid ? () => void sendDepositNotice(r) : null}
       busy={busy}
@@ -509,7 +511,7 @@ export function ReservationsAdmin() {
           </div>
 
           {tab === "calendar" ? (
-            <ReservationCalendar items={view.items.filter((r) => channel === "all" || channelOf(r) === channel)} allItems={view.items} today={view.today} renderCard={(r) => card(r, "calendar")} />
+            <ReservationCalendar items={view.items.filter((r) => channel === "all" || channelOf(r) === channel)} allItems={view.items} busy={busy} onSeats={saveSeats} today={view.today} renderCard={(r) => card(r, "calendar")} />
           ) : found.length ? (
             <ul className={layout === "list" ? "space-y-2" : cardGrid}>{found.map((r) => card(r, "list", layout === "list"))}</ul>
           ) : (

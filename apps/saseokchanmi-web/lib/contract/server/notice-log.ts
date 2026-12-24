@@ -50,26 +50,40 @@ export function toNotice(m: SolapiMessage, env: Env): Omit<NoticeEntry, "name"> 
   };
 }
 
+/** 솔라피가 알려 준 거절 이유. 화면에 보여 줄 수 있게 짧게 자른다. */
+async function solapiReason(res: Response): Promise<string> {
+  const e = (await res.json().catch(() => null)) as { errorCode?: unknown; errorMessage?: unknown } | null;
+  return [e?.errorCode, e?.errorMessage].filter((x) => typeof x === "string" && x).join(": ").slice(0, 160);
+}
+
 export async function noticeLog(store: ContractStore, env: Env = process.env, fetchFn: typeof fetch = fetch, now: Date = new Date()): Promise<ReservationResult> {
   if (!env.SOLAPI_API_KEY?.trim() || !env.SOLAPI_API_SECRET?.trim()) return { status: 200, body: { ok: true, configured: false, items: [] } };
-  const startDate = new Date(now.getTime() - DAYS_BACK * 86_400_000).toISOString();
+  // 솔라피에는 조건 없이 최근 것부터 달라고 하고, 기간은 여기서 거른다(날짜 조건을 붙인 조회가 거절된 적이 있다).
+  const since = now.getTime() - DAYS_BACK * 86_400_000;
   const messages: SolapiMessage[] = [];
   let startKey = "";
   try {
     for (let page = 0; page < MAX_PAGES; page++) {
-      const query = new URLSearchParams({ limit: String(PAGE_SIZE), dateType: "CREATED", startDate, endDate: now.toISOString(), ...(startKey ? { startKey } : {}) });
+      const query = new URLSearchParams({ limit: String(PAGE_SIZE), ...(startKey ? { startKey } : {}) });
       const res = await fetchFn(`https://api.solapi.com/messages/v4/list?${query}`, {
         headers: { authorization: solapiAuthHeader(env.SOLAPI_API_KEY, env.SOLAPI_API_SECRET) },
         signal: AbortSignal.timeout(10_000),
       });
-      if (res.status === 401 || res.status === 403) return { status: 502, body: { ok: false, error: "솔라피 키에 발송 내역 조회 권한이 없습니다." } };
-      if (!res.ok) return { status: 502, body: { ok: false, error: `솔라피 발송 내역을 읽지 못했습니다. (${res.status})` } };
+      if (!res.ok) {
+        const reason = await solapiReason(res);
+        console.error("[notice-log]", res.status, reason);
+        const head = res.status === 401 || res.status === 403 ? "솔라피 키에 발송 내역 조회 권한이 없습니다." : "솔라피 발송 내역을 읽지 못했습니다.";
+        return { status: 502, body: { ok: false, error: `${head} (${res.status}${reason ? ` ${reason}` : ""})` } };
+      }
       const data = (await res.json()) as { messageList?: Record<string, SolapiMessage>; nextKey?: string | null };
-      messages.push(...Object.values(data.messageList ?? {}));
-      if (!data.nextKey) break;
+      const found = Object.values(data.messageList ?? {});
+      messages.push(...found.filter((m) => !(Date.parse(m.dateCreated ?? "") < since)));
+      // 기간보다 오래된 것이 나오면 더 넘길 필요가 없다.
+      if (!data.nextKey || found.some((m) => Date.parse(m.dateCreated ?? "") < since)) break;
       startKey = data.nextKey;
     }
-  } catch {
+  } catch (e) {
+    console.error("[notice-log]", e instanceof Error ? e.name : "unknown");
     return { status: 502, body: { ok: false, error: "솔라피에 연결하지 못했습니다." } };
   }
   const names = new Map((await store.listReservations()).filter((r) => r.phone && r.name).map((r) => [r.phone.replace(/\D/g, ""), r.name]));

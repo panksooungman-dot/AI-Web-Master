@@ -28,4 +28,14 @@ describe("알림 발송 기록", () => {
     expect((await noticeLog(createMemoryStore(), {}, send as unknown as typeof fetch, now)).body.configured).toBe(false);
     expect(send).not.toHaveBeenCalled();
   });
+  it("날짜 조건 없이 조회해 7일 지난 것은 거르고, 거절 이유를 보여 준다", async () => {
+    const old = { messageId: "o", type: "ATA", to: "01012345678", statusCode: "4000", dateCreated: "2026-12-01T00:00:00Z", text: "예약 안내" };
+    const send = reply(200, { messageList: { ...messageList, o: old }, nextKey: "next" });
+    const r = await noticeLog(createMemoryStore(), env, send, now);
+    expect((r.body.items as NoticeEntry[]).map((x) => x.id)).toEqual(["b", "a"]);
+    expect(vi.mocked(send).mock.calls).toHaveLength(1);
+    expect(String(vi.mocked(send).mock.calls[0][0])).toBe("https://api.solapi.com/messages/v4/list?limit=200");
+    const bad = await noticeLog(createMemoryStore(), env, reply(400, { errorCode: "ValidationError", errorMessage: "startDate 형식 오류" }), now);
+    expect(bad.body.error).toContain("400 ValidationError: startDate 형식 오류");
+  });
 });

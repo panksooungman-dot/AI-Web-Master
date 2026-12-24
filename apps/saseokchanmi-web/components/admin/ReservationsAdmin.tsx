@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { adminApi } from "@/lib/contract/client/api";
 import { maskPhone, NOTICE_KIND_LABEL, NOTICE_STATE_LABEL, noticesFor, type NoticeEntry } from "@/lib/contract/notice-log";
+import { noticeText, smsKind } from "@/lib/contract/notice-text";
 import { toKstLocal } from "@/lib/contract/clock-sheet";
 import {
   dowLabel, isMobile, noticeKey,
@@ -202,6 +203,19 @@ export function ReservationsAdmin() {
     setNotice("확정했고 손님께 안내 발송을 접수했습니다.");
   }
 
+  async function sendSms(r: Reservation) {
+    const text = noticeText(smsKind(r.date, view?.today ?? ""), r);
+    if (!window.confirm(`${r.phone} 번호로 아래 문자를 보냅니다. 되돌릴 수 없습니다.\n\n${text}`)) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    const res = await adminApi(`/api/admin/reservations/${r.id}/sms`, { method: "POST" });
+    await load();
+    setBusy(false);
+    if (!res.ok) return window.alert(res.error ?? "보내지 못했습니다.");
+    setNotice("문자 발송을 접수했습니다. 잠시 뒤 '알림 발송 기록'에서 도착했는지 확인해 주세요.");
+  }
+
   async function removeEtc(ids: string[]) {
     if (!window.confirm(`기타 통화 ${ids.length}건을 모두 삭제할까요? 되돌릴 수 없습니다.\n\n저장해 둔 손님의 통화가 섞여 있을 수 있으니 먼저 펼쳐 확인해 주세요.`)) return;
     await run(() => adminApi("/api/admin/reservations/delete-etc", { method: "POST", body: { ids } }), `기타 통화 ${ids.length}건을 삭제했습니다.`);
@@ -237,6 +251,7 @@ export function ReservationsAdmin() {
       onRemove={() => void remove(r)}
       onApp={(action) => void appAction(r, action)}
       onNotify={() => void notify(r)}
+      onSms={() => void sendSms(r)}
     />
   );
 
@@ -488,6 +503,14 @@ export function ReservationsAdmin() {
                   {maskPhone(e.phone)}
                 </p>
                 {e.reason ? <p className="mt-0.5 break-words text-xs text-red-700">{e.reason}</p> : null}
+                {e.state === "fail" && /^01\d{8,9}$/.test(e.phone) ? (
+                  <p className="mt-1 text-xs text-muted">
+                    <a href={`tel:${e.phone}`} className="font-semibold text-primary underline underline-offset-2">
+                      전화하기
+                    </a>
+                    {" · 확정한 예약이면 카드에서 문자로 다시 보낼 수 있습니다."}
+                  </p>
+                ) : null}
               </li>
             ))}
           </ul>
@@ -634,6 +657,7 @@ function ReservationCard(props: {
   onRemove: () => void;
   onApp: (action: "confirm" | "cancel") => void;
   onNotify: () => void;
+  onSms: () => void;
   row: boolean;
 }) {
   const { r, today, busy, editing, row } = props;
@@ -660,6 +684,13 @@ function ReservationCard(props: {
         {sent}
       </>
     ) : null;
+  // 확정한 예약에는 문자로도 보낼 수 있다. 알림톡이 실패한 적이 있으면 눈에 띄게 둔다.
+  const smsButton =
+    r.status === "confirmed" && sendable && isMobile(r.phone) ? (
+      <button type="button" className={props.notices.some((n) => n.state === "fail") ? `${btnOutline} !border-red-300 !py-2 !text-red-700` : `${linkBtn} text-primary`} disabled={busy} onClick={props.onSms}>
+        {props.notices.some((n) => n.state === "fail") ? "문자로 다시 보내기" : "문자로 안내 보내기"}
+      </button>
+    ) : null;
   const actions = r.source === "app" ? (
     <div className={row ? "flex shrink-0 flex-wrap items-center gap-x-4" : "mt-auto pt-3"}>
       {r.status === "pending" && sendable ? (
@@ -674,6 +705,7 @@ function ReservationCard(props: {
             {r.status === "pending" ? "문의 취소" : "예약 취소"}
           </button>
         ) : null}
+        {smsButton}
         <span className={`text-xs text-muted ${row ? "" : "ml-auto"}`}>수정·삭제는 앱에서</span>
       </div>
     </div>
@@ -707,6 +739,7 @@ function ReservationCard(props: {
                 확정 안내 보내기
               </button>
             ) : null}
+            {smsButton}
             {sentText ? <span className="text-xs text-muted">{sentText}</span> : null}
             {r.status === "cancelled" && canConfirm ? (
               <button type="button" className={`${linkBtn} text-primary`} disabled={busy} onClick={props.onConfirm}>

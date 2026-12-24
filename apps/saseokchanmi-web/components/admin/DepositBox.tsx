@@ -47,8 +47,9 @@ export default function DepositBox({ r, hint, busy, onSave }: { r: Reservation; 
         <b className={paid ? "text-emerald-800" : "text-red-700"}>
           {paid ? `예약금 ${won(paid.amount)} 입금 완료 (${toKstLocal(paid.at).slice(5, 10).replace("-", "/")})` : `예약금 미입금${depositDue(d) ? ` · ${won(depositDue(d))}` : ""}`}
         </b>
+        {paid ? <span className="text-muted">{!d?.estimate ? "잔액: 메뉴가 정해지면 총액 입력" : d.estimate > paid.amount ? `예상 잔액 ${won(d.estimate - paid.amount)}` : null}</span> : null}
         <button type="button" aria-expanded={open} className="ml-auto py-1 font-semibold text-primary underline underline-offset-2" onClick={toggle}>
-          {open ? "접기" : paid ? "수정" : "입력"}
+          {open ? "접기" : paid ? "예약금 수정" : "입력"}
         </button>
       </div>
       {!paid && hint ? (
@@ -61,7 +62,7 @@ export default function DepositBox({ r, hint, busy, onSave }: { r: Reservation; 
       ) : null}
       {open ? (
         <div className="mt-2 space-y-2">
-          {money("예상 총액(원)", estimate, setEstimate, "예: 900,000")}
+          {money("예상 총액(원) — 메뉴가 정해지면 입력", estimate, setEstimate, "예: 900,000")}
           {money("예약금(원) — 비우면 총액의 10%", due, setDue, planned ? comma(String(planned)) : "")}
           {money("받은 금액(원)", received, setReceived, planned ? comma(String(planned)) : "")}
           <div className="flex flex-wrap gap-2">

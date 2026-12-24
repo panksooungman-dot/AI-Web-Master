@@ -137,3 +137,18 @@ export function recommendSeats(people: number, taken: ReadonlySet<string> | Read
   if (seatCapacity(hall) >= people) return fill(hall, people);
   return fill([...rooms, ...hall], people);
 }
+
+export const TOTAL_SEATS = seatCapacity(SEATS.map((s) => s.id));
+/** 남는 자리가 이 이하이면 만석으로 본다. */
+export const FULL_LEFT = 8;
+
+/**
+ * 그날 만석이 되는 시간. 자리를 정하지 않은 팀도 인원만큼 센다.
+ * left가 음수면 그만큼 자리가 모자란다.
+ */
+export function fullTimes(items: Reservation[]): { time: string; left: number }[] {
+  const times = [...new Set(items.filter((r) => r.status !== "cancelled" && r.time).map((r) => r.time))].sort();
+  return times
+    .map((time) => ({ time, left: TOTAL_SEATS - teamsAt(items, time).reduce((n, r) => n + Math.max(r.people, seatCapacity(r.seats ?? [])), 0) }))
+    .filter((t) => t.left <= FULL_LEFT);
+}

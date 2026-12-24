@@ -5,7 +5,7 @@ import type { Reservation } from "@/lib/contract/reservation";
 import { channelOf } from "@/lib/contract/reservation-calendar";
 import { depositDue, depositUnpaid, menuSum, needsDeposit, won } from "@/lib/contract/reservation-deposit";
 import { unseenFollowUps } from "@/lib/contract/reservation-followup";
-import { seatLabel } from "@/lib/contract/seats";
+import { fullTimes, seatLabel } from "@/lib/contract/seats";
 import { channelStyle } from "./ReservationCalendar";
 import SeatMap from "./SeatMap";
 import { btnOutline } from "./ui";
@@ -30,6 +30,11 @@ export default function CalendarDayList({ items, seatItems, renderCard }: { item
         {unpaid ? <b className="text-red-700"> · 예약금 미입금 {unpaid}팀</b> : null}
         {unseated ? <span className="text-muted"> · 자리 미정 {unseated}팀</span> : null}
       </p>
+      {fullTimes(seatItems).map((f) => (
+        <p key={f.time} className="mt-1.5 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-sm font-semibold text-red-800">
+          {f.time} 만석 · {f.left < 0 ? `자리 ${-f.left}석 모자람` : `남는 자리 ${f.left}석`}. 일반 손님을 받기 어렵습니다.
+        </p>
+      ))}
       {menu.length ? (
         <p className="mt-1 text-xs leading-relaxed text-muted">정해진 메뉴: {menu.map((m) => `${m.name} ${m.qty}인분`).join(" · ")}</p>
       ) : null}

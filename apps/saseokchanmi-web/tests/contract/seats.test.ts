@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { normalizeReservation, type Reservation } from "@/lib/contract/reservation";
-import { recommendSeats, seatCapacity, seatLabel, SEATS, teamsAt } from "@/lib/contract/seats";
+import { fullTimes, recommendSeats, seatCapacity, seatLabel, SEATS, teamsAt } from "@/lib/contract/seats";
 import { createMemoryStore } from "@/lib/contract/server/backends";
 import { setReservationSeats } from "@/lib/contract/server/reservations";
 
@@ -34,6 +34,13 @@ describe("자리 배정", () => {
     expect(seatCapacity(recommendSeats(130, new Set()))).toBeGreaterThanOrEqual(130);
     expect(rec(4, SEATS.map((s) => s.id))).toBe("");
     expect(rec(0)).toBe("");
+  });
+
+  it("만석: 남는 자리 8석 이하인 시간. 자리 미정 팀도 인원으로 센다", () => {
+    expect(fullTimes([res("a", "12:00", { people: 125 })])).toEqual([]);
+    expect(fullTimes([res("a", "12:00", { people: 126 })])).toEqual([{ time: "12:00", left: 8 }]);
+    expect(fullTimes([res("a", "12:00", { people: 100 }), res("b", "13:00", { people: 40 })])).toEqual([{ time: "13:00", left: -6 }]);
+    expect(fullTimes([res("a", "12:00", { people: 100 }), res("b", "14:00", { people: 100 })])).toEqual([]);
   });
 
   it("두 시간 안에 겹치는 자리는 막고, 그 뒤 시간과 취소 예약 자리는 다시 쓴다", async () => {

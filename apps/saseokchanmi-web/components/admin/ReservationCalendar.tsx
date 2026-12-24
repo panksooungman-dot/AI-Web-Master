@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { compareReservations } from "@/lib/contract/reservation";
 import { buildReservationMonth, channelOf, CHANNEL_LABEL, shiftMonth, type ReservationChannel, type ReservationDay } from "@/lib/contract/reservation-calendar";
 import { dowLabel, type Reservation } from "@/lib/contract/reservation";
+import { fullTimes } from "@/lib/contract/seats";
 import CalendarDayList from "./CalendarDayList";
 import { btnOutline, Panel } from "./ui";
 
@@ -11,8 +12,8 @@ const DOW = ["월", "화", "수", "목", "금", "토", "일"];
 const dowTone = (i: number) => (i === 6 ? "text-red-600" : i === 5 ? "text-blue-700" : "text-muted");
 const dayLabel = (date: string) => `${Number(date.slice(5, 7))}월 ${Number(date.slice(8))}일(${dowLabel(date)})`;
 
-function ariaLabel(d: ReservationDay) {
-  const parts = [dayLabel(d.date), d.confirmed ? `확정 ${d.confirmed}건 ${d.people}명` : "", d.pending ? `확인 대기 ${d.pending}건` : ""];
+function ariaLabel(d: ReservationDay, full: boolean) {
+  const parts = [dayLabel(d.date), full ? "만석" : "", d.confirmed ? `확정 ${d.confirmed}건 ${d.people}명` : "", d.pending ? `확인 대기 ${d.pending}건` : ""];
   return parts.filter(Boolean).join(", ") + (d.items.length ? "" : ", 예약 없음");
 }
 
@@ -33,6 +34,8 @@ export function ReservationCalendar({ items, allItems, today, renderCard }: { it
   // 서버는 지난 예약을 60일 전 것까지만 보내므로 그보다 앞 달로는 넘기지 않는다.
   const [firstMonth] = useState(() => new Date(Date.parse(`${today}T00:00:00Z`) - 60 * 86_400_000).toISOString().slice(0, 7));
   const calendar = buildReservationMonth(month, items);
+  // 만석은 화면에서 거른 것과 상관없이 모든 예약으로 센다.
+  const isFull = (date: string) => fullTimes(allItems.filter((r) => r.date === date)).length > 0;
   const day = calendar.weeks.flat().find((d) => d?.date === picked) ?? null;
 
   function go(next: string) {
@@ -76,17 +79,18 @@ export function ReservationCalendar({ items, allItems, today, renderCard }: { it
               key={d.date}
               type="button"
               aria-pressed={d.date === picked}
-              aria-label={ariaLabel(d)}
+              aria-label={ariaLabel(d, isFull(d.date))}
               onClick={() => setPicked(d.date)}
               className={`flex min-h-16 min-w-0 flex-col items-stretch rounded-lg border p-1 text-left transition-colors hover:bg-primary/5 sm:min-h-24 sm:p-2 ${
                 d.date === picked ? "border-primary ring-2 ring-primary" : d.date === today ? "border-primary" : "border-secondary"
               } ${d.date === today ? "bg-primary/5" : "bg-white"} ${d.date < today ? "opacity-60" : ""}`}
             >
               <span className={`text-xs font-bold tabular-nums sm:text-sm ${d.date === today ? "text-primary" : d.dow === 6 ? "text-red-600" : d.dow === 5 ? "text-blue-700" : "text-foreground"}`}>{d.day}</span>
+              {isFull(d.date) ? <span className="mt-0.5 self-start whitespace-nowrap rounded bg-red-600 px-1 text-[11px] font-bold text-white">만석</span> : null}
               {d.items.length ? (
                 <>
                   <span className="mt-0.5 block text-[11px] leading-snug tabular-nums sm:hidden">
-                    {d.confirmed ? <span className="block font-semibold text-foreground">{d.people}명</span> : null}
+                    {d.confirmed ? <span className="block whitespace-nowrap font-semibold tracking-tighter text-foreground">{d.people}명</span> : null}
                     {d.confirmed ? <span className="block text-muted">{d.confirmed}건</span> : null}
                     {d.pending ? <span className="block whitespace-nowrap tracking-tighter text-amber-700">대기{d.pending}</span> : null}
                   </span>

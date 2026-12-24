@@ -4,44 +4,67 @@ import { useState } from "react";
 import type { Reservation } from "@/lib/contract/reservation";
 import { channelOf, CHANNEL_LABEL } from "@/lib/contract/reservation-calendar";
 import { depositDue, depositUnpaid, menuSum, needsDeposit, won } from "@/lib/contract/reservation-deposit";
-import { seatCapacity, seatLabel, SEATS, teamsAt, type Seat } from "@/lib/contract/seats";
+import { recommendSeats, seatCapacity, seatLabel, SEATS, takenSeats, teamsAt, type Seat } from "@/lib/contract/seats";
 import SeatPrint from "./SeatPrint";
-import { btnOutline } from "./ui";
+import { btnOutline, btnPrimary } from "./ui";
 
 // 팀 색. 흰 글씨가 읽히는 진한 색만 쓴다. 한 날의 팀 순서대로 돌려 쓴다.
 const COLORS = ["bg-blue-700", "bg-emerald-700", "bg-rose-700", "bg-violet-700", "bg-amber-700", "bg-cyan-800", "bg-fuchsia-800", "bg-slate-700"];
 
-/** 고른 날의 자리 배치도: 팀마다 다른 색, 색칠한 자리나 팀 이름을 누르면 예약 정보가 나온다. */
-export default function SeatMap({ items }: { items: Reservation[] }) {
+export interface SeatEdit {
+  today: string;
+  busy: boolean;
+  onSeats: (r: Reservation, seats: string[]) => Promise<boolean>;
+}
+
+/**
+ * 고른 날의 자리 배치도: 팀마다 다른 색. 팀을 고르면 예약 정보가 나오고,
+ * 빈 자리를 눌러 그 팀의 자리를 바로 정한다. 지난 날짜는 보기만 한다.
+ */
+export default function SeatMap({ items, today, busy, onSeats }: { items: Reservation[] } & SeatEdit) {
   const times = [...new Set(items.filter((r) => r.status !== "cancelled" && r.time).map((r) => r.time))].sort();
   const [time, setTime] = useState("");
-  const [picked, setPicked] = useState("");
+  // null이면 아직 고르지 않은 것: 자리 미정 팀이 있으면 그 팀을 골라 둔다.
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [draft, setDraft] = useState<string[] | null>(null);
   const [printing, setPrinting] = useState(0);
   const at = times.includes(time) ? time : (times[0] ?? "");
   const teams = teamsAt(items, at);
+  const picked = chosen ?? teams.find((r) => !r.seats && r.date >= today)?.id ?? "";
+  const setPicked = (id: string) => {
+    setChosen(id);
+    setDraft(null);
+  };
   const color = (r: Reservation) => COLORS[items.indexOf(r) % COLORS.length];
   const info = teams.find((r) => r.id === picked);
+  const canEdit = !!info && info.date >= today;
+  const seatsOf = draft ?? info?.seats ?? [];
+  // 앞뒤 2시간 안의 다른 팀 자리는 지금 시각에 비어 보여도 고를 수 없다.
+  const blocked = info ? takenSeats(items, info) : new Map<string, Reservation>();
+  const toggle = (id: string) => setDraft(seatsOf.includes(id) ? seatsOf.filter((x) => x !== id) : [...seatsOf, id]);
   const used = new Set(teams.flatMap((r) => r.seats ?? []));
   const free = (zone: Seat["zone"]) => SEATS.filter((s) => s.zone === zone && !used.has(s.id)).map((s) => s.id);
 
   if (!at) return <p className="text-sm text-muted">시간이 적힌 예약이 없어 배치도를 그릴 수 없습니다.</p>;
 
   const seat = (s: Seat) => {
-    const owners = teams.filter((r) => r.seats?.includes(s.id));
-    const owner = owners.find((r) => r.id === picked) ?? owners[0];
+    // 고른 팀의 자리는 저장 전 선택(seatsOf)을 보여 준다.
+    const owners = teams.filter((r) => (r.id === picked ? seatsOf : (r.seats ?? [])).includes(s.id));
+    const owner = owners.find((r) => r.id === picked) ?? owners[0] ?? blocked.get(s.id);
+    const free = !owner && canEdit;
     const label = s.zone === "hall" ? `홀 ${s.name}` : s.name;
     return (
       <button
         key={s.id}
         type="button"
-        disabled={!owner}
+        disabled={!free && !(owner && teams.includes(owner))}
         aria-label={owner ? `${label}, ${owner.name || "이름 미확인"} ${owner.people}명` : `${label}, 빈 자리`}
         aria-pressed={!!owner && owner.id === picked}
         style={s.zone === "hall" ? { gridColumn: s.col, gridRow: s.row } : undefined}
         className={`min-h-12 min-w-0 rounded-md border text-sm font-bold tabular-nums ${
-          owner ? `border-transparent text-white ${color(owner)} ${picked && owner.id !== picked ? "opacity-40" : ""}` : "border-secondary bg-white text-slate-500"
+          owner ? `border-transparent text-white ${color(owner)} ${picked && owner.id !== picked ? "opacity-40" : ""}` : free ? "border-secondary bg-white text-foreground hover:bg-primary/5" : "border-secondary bg-white text-slate-500"
         } ${owners.length > 1 ? "ring-2 ring-red-600" : ""}`}
-        onClick={() => setPicked(owner!.id === picked ? "" : owner!.id)}
+        onClick={() => (canEdit && (!owner || owner.id === picked) ? toggle(s.id) : setPicked(owner!.id))}
       >
         {s.name}
         {owner ? <span className="block truncate px-0.5 text-[10px] font-normal">{owner.name || "미확인"}</span> : null}
@@ -62,7 +85,8 @@ export default function SeatMap({ items }: { items: Reservation[] }) {
             className={`rounded-full border px-3 py-1.5 text-sm font-semibold tabular-nums ${t === at ? "border-primary bg-primary text-white" : "border-secondary text-foreground"}`}
             onClick={() => {
               setTime(t);
-              setPicked("");
+              setChosen(null);
+              setDraft(null);
             }}
           >
             {t}
@@ -121,6 +145,40 @@ export default function SeatMap({ items }: { items: Reservation[] }) {
             </div>
           ))}
         </dl>
+      ) : null}
+
+      {canEdit ? (
+        <div className="rounded-lg border border-secondary p-2.5">
+          <p className="text-sm font-semibold text-foreground">
+            {info.name || "이름 미확인"} {info.people ? `${info.people}명` : ""} · {seatsOf.length ? `${seatLabel(seatsOf)} (${seatCapacity(seatsOf)}석)` : "아래 자리를 눌러 고르세요"}
+            {info.people && seatsOf.length && seatCapacity(seatsOf) < info.people ? <span className="text-red-700"> · {info.people - seatCapacity(seatsOf)}명 부족</span> : null}
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {info.people ? (
+              <button type="button" className={`${btnOutline} !py-2 text-sm`} onClick={() => setDraft(recommendSeats(info.people, blocked))}>
+                자리 추천
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className={`${btnPrimary} !py-2 text-sm`}
+              disabled={busy || draft === null}
+              onClick={async () => {
+                if (await onSeats(info, seatsOf)) {
+                  setChosen(info.id);
+                  setDraft(null);
+                }
+              }}
+            >
+              자리 저장
+            </button>
+            {draft !== null ? (
+              <button type="button" className={`${btnOutline} !py-2 text-sm`} onClick={() => setDraft(null)}>
+                되돌리기
+              </button>
+            ) : null}
+          </div>
+        </div>
       ) : null}
 
       <div>

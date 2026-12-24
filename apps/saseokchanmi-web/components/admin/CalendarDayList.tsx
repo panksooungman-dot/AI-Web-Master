@@ -8,11 +8,11 @@ import { sameDayDuplicates, unseenFollowUps } from "@/lib/contract/reservation-f
 import { fullTimes, seatLabel } from "@/lib/contract/seats";
 import { channelStyle } from "./ReservationCalendar";
 import KitchenPrep from "./KitchenPrep";
-import SeatMap from "./SeatMap";
+import SeatMap, { type SeatEdit } from "./SeatMap";
 import { btnOutline } from "./ui";
 
 /** 달력에서 고른 날: 팀 수·인원·미입금·메뉴 합계와 한 팀 한 줄. 줄을 누르면 카드가 펼쳐진다. */
-export default function CalendarDayList({ items, seatItems, renderCard }: { items: Reservation[]; seatItems: Reservation[]; renderCard: (r: Reservation) => ReactNode }) {
+export default function CalendarDayList({ items, seatItems, seatEdit, renderCard }: { items: Reservation[]; seatItems: Reservation[]; seatEdit: SeatEdit; renderCard: (r: Reservation) => ReactNode }) {
   const [openId, setOpenId] = useState("");
   const [showMap, setShowMap] = useState(false);
   const [showKitchen, setShowKitchen] = useState(false);
@@ -55,7 +55,7 @@ export default function CalendarDayList({ items, seatItems, renderCard }: { item
       ) : null}
       {showMap ? (
         <div className="mt-2">
-          <SeatMap items={seatItems} />
+          <SeatMap items={seatItems} {...seatEdit} />
         </div>
       ) : null}
       <ul className="mt-2 space-y-1.5">

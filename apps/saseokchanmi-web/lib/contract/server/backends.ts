@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { normalizeClockGeo, type ClockGeoSettings } from "../clock-geo";
+import type { NaverProbe } from "../naver-probe";
 import { normalizeRequest, type ScheduleRequest } from "../requests";
 import { normalizeMonthLock, type MonthLock } from "../month-lock";
 import { compareReservations, normalizeReservation, type Reservation } from "../reservation";
@@ -29,6 +30,7 @@ export interface DbShape {
   depositSettings: DepositSettings;
   /** 오래된 저장 파일에는 없을 수 있다(없으면 꺼진 기본값). */
   clockGeo?: ClockGeoSettings;
+  naverProbes?: NaverProbe[];
   /** 주간 근무표. 키는 그 주 월요일. 오래된 저장 파일에는 없을 수 있다. */
   weeks?: Record<string, WeekRecord>;
   /** 월 마감. 키는 "YYYY-MM". 오래된 저장 파일에는 없을 수 있다. */
@@ -223,6 +225,8 @@ export function createStore(backend: Backend): ContractStore {
     putDepositExcludes: (names) => mutate((db) => void (db.depositSettings = { lastIngestAt: db.depositSettings?.lastIngestAt ?? null, excludeNames: [...names] })),
     touchDepositIngest: (at) => mutate((db) => void (db.depositSettings = { excludeNames: db.depositSettings?.excludeNames ?? [], lastIngestAt: at })),
 
+    getNaverProbes: () => read((db) => db.naverProbes ?? []),
+    putNaverProbes: (list) => mutate((db) => void (db.naverProbes = list)),
     getClockGeo: () => read((db) => normalizeClockGeo(db.clockGeo)),
     putClockGeo: (rec) => mutate((db) => void (db.clockGeo = normalizeClockGeo(rec))),
 

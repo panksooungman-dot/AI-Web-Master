@@ -1,4 +1,5 @@
 import { normalizeClockGeo } from "../clock-geo";
+import type { NaverProbe } from "../naver-probe";
 import { normalizeRequest, type ScheduleRequest } from "../requests";
 import { normalizeMonthLock } from "../month-lock";
 import { compareReservations, normalizeReservation, type Reservation } from "../reservation";
@@ -106,6 +107,10 @@ export const SCHEMA: readonly string[] = [
     id integer PRIMARY KEY CHECK (id = 1),
     exclude_names jsonb NOT NULL DEFAULT '[]'::jsonb,
     last_ingest_at text
+  )`,
+  `CREATE TABLE IF NOT EXISTS naver_probe (
+    id integer PRIMARY KEY CHECK (id = 1),
+    data jsonb NOT NULL
   )`,
   `CREATE TABLE IF NOT EXISTS clock_geo_setting (
     id integer PRIMARY KEY CHECK (id = 1),
@@ -461,6 +466,14 @@ export function createSqlStore(run: SqlRunner): ContractStore {
       );
     },
 
+    getNaverProbes: async () => {
+      const r = (await q("SELECT * FROM naver_probe WHERE id = 1"))[0];
+      const list = r ? parse<unknown>(r.data) : [];
+      return Array.isArray(list) ? (list as NaverProbe[]) : [];
+    },
+    putNaverProbes: async (list) => {
+      await q("INSERT INTO naver_probe (id, data) VALUES (1, $1::jsonb) ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data", [JSON.stringify(list)]);
+    },
     getClockGeo: async () => {
       const r = (await q("SELECT * FROM clock_geo_setting WHERE id = 1"))[0];
       return normalizeClockGeo(r ? { ...parse<Record<string, unknown>>(r.data), updatedAt: String(r.updated_at) } : null);

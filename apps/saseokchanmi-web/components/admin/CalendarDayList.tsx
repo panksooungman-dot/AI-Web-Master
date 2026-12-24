@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 import type { Reservation } from "@/lib/contract/reservation";
 import { channelOf } from "@/lib/contract/reservation-calendar";
 import { depositDue, depositUnpaid, menuSum, needsDeposit, won } from "@/lib/contract/reservation-deposit";
-import { unseenFollowUps } from "@/lib/contract/reservation-followup";
+import { sameDayDuplicates, unseenFollowUps } from "@/lib/contract/reservation-followup";
 import { fullTimes, seatLabel } from "@/lib/contract/seats";
 import { channelStyle } from "./ReservationCalendar";
 import SeatMap from "./SeatMap";
@@ -18,6 +18,7 @@ export default function CalendarDayList({ items, seatItems, renderCard }: { item
   const pending = items.filter((r) => r.status === "pending").length;
   const unpaid = items.filter(depositUnpaid).length;
   const menu = menuSum(items);
+  const duplicated = new Set(seatItems.filter((r) => sameDayDuplicates(seatItems, r).length).map((r) => r.id));
   const unseated = items.filter((r) => !r.seats).length;
 
   return (
@@ -28,6 +29,7 @@ export default function CalendarDayList({ items, seatItems, renderCard }: { item
         </b>
         {pending ? <span className="text-amber-700"> · 확인 대기 {pending}팀 포함</span> : null}
         {unpaid ? <b className="text-red-700"> · 예약금 미입금 {unpaid}팀</b> : null}
+        {duplicated.size ? <b className="text-red-700"> · 중복 의심 {duplicated.size}건</b> : null}
         {unseated ? <span className="text-muted"> · 자리 미정 {unseated}팀</span> : null}
       </p>
       {fullTimes(seatItems).map((f) => (
@@ -65,6 +67,7 @@ export default function CalendarDayList({ items, seatItems, renderCard }: { item
                   {r.seats ? <span className="text-xs font-semibold text-primary">{seatLabel(r.seats)}</span> : null}
                   {r.status === "pending" ? <span className="text-xs font-semibold text-amber-700">확인 대기</span> : null}
                   {unseenFollowUps(r).length ? <span className="rounded-full bg-blue-600 px-2 py-0.5 text-xs font-bold text-white">업데이트</span> : null}
+                  {duplicated.has(r.id) ? <span className="text-xs font-bold text-red-700">중복 의심</span> : null}
                   {depositUnpaid(r) ? (
                     <span className="text-xs font-bold text-red-700">미입금{due ? ` ${won(due)}` : ""}</span>
                   ) : needsDeposit(r) && (r.deposit?.paid || r.appDeposit) ? (

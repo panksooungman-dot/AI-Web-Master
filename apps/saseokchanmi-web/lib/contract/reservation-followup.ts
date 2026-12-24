@@ -50,6 +50,15 @@ export function openByPhone(list: Reservation[], phone: string, today: string): 
     .sort((a, b) => `${a.date || "9999"} ${a.time}`.localeCompare(`${b.date || "9999"} ${b.time}`));
 }
 
+/**
+ * 중복 의심: 같은 날 같은 번호로 잡힌 다른 예약(통화·앱·직접 입력이 겹친 경우).
+ * 점심·저녁을 따로 잡았을 수도 있어 표시만 한다.
+ */
+export function sameDayDuplicates(list: Reservation[], r: Reservation): Reservation[] {
+  if (!r.date || r.status === "cancelled" || isOtherCall(r)) return [];
+  return openByPhone(list, r.phone, r.date).filter((o) => o.id !== r.id && o.date === r.date);
+}
+
 /** 이어 붙일 예약. 통화에서 다른 날짜를 말했으면 새 예약일 수 있어 고르지 않는다. */
 export const followUpTarget = (open: Reservation[], date: string): Reservation | null =>
   (date ? open.find((r) => r.date === date) ?? open.find((r) => !r.date) : open[0]) ?? null;

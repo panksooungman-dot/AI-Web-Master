@@ -32,7 +32,7 @@ export async function addTestData(store: ContractStore, now: Date = new Date()):
       deposit: { menu: menu(35), estimate: menuTotal(menu(35)), due: 100_000 },
       followUps: [{ id: `${TEST_ID}call`, at, summary: "메뉴 결정, 인원 35명, 예약금 10만 원", filled: ["메뉴", "예약금"], changes: { people: 35 } }],
     },
-    { ...base, id: `${TEST_ID}unpaid`, name: "[시험] 이모임", time: "18:00", people: 40, note: "시험 데이터", deposit: { menu: menu(40), estimate: menuTotal(menu(40)) } },
+    { ...base, id: `${TEST_ID}unpaid`, name: "[시험] 이모임", phone: "000-0000-0002", time: "18:00", people: 40, note: "시험 데이터", deposit: { menu: menu(40), estimate: menuTotal(menu(40)) } },
   ];
   for (const r of items) await store.insertReservation(r);
   return items.length;

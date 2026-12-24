@@ -1,6 +1,7 @@
 import { CONTACT } from "@/lib/site-config";
 import { kst } from "../clock-sheet";
 import { parseReservationText, validateReservationFields, MAX_RAW, type Reservation, type ReservationSource, type ReservationStatus } from "../reservation";
+import { isOtherCall } from "../reservation-calendar";
 import { newId } from "./service";
 import type { ContractStore } from "./store";
 
@@ -32,7 +33,7 @@ export async function reservationList(store: ContractStore, now: Date = new Date
       ok: true,
       today,
       items,
-      counts: { pending: all.filter((r) => r.status === "pending").length, today: all.filter((r) => active(r) && r.date === today).length, tomorrow: all.filter((r) => active(r) && r.date === tomorrow).length },
+      counts: { pending: all.filter((r) => r.status === "pending" && !isOtherCall(r)).length, today: all.filter((r) => active(r) && r.date === today).length, tomorrow: all.filter((r) => active(r) && r.date === tomorrow).length },
     },
   };
 }

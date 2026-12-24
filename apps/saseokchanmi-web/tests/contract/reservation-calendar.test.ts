@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Reservation } from "@/lib/contract/reservation";
-import { buildReservationMonth, channelOf, confirmedWithin, matchesReservation, shiftMonth } from "@/lib/contract/reservation-calendar";
+import { buildReservationMonth, channelOf, confirmedWithin, isOtherCall, matchesReservation, shiftMonth, sortPending } from "@/lib/contract/reservation-calendar";
 
 const r = (over: Partial<Reservation>): Reservation => ({
   id: "id",
@@ -62,5 +62,25 @@ describe("예약 달력", () => {
 
   it("앱·통화·직접 입력을 가른다", () => {
     expect((["app", "phone", "paste", "manual"] as const).map((source) => channelOf({ source }))).toEqual(["app", "call", "call", "direct"]);
+  });
+
+  it("예약이 아닌 통화와 저장된 연락처 통화만 기타로 접는다", () => {
+    const call = (over: Partial<Reservation>) => r({ status: "pending", source: "phone", date: "", time: "", people: 0, ...over });
+    expect(isOtherCall(call({ note: "12/24 12:12 통화 · [예약 아닌 듯]" }))).toBe(true);
+    expect(isOtherCall(call({ note: "12/24 12:12 통화 · 저장된 연락처" }))).toBe(true);
+    expect(isOtherCall(call({ note: "12/24 12:12 통화 · 녹음이 너무 길어 글로 바꾸지 못했습니다." }))).toBe(false);
+    expect(isOtherCall(call({ note: "12/24 12:12 통화" }))).toBe(false);
+    expect(isOtherCall(call({ note: "저장된 연락처", date: "2027-01-02", time: "12:00", people: 4 }))).toBe(false);
+    expect(isOtherCall(r({ status: "confirmed", source: "phone", note: "[예약 아닌 듯]" }))).toBe(false);
+  });
+
+  it("확인 대기는 날짜 모르는 새 통화를 먼저, 그다음 가까운 날짜 순으로 놓는다", () => {
+    const items = [
+      r({ id: "later", date: "2027-01-09" }),
+      r({ id: "old", date: "", createdAt: "2026-12-20T00:00:00.000Z" }),
+      r({ id: "soon", date: "2027-01-03" }),
+      r({ id: "new", date: "", createdAt: "2026-12-24T00:00:00.000Z" }),
+    ];
+    expect(sortPending(items).map((x) => x.id)).toEqual(["new", "old", "soon", "later"]);
   });
 });

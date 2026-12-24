@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { adminApi } from "@/lib/contract/client/api";
 import { toKstLocal } from "@/lib/contract/clock-sheet";
 import {
@@ -63,6 +63,8 @@ export function ReservationsAdmin() {
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
   const [tab, setTab] = useState<Tab>("upcoming");
+  const tabTop = useRef<HTMLDivElement>(null);
+  const [tabClicks, setTabClicks] = useState(0);
   const [query, setQuery] = useState("");
   const [morePending, setMorePending] = useState(false);
   const [showOther, setShowOther] = useState(false);
@@ -91,6 +93,13 @@ export function ReservationsAdmin() {
   useEffect(() => {
     queueMicrotask(() => void load().then(syncApp));
   }, [load, syncApp]);
+
+  // 보기 전환 줄이 화면 아래에 떠 있을 때 누르면 바뀐 내용이 화면 밖에 열리므로, 그 자리로 올려 준다.
+  useEffect(() => {
+    if (!tabClicks) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    tabTop.current?.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
+  }, [tabClicks]);
 
   const groups = useMemo(() => {
     const items = (view?.items ?? []).filter((r) => channel === "all" || channelOf(r) === channel);
@@ -330,6 +339,7 @@ export function ReservationsAdmin() {
             </section>
           ) : null}
 
+          <div ref={tabTop} aria-hidden className="!mt-0" />
           {/* 보기 전환·찾기 줄은 스크롤 위치와 상관없이 화면에 남는다(위로 지나가면 위에, 아직 아래면 아래에 붙는다). */}
           <div className="sticky bottom-0 top-0 z-20 -mx-4 flex flex-wrap items-center justify-between gap-3 bg-background px-4 py-2 shadow-[0_6px_8px_-8px_rgb(0_0_0/0.25)] sm:-mx-6 sm:px-6">
             <div className="flex gap-1 rounded-xl bg-secondary/40 p-1" role="group" aria-label="보기 선택">
@@ -341,6 +351,7 @@ export function ReservationsAdmin() {
                   onClick={() => {
                     setTab(t.id);
                     setQuery("");
+                    setTabClicks((n) => n + 1);
                   }}
                   className={`whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold tabular-nums transition-colors sm:px-4 ${tab === t.id ? "bg-white text-primary shadow-sm" : "text-muted hover:text-foreground"}`}
                 >

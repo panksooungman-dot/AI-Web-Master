@@ -278,43 +278,41 @@ export function ReservationsAdmin() {
             </section>
           ) : null}
 
-          <div className="space-y-4">
-            {/* 화면을 내려도 보기 전환·찾기 줄이 위에 따라온다(목록이 끝나면 함께 올라간다). */}
-            <div className="sticky top-0 z-20 -mx-4 flex flex-wrap items-center justify-between gap-3 bg-background px-4 py-2 shadow-[0_6px_8px_-8px_rgb(0_0_0/0.25)] sm:-mx-6 sm:px-6">
-              <div className="flex gap-1 rounded-xl bg-secondary/40 p-1" role="group" aria-label="보기 선택">
-                {tabs.map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    aria-pressed={tab === t.id}
-                    onClick={() => {
-                      setTab(t.id);
-                      setQuery("");
-                    }}
-                    className={`whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold tabular-nums transition-colors sm:px-4 ${tab === t.id ? "bg-white text-primary shadow-sm" : "text-muted hover:text-foreground"}`}
-                  >
-                    {t.label}
-                  </button>
-                ))}
-              </div>
-              {tab !== "calendar" && list.length ? (
-                <div className="flex w-full items-center gap-2 sm:w-auto">
-                  <input type="search" aria-label="이름이나 전화번호로 찾기" placeholder="이름·전화번호 찾기" className={`${inputCls} min-w-0 flex-1 sm:w-56`} value={query} onChange={(e) => setQuery(e.target.value)} />
-                  <LayoutToggle label="목록 모양" value={layout} onChange={chooseLayout} />
-                </div>
-              ) : null}
+          {/* 보기 전환·찾기 줄은 스크롤 위치와 상관없이 화면에 남는다(위로 지나가면 위에, 아직 아래면 아래에 붙는다). */}
+          <div className="sticky bottom-0 top-0 z-20 -mx-4 flex flex-wrap items-center justify-between gap-3 bg-background px-4 py-2 shadow-[0_6px_8px_-8px_rgb(0_0_0/0.25)] sm:-mx-6 sm:px-6">
+            <div className="flex gap-1 rounded-xl bg-secondary/40 p-1" role="group" aria-label="보기 선택">
+              {tabs.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  aria-pressed={tab === t.id}
+                  onClick={() => {
+                    setTab(t.id);
+                    setQuery("");
+                  }}
+                  className={`whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold tabular-nums transition-colors sm:px-4 ${tab === t.id ? "bg-white text-primary shadow-sm" : "text-muted hover:text-foreground"}`}
+                >
+                  {t.label}
+                </button>
+              ))}
             </div>
-
-            {tab === "calendar" ? (
-              <ReservationCalendar items={view.items} today={view.today} renderCard={(r) => card(r, "calendar")} />
-            ) : found.length ? (
-              <ul className={layout === "list" ? "space-y-2" : cardGrid}>{found.map((r) => card(r, "list", layout === "list"))}</ul>
-            ) : (
-              <p className="rounded-xl border border-dashed border-secondary p-6 text-center text-sm text-muted">
-                {query.trim() ? "찾는 예약이 없습니다." : tab === "past" ? "지난 예약이 없습니다." : "예정된 예약이 없습니다."}
-              </p>
-            )}
+            {tab !== "calendar" && list.length ? (
+              <div className="flex w-full items-center gap-2 sm:w-auto">
+                <input type="search" aria-label="이름이나 전화번호로 찾기" placeholder="이름·전화번호 찾기" className={`${inputCls} min-w-0 flex-1 sm:w-56`} value={query} onChange={(e) => setQuery(e.target.value)} />
+                <LayoutToggle label="목록 모양" value={layout} onChange={chooseLayout} />
+              </div>
+            ) : null}
           </div>
+
+          {tab === "calendar" ? (
+            <ReservationCalendar items={view.items} today={view.today} renderCard={(r) => card(r, "calendar")} />
+          ) : found.length ? (
+            <ul className={layout === "list" ? "space-y-2" : cardGrid}>{found.map((r) => card(r, "list", layout === "list"))}</ul>
+          ) : (
+            <p className="rounded-xl border border-dashed border-secondary p-6 text-center text-sm text-muted">
+              {query.trim() ? "찾는 예약이 없습니다." : tab === "past" ? "지난 예약이 없습니다." : "예정된 예약이 없습니다."}
+            </p>
+          )}
         </>
       ) : error ? null : (
         <p className="text-sm text-muted">불러오는 중입니다...</p>

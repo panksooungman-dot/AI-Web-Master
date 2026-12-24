@@ -1,3 +1,6 @@
 {
-  "crons": [{ "path": "/api/cron/clock-missing", "schedule": "0 0 * * *" }]
+  "crons": [
+    { "path": "/api/cron/clock-missing", "schedule": "0 0 * * *" },
+    { "path": "/api/cron/reservation-remind", "schedule": "0 8 * * *" }
+  ]
 }

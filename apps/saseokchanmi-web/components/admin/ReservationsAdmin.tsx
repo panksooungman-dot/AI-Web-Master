@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { adminApi } from "@/lib/contract/client/api";
 import { toKstLocal } from "@/lib/contract/clock-sheet";
 import {
-  dowLabel,
+  dowLabel, isMobile, noticeKey,
   parseReservationText,
   STATUS_LABEL,
   type MissingField,
@@ -176,6 +176,19 @@ export function ReservationsAdmin() {
     else setNotice(res.already ? "이미 확정된 예약이라 안내를 다시 보내지 않았습니다." : `확정했고 손님께 ${res.channel === "sms" ? "문자" : "카카오톡"} 안내를 보냈습니다.`);
   }
 
+  async function notify(r: Reservation) {
+    const who = `${when(r)} ${r.name || "이름 미확인"} ${r.people}명 (${r.phone})`;
+    if (!window.confirm(`${who}\n\n확정하고 손님께 확정 안내(알림톡 또는 문자)를 보냅니다. 되돌릴 수 없습니다.`)) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    const res = await adminApi(`/api/admin/reservations/${r.id}/notify`, { method: "POST" });
+    await load();
+    setBusy(false);
+    if (!res.ok) return window.alert(res.error ?? "보내지 못했습니다.");
+    setNotice("확정했고 손님께 안내 발송을 접수했습니다.");
+  }
+
   const card = (r: Reservation, place: Place, row = false) => (
     <ReservationCard
       row={row}
@@ -195,6 +208,7 @@ export function ReservationsAdmin() {
       onCancel={() => void setStatus(r, "cancelled", "예약을 취소했습니다.")}
       onRemove={() => void remove(r)}
       onApp={(action) => void appAction(r, action)}
+      onNotify={() => void notify(r)}
     />
   );
 
@@ -530,6 +544,7 @@ function ReservationCard(props: {
   onCancel: () => void;
   onRemove: () => void;
   onApp: (action: "confirm" | "cancel") => void;
+  onNotify: () => void;
   row: boolean;
 }) {
   const { r, today, busy, editing, row } = props;
@@ -539,6 +554,10 @@ function ReservationCard(props: {
   const band = r.status === "confirmed" ? "bg-emerald-50" : r.status === "pending" ? "bg-amber-50" : "bg-secondary/40";
   const dayTag = r.date === today ? "오늘" : r.date && r.date === new Date(Date.parse(`${today}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10) ? "내일" : "";
   const sendable = canConfirm && r.date >= today;
+  // 통화·직접 입력 예약의 손님 안내: 휴대전화 번호가 있고 아직 이 내용으로 보내지 않았을 때
+  const confirmSent = r.confirmSentKey === noticeKey(r);
+  const canNotify = r.source !== "app" && r.status !== "cancelled" && sendable && isMobile(r.phone) && !confirmSent;
+  const sentText = [confirmSent ? "확정 안내 보냄" : "", r.date && r.remindSentFor === r.date ? "전날 안내 보냄" : ""].filter(Boolean).join(" · ");
   const actions = r.source === "app" ? (
     <div className={row ? "flex shrink-0 flex-wrap items-center gap-x-4" : "mt-auto pt-3"}>
       {r.status === "pending" && sendable ? (
@@ -571,11 +590,22 @@ function ReservationCard(props: {
       ) : (
         <div className={row ? "flex shrink-0 flex-wrap items-center" : "mt-auto pt-3"}>
           {r.status === "pending" ? (
-            <button type="button" className={`${btnPrimary} ${row ? "mr-3 !py-2" : "mb-2 w-full"}`} disabled={busy} onClick={canConfirm ? props.onConfirm : props.onEdit}>
-              {canConfirm ? "확정" : "채우고 확정하기"}
+            <button type="button" className={`${btnPrimary} ${row ? "mr-3 !py-2" : "mb-2 w-full"}`} disabled={busy} onClick={canNotify ? props.onNotify : canConfirm ? props.onConfirm : props.onEdit}>
+              {canNotify ? "확정하고 안내 보내기" : canConfirm ? "확정" : "채우고 확정하기"}
             </button>
           ) : null}
           <div className={`flex flex-wrap items-center gap-x-4 gap-y-1 ${row ? "" : "border-t border-secondary pt-2"}`}>
+            {r.status === "pending" && canNotify ? (
+              <button type="button" className={`${linkBtn} text-primary`} disabled={busy} onClick={props.onConfirm}>
+                안내 없이 확정
+              </button>
+            ) : null}
+            {r.status === "confirmed" && canNotify ? (
+              <button type="button" className={`${linkBtn} text-primary`} disabled={busy} onClick={props.onNotify}>
+                확정 안내 보내기
+              </button>
+            ) : null}
+            {sentText ? <span className="text-xs text-muted">{sentText}</span> : null}
             {r.status === "cancelled" && canConfirm ? (
               <button type="button" className={`${linkBtn} text-primary`} disabled={busy} onClick={props.onConfirm}>
                 다시 확정

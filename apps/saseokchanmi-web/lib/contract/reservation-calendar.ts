@@ -81,13 +81,19 @@ export const CHANNEL_LABEL: Record<ReservationChannel, string> = { app: "앱 예
 export const channelOf = (r: Pick<Reservation, "source">): ReservationChannel => (r.source === "app" ? "app" : r.source === "manual" ? "direct" : "call");
 
 /**
- * "기타 통화"로 접어 둘 것: AI가 예약이 아닌 듯하다고 표시한 통화와, 연락처에 저장된 사람이라 내용이 없는 통화.
- * 날짜·시간·인원이 모두 채워지면 예약으로 본다. 저장 안 된 번호의 내용 없는 통화(긴 통화 등)는 예약일 수 있어 접지 않는다.
+ * 확인 대기 통화를 나눈다. booking: 예약 문의(그 밖의 모든 것) / check: 내용을 못 적은 통화(예약일 수 있어 눈에 띄게) /
+ * inquiry: 일반 문의 / etc: 광고·거래처·저장된 연락처 등. inquiry와 etc는 접어 둔다. 날짜·시간·인원이 모두 채워지면 예약으로 본다.
  */
-export function isOtherCall(r: Reservation): boolean {
-  if (r.status !== "pending" || r.source !== "phone" || (r.date && r.time && r.people > 0)) return false;
-  return r.note.includes("[예약 아닌 듯]") || (r.note.includes("저장된 연락처") && !r.date && !r.time && !r.people);
+export type CallGroup = "booking" | "check" | "inquiry" | "etc";
+export function callGroup(r: Reservation): CallGroup {
+  if (r.status !== "pending" || r.source !== "phone" || (r.date && r.time && r.people > 0)) return "booking";
+  const empty = !r.date && !r.time && !r.people;
+  if (r.callKind) return r.callKind;
+  if (r.note.includes("[예약 아닌 듯]") || (empty && r.note.includes("저장된 연락처"))) return "etc";
+  return empty && !r.raw ? "check" : "booking";
 }
+/** 접어 두고 확인 대기 건수에서 빼는 통화인지 */
+export const isOtherCall = (r: Reservation): boolean => ["inquiry", "etc"].includes(callGroup(r));
 
 /** 확인 대기 순서: 날짜를 아직 모르는 것(새로 온 것부터)을 먼저, 그다음 방문 날짜가 가까운 순. */
 export function sortPending(items: Reservation[]): Reservation[] {

@@ -52,10 +52,10 @@ export const won = (n: number): string => `${n.toLocaleString("ko-KR")}원`;
 export const depositDue = (d: ReservationDeposit | undefined): number => d?.due ?? (d?.estimate ? Math.round((d.estimate * DEPOSIT_RATE) / 100) * 100 : 0);
 
 /** 예약금 칸을 보여 줄 예약: 30명 이상이거나 이미 적어 둔 것이 있는 예약(취소·기타 통화는 적어 둔 것이 있을 때만). */
-export const needsDeposit = (r: Reservation): boolean => !!r.deposit || (r.people >= DEPOSIT_MIN_PEOPLE && r.status !== "cancelled" && !isOtherCall(r));
+export const needsDeposit = (r: Reservation): boolean => !!r.deposit || !!r.appDeposit || (r.people >= DEPOSIT_MIN_PEOPLE && r.status !== "cancelled" && !isOtherCall(r));
 
 /** 받아야 하는데 아직 확인하지 않은 예약 */
-export const depositUnpaid = (r: Reservation): boolean => needsDeposit(r) && r.status !== "cancelled" && !r.deposit?.paid;
+export const depositUnpaid = (r: Reservation): boolean => needsDeposit(r) && r.status !== "cancelled" && !r.deposit?.paid && !r.appDeposit;
 
 const toWon = (v: unknown): number | undefined => (typeof v === "number" && Number.isInteger(v) && v > 0 && v <= MAX_WON ? v : undefined);
 

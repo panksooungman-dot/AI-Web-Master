@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Reservation } from "@/lib/contract/reservation";
-import { runVisitReminders, sendConfirmNotice } from "@/lib/contract/server/reservation-notify";
+import { toNotice } from "@/lib/contract/server/notice-log";
+import { runVisitReminders, sendConfirmNotice, sendDepositNotice } from "@/lib/contract/server/reservation-notify";
 import { updateReservation } from "@/lib/contract/server/reservations";
 import type { ContractStore } from "@/lib/contract/server/store";
 
@@ -67,5 +68,36 @@ describe("통화 예약 손님 알림", () => {
     await updateReservation(x.store, "a", { status: "cancelled" }, NOW);
     expect(x.db.get("a")).not.toHaveProperty("confirmSentKey", "2026-12-25 12:00 8");
     expect(x.db.get("a")?.remindSentFor).toBeUndefined();
+  });
+});
+
+describe("예약금 확인 안내", () => {
+  const env = { ...ENV, SOLAPI_TPL_RESERVATION_DEPOSIT: "td" };
+  const paid = { paid: { amount: 100_000, at: "x" } };
+
+  it("입금 확인한 예약에만 한 번 보내고, 성공하면 확정과 확정 안내까지 마친 것으로 둔다", async () => {
+    expect((await sendDepositNotice(setup([rec({})]).store, "a", env, setup([]).fetchFn, NOW)).status).toBe(400);
+    const x = setup([rec({ deposit: paid })]);
+    expect((await sendDepositNotice(x.store, "a", env, x.fetchFn, NOW)).status).toBe(200);
+    expect(x.sent[0].kakaoOptions.templateId).toBe("td");
+    expect(x.sent[0].text).toContain("예약금이 확인되었습니다.");
+    expect(x.db.get("a")).toMatchObject({ status: "confirmed", confirmSentKey: "2026-12-25 12:00 8", depositSentKey: "2026-12-25 12:00 8" });
+    expect((await sendDepositNotice(x.store, "a", env, x.fetchFn, NOW)).status).toBe(409);
+    expect((await sendConfirmNotice(x.store, "a", env, x.fetchFn, NOW)).status).toBe(409);
+    expect(x.sent).toHaveLength(1);
+    expect(toNotice({ to: "01000000000", text: x.sent[0].text, kakaoOptions: { templateId: "td" } }, env)?.kind).toBe("deposit");
+  });
+
+  it("앱 예약·가짜 번호·설정 없음·발송 실패에는 확정하지 않는다", async () => {
+    for (const over of [{ source: "app" as const }, { phone: "000-0000-0001" }]) {
+      const x = setup([rec({ deposit: paid, ...over })]);
+      expect((await sendDepositNotice(x.store, "a", env, x.fetchFn, NOW)).status).toBeGreaterThanOrEqual(400);
+      expect(x.sent).toHaveLength(0);
+    }
+    const none = setup([rec({ deposit: paid })]);
+    expect((await sendDepositNotice(none.store, "a", ENV, none.fetchFn, NOW)).status).toBe(503);
+    const bad = setup([rec({ deposit: paid })], false);
+    expect((await sendDepositNotice(bad.store, "a", env, bad.fetchFn, NOW)).status).toBe(502);
+    expect(bad.db.get("a")?.status).toBe("pending");
   });
 });

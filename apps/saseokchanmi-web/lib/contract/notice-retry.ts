@@ -7,7 +7,7 @@ import { isOtherCall } from "./reservation-calendar";
 export interface SmsRetry {
   reservation: Reservation;
   /** 글 종류를 사람이 읽는 이름 */
-  label: "접수 안내" | "확정 안내" | "전날 안내";
+  label: "접수 안내" | "확정 안내" | "전날 안내" | "예약금 확인 안내";
   body: string;
 }
 
@@ -28,13 +28,14 @@ const receiptText = (r: Reservation): string =>
  * 손님 알림이 아니거나, 예약이 지워졌거나 취소·지난 것이거나, 확정 전인데 확정·전날 안내가 실패한 경우.
  */
 export function smsRetry(e: NoticeEntry, items: Reservation[], today: string): SmsRetry | null {
-  if (e.state !== "fail" || (e.kind !== "confirm" && e.kind !== "remind" && e.kind !== "receipt") || !isMobile(e.phone)) return null;
+  if (e.state !== "fail" || (e.kind !== "confirm" && e.kind !== "remind" && e.kind !== "receipt" && e.kind !== "deposit") || !isMobile(e.phone)) return null;
   const r = items
     .filter((x) => x.phone.replace(/\D/g, "") === e.phone && x.status !== "cancelled" && !isOtherCall(x) && x.date >= today && x.time && (!e.visitDate || x.date === e.visitDate))
     .sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`))[0];
   if (!r) return null;
   if (r.status === "confirmed") {
     if (!r.people) return null;
+    if (e.kind === "deposit" && smsKind(r.date, today) !== "remind") return { reservation: r, label: "예약금 확인 안내", body: noticeText("deposit", r) };
     const kind = smsKind(r.date, today);
     return { reservation: r, label: kind === "remind" ? "전날 안내" : "확정 안내", body: noticeText(kind, r) };
   }

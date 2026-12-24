@@ -556,6 +556,20 @@ export function ReservationsAdmin() {
         </div>
       </FoldPanel>
 
+      <FoldPanel title="시험 데이터" defaultOpen={false}>
+        <div className="space-y-3 text-sm leading-relaxed text-foreground">
+          <p>업데이트 표시와 예약금 화면을 보기 위한 가짜 예약 2건([시험])을 2주 뒤 날짜로 넣습니다. 번호가 가짜라 손님 알림은 나가지 않습니다. 확인한 뒤에는 지워 주세요.</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={btnPrimary} disabled={busy} onClick={() => void run(() => adminApi("/api/admin/reservations/test-data", { method: "POST" }), "시험 데이터를 넣었습니다.")}>
+              시험 데이터 넣기
+            </button>
+            <button type="button" className={btnOutline} disabled={busy} onClick={() => void run(() => adminApi("/api/admin/reservations/test-data", { method: "DELETE" }), "시험 데이터를 지웠습니다.")}>
+              시험 데이터 지우기
+            </button>
+          </div>
+        </div>
+      </FoldPanel>
+
       <FoldPanel title="폰 자동 연결 설정" defaultOpen={false}>
         <h3 className="mb-2 text-sm font-bold text-foreground">통화 녹음 자동 정리</h3>
         <div className="space-y-3 text-sm leading-relaxed text-foreground">

@@ -13,8 +13,8 @@ import {
   type ReservationStatus,
 } from "@/lib/contract/reservation";
 import { CONTACT, SITE_URL } from "@/lib/site-config";
-import { cardGrid, ReservationCalendar } from "./ReservationCalendar";
-import { confirmedWithin, matchesReservation } from "@/lib/contract/reservation-calendar";
+import { cardGrid, channelStyle, ReservationCalendar } from "./ReservationCalendar";
+import { channelOf, CHANNEL_LABEL, confirmedWithin, matchesReservation, type ReservationChannel } from "@/lib/contract/reservation-calendar";
 import { Badge, btnOutline, btnPrimary, FoldPanel, inputCls, Notice, Panel } from "./ui";
 
 type View = { today: string; items: Reservation[]; counts: { pending: number; today: number; tomorrow: number } };
@@ -63,6 +63,7 @@ export function ReservationsAdmin() {
   const [adding, setAdding] = useState(false);
   const [tab, setTab] = useState<Tab>("upcoming");
   const [query, setQuery] = useState("");
+  const [channel, setChannel] = useState<ReservationChannel | "all">("all");
   const [layout, chooseLayout] = useStoredLayout(LAYOUT_KEY);
   const [pendingLayout, choosePendingLayout] = useStoredLayout(PENDING_LAYOUT_KEY);
 
@@ -89,14 +90,14 @@ export function ReservationsAdmin() {
   }, [load, syncApp]);
 
   const groups = useMemo(() => {
-    const items = view?.items ?? [];
+    const items = (view?.items ?? []).filter((r) => channel === "all" || channelOf(r) === channel);
     const today = view?.today ?? "";
     return {
       pending: items.filter((r) => r.status === "pending"),
       upcoming: items.filter((r) => r.status === "confirmed" && r.date >= today),
       past: items.filter((r) => r.status === "cancelled" || (r.status === "confirmed" && r.date < today)).reverse(),
     };
-  }, [view]);
+  }, [view, channel]);
 
   function parse() {
     const today = toKstLocal(new Date().toISOString()).slice(0, 10);
@@ -126,6 +127,7 @@ export function ReservationsAdmin() {
       setDraft(null);
       setRaw("");
       setAdding(false);
+      setChannel("all"); // 방금 저장한 예약이 걸러져 안 보이는 일이 없게
     }
   }
 
@@ -166,11 +168,18 @@ export function ReservationsAdmin() {
   const today = view?.today ?? "";
   const items = view?.items ?? [];
   const summary = [
-    { label: "확인 대기", count: groups.pending.length, people: null, warn: groups.pending.length > 0 },
+    { label: "확인 대기", count: items.filter((r) => r.status === "pending").length, people: null, warn: items.some((r) => r.status === "pending") },
     { label: "오늘", ...confirmedWithin(items, today || "2000-01-01", 0, 1), warn: false },
     { label: "내일", ...confirmedWithin(items, today || "2000-01-01", 1, 1), warn: false },
     { label: "7일 안", ...confirmedWithin(items, today || "2000-01-01", 0, 7), warn: false },
   ];
+  // 버튼의 건수는 앞으로 처리할 것(확인 대기 + 예정)만 센다.
+  const active = (view?.items ?? []).filter((r) => r.status === "pending" || (r.status === "confirmed" && r.date >= (view?.today ?? "")));
+  const channels = (["all", "app", "call", "direct"] as const).map((id) => ({
+    id,
+    label: id === "all" ? "전체" : CHANNEL_LABEL[id],
+    count: id === "all" ? active.length : active.filter((r) => channelOf(r) === id).length,
+  }));
   const list = tab === "past" ? groups.past : groups.upcoming;
   const found = list.filter((r) => matchesReservation(r, query));
   const tabs: { id: Tab; label: string }[] = [
@@ -206,6 +215,23 @@ export function ReservationsAdmin() {
             </div>
           ))}
         </dl>
+      ) : null}
+
+      {view ? (
+        <div className="flex flex-wrap gap-2" role="group" aria-label="들어온 길로 나눠 보기">
+          {channels.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              aria-pressed={channel === c.id}
+              onClick={() => setChannel(c.id)}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-sm font-semibold tabular-nums transition-colors ${channel === c.id ? "border-primary bg-primary text-white" : "border-secondary bg-white text-foreground hover:bg-primary/5"}`}
+            >
+              {c.id === "all" ? null : <i className={`size-2 rounded-full ${channel === c.id ? "bg-white" : channelStyle[c.id].dot}`} />}
+              {c.label} {c.count}
+            </button>
+          ))}
+        </div>
       ) : null}
 
       {adding ? (
@@ -305,7 +331,7 @@ export function ReservationsAdmin() {
           </div>
 
           {tab === "calendar" ? (
-            <ReservationCalendar items={view.items} today={view.today} renderCard={(r) => card(r, "calendar")} />
+            <ReservationCalendar items={view.items.filter((r) => channel === "all" || channelOf(r) === channel)} today={view.today} renderCard={(r) => card(r, "calendar")} />
           ) : found.length ? (
             <ul className={layout === "list" ? "space-y-2" : cardGrid}>{found.map((r) => card(r, "list", layout === "list"))}</ul>
           ) : (
@@ -387,6 +413,11 @@ function LayoutToggle({ label, value, onChange }: { label: string; value: Layout
 }
 
 const linkBtn = "min-h-9 text-sm font-semibold underline-offset-2 hover:underline disabled:opacity-50";
+
+function ChannelBadge({ r }: { r: Reservation }) {
+  const c = channelOf(r);
+  return <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${channelStyle[c].badge}`}>{CHANNEL_LABEL[c]}</span>;
+}
 
 function L({ id, children }: { id: string; children: ReactNode }) {
   return (
@@ -501,7 +532,7 @@ function ReservationCard(props: {
 
   if (row) {
     return (
-      <li className={`rounded-xl border bg-white px-4 py-3 ${dayTag === "오늘" ? "border-primary" : "border-secondary"} ${r.status === "cancelled" ? "opacity-70" : ""}`}>
+      <li className={`rounded-xl border bg-white px-4 py-3 ${channelStyle[channelOf(r)].stripe} ${dayTag === "오늘" ? "border-primary" : "border-secondary"} ${r.status === "cancelled" ? "opacity-70" : ""}`}>
         <div className="flex flex-col gap-2 md:flex-row md:items-center md:gap-4">
           <div className="flex shrink-0 items-center gap-3 md:w-60">
             <span className="w-20 shrink-0 text-xs font-semibold text-muted">
@@ -520,7 +551,7 @@ function ReservationCard(props: {
                 </a>
               ) : null}
               {r.status !== "confirmed" ? <Badge tone={tone}>{STATUS_LABEL[r.status]}</Badge> : null}
-              {r.source === "app" ? <Badge>앱 예약</Badge> : null}
+              <ChannelBadge r={r} />
             </p>
             {r.note ? <p className="mt-0.5 break-words text-xs leading-relaxed text-muted">{r.note}</p> : null}
           </div>
@@ -533,7 +564,7 @@ function ReservationCard(props: {
   }
 
   return (
-    <li className={`flex min-w-0 flex-col overflow-hidden rounded-xl border bg-white ${dayTag === "오늘" ? "border-primary" : "border-secondary"} ${r.status === "cancelled" ? "opacity-70" : ""} ${editing ? "col-span-full" : ""}`}>
+    <li className={`flex min-w-0 flex-col overflow-hidden rounded-xl border bg-white ${channelStyle[channelOf(r)].stripe} ${dayTag === "오늘" ? "border-primary" : "border-secondary"} ${r.status === "cancelled" ? "opacity-70" : ""} ${editing ? "col-span-full" : ""}`}>
       <div className={`flex items-end justify-between gap-3 px-4 py-3 ${band}`}>
         <div className="min-w-0">
           <p className="text-xs font-semibold text-muted">
@@ -556,13 +587,10 @@ function ReservationCard(props: {
           )}
         </p>
         {r.note ? <p className="mt-1 break-words text-sm leading-relaxed text-muted">{r.note}</p> : null}
-        {r.status !== "confirmed" || r.source === "phone" || r.source === "app" ? (
-          <p className="mt-2 flex flex-wrap gap-1.5">
-            {r.status !== "confirmed" ? <Badge tone={tone}>{STATUS_LABEL[r.status]}</Badge> : null}
-            {r.source === "phone" ? <Badge>폰에서 받음</Badge> : null}
-            {r.source === "app" ? <Badge>앱 예약</Badge> : null}
-          </p>
-        ) : null}
+        <p className="mt-2 flex flex-wrap gap-1.5">
+          <ChannelBadge r={r} />
+          {r.status !== "confirmed" ? <Badge tone={tone}>{STATUS_LABEL[r.status]}</Badge> : null}
+        </p>
 
       {actions}
       {rawText}

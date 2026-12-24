@@ -47,7 +47,6 @@ export default function DepositBox({ r, hint, busy, onSave }: { r: Reservation; 
         <b className={paid ? "text-emerald-800" : "text-red-700"}>
           {paid ? `예약금 ${won(paid.amount)} 입금 완료 (${toKstLocal(paid.at).slice(5, 10).replace("-", "/")})` : `예약금 미입금${depositDue(d) ? ` · ${won(depositDue(d))}` : ""}`}
         </b>
-        {paid && d?.estimate && d.estimate > paid.amount ? <span className="text-muted">예상 잔액 {won(d.estimate - paid.amount)}</span> : null}
         <button type="button" aria-expanded={open} className="ml-auto py-1 font-semibold text-primary underline underline-offset-2" onClick={toggle}>
           {open ? "접기" : paid ? "수정" : "입력"}
         </button>

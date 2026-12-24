@@ -509,7 +509,7 @@ export function ReservationsAdmin() {
           </div>
 
           {tab === "calendar" ? (
-            <ReservationCalendar items={view.items.filter((r) => channel === "all" || channelOf(r) === channel)} today={view.today} renderCard={(r) => card(r, "calendar")} />
+            <ReservationCalendar items={view.items.filter((r) => channel === "all" || channelOf(r) === channel)} allItems={view.items} today={view.today} renderCard={(r) => card(r, "calendar")} />
           ) : found.length ? (
             <ul className={layout === "list" ? "space-y-2" : cardGrid}>{found.map((r) => card(r, "list", layout === "list"))}</ul>
           ) : (

@@ -7,10 +7,13 @@ import { depositDue, depositUnpaid, menuSum, needsDeposit, won } from "@/lib/con
 import { unseenFollowUps } from "@/lib/contract/reservation-followup";
 import { seatLabel } from "@/lib/contract/seats";
 import { channelStyle } from "./ReservationCalendar";
+import SeatMap from "./SeatMap";
+import { btnOutline } from "./ui";
 
 /** 달력에서 고른 날: 팀 수·인원·미입금·메뉴 합계와 한 팀 한 줄. 줄을 누르면 카드가 펼쳐진다. */
-export default function CalendarDayList({ items, renderCard }: { items: Reservation[]; renderCard: (r: Reservation) => ReactNode }) {
+export default function CalendarDayList({ items, seatItems, renderCard }: { items: Reservation[]; seatItems: Reservation[]; renderCard: (r: Reservation) => ReactNode }) {
   const [openId, setOpenId] = useState("");
+  const [showMap, setShowMap] = useState(false);
   const people = items.reduce((n, r) => n + r.people, 0);
   const pending = items.filter((r) => r.status === "pending").length;
   const unpaid = items.filter(depositUnpaid).length;
@@ -29,6 +32,14 @@ export default function CalendarDayList({ items, renderCard }: { items: Reservat
       </p>
       {menu.length ? (
         <p className="mt-1 text-xs leading-relaxed text-muted">정해진 메뉴: {menu.map((m) => `${m.name} ${m.qty}인분`).join(" · ")}</p>
+      ) : null}
+      <button type="button" aria-expanded={showMap} className={`${btnOutline} mt-2 !py-2 text-sm`} onClick={() => setShowMap(!showMap)}>
+        {showMap ? "배치도 닫기" : "배치도 보기"}
+      </button>
+      {showMap ? (
+        <div className="mt-2">
+          <SeatMap items={seatItems} />
+        </div>
       ) : null}
       <ul className="mt-2 space-y-1.5">
         {items.map((r) => {

@@ -41,12 +41,23 @@ export function normalizeSeats(v: unknown): string[] | undefined {
 
 export const seatCapacity = (ids: string[]): number => ids.reduce((n, id) => n + (SEATS[ORDER.get(id) ?? -1]?.capacity ?? 0), 0);
 
-/** "룸1·2, 홀 3·4" */
+// 세 개 이상 이어진 번호는 "9~20"으로 줄인다.
+function joinNumbers(list: number[]): string {
+  const out: string[] = [];
+  for (let i = 0, j = 0; i < list.length; i = j + 1) {
+    j = i;
+    while (list[j + 1] === list[j] + 1) j++;
+    out.push(j - i >= 2 ? `${list[i]}~${list[j]}` : list.slice(i, j + 1).join("·"));
+  }
+  return out.join("·");
+}
+
+/** "룸1·2, 홀 9~20" */
 export function seatLabel(ids: string[]): string {
-  const of = (zone: Seat["zone"]) => SEATS.filter((s) => s.zone === zone && ids.includes(s.id)).map((s) => s.id.slice(1));
+  const of = (zone: Seat["zone"]) => SEATS.filter((s) => s.zone === zone && ids.includes(s.id)).map((s) => Number(s.id.slice(1)));
   const rooms = of("room");
   const hall = of("hall");
-  return [rooms.length ? `룸${rooms.join("·")}` : "", hall.length ? `홀 ${hall.join("·")}` : ""].filter(Boolean).join(", ");
+  return [rooms.length ? `룸${joinNumbers(rooms)}` : "", hall.length ? `홀 ${joinNumbers(hall)}` : ""].filter(Boolean).join(", ");
 }
 
 const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
@@ -68,3 +79,11 @@ export const clashingSeats = (items: Reservation[], r: Reservation): string[] =>
   const taken = takenSeats(items, r);
   return (r.seats ?? []).filter((id) => taken.has(id));
 };
+
+/** 그 시각에 자리를 쓰고 있는 팀: 시작해서 이용 시간이 지나지 않은 예약 */
+export const teamsAt = (items: Reservation[], time: string): Reservation[] =>
+  items.filter((r) => {
+    if (r.status === "cancelled" || !r.time) return false;
+    const gap = minutes(time) - minutes(r.time);
+    return gap >= 0 && gap < SEAT_MINUTES;
+  });

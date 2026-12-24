@@ -11,6 +11,9 @@ export const KEEP_DAYS = 60;
 /** 같은 통화 요약이 폰 자동화 재시도로 두 번 들어오는 것을 막는 시간(분). */
 const DUPLICATE_MINUTES = 10;
 
+/** 앱에서 온 예약을 홈페이지에서 고치면 다음에 가져올 때 앱 내용으로 되돌아가고, 손님 알림도 나가지 않는다. */
+const APP_READONLY: ReservationResult = { status: 409, body: { ok: false, error: "앱 예약은 앱 관리자에서 확정·수정·취소해 주세요." } };
+
 const addDays = (ymd: string, n: number) => new Date(Date.parse(`${ymd}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const STATUSES: ReservationStatus[] = ["pending", "confirmed", "cancelled"];
 const statusOf = (v: unknown): ReservationStatus | null => (typeof v === "string" && (STATUSES as string[]).includes(v) ? (v as ReservationStatus) : null);
@@ -53,6 +56,7 @@ export async function updateReservation(store: ContractStore, id: string, input:
   const b = typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
   const cur = await store.getReservation(id);
   if (!cur) return { status: 404, body: { ok: false, error: "예약을 찾을 수 없습니다." } };
+  if (cur.source === "app") return APP_READONLY;
   const status = b.status === undefined ? cur.status : statusOf(b.status);
   if (!status) return { status: 400, body: { ok: false, error: "상태가 올바르지 않습니다." } };
   // 항목을 보내지 않으면(상태만 바꾸는 요청) 기존 값을 그대로 쓴다.
@@ -64,6 +68,7 @@ export async function updateReservation(store: ContractStore, id: string, input:
 }
 
 export async function removeReservation(store: ContractStore, id: string): Promise<ReservationResult> {
+  if ((await store.getReservation(id))?.source === "app") return APP_READONLY;
   return (await store.deleteReservation(id)) ? { status: 200, body: { ok: true } } : { status: 404, body: { ok: false, error: "예약을 찾을 수 없습니다." } };
 }
 

@@ -38,6 +38,10 @@ export interface Reservation extends ReservationFields {
   audioKey?: string;
   /** 녹음 파일 이름의 지문. 통화 기록만 먼저 받고 녹음이 뒤따라 올 때 같은 통화로 묶는다 */
   callKey?: string;
+  /** 확정 안내를 보낸 때의 "날짜 시간 인원". 내용이 바뀌면 다시 보낼 수 있다 */
+  confirmSentKey?: string;
+  /** 전날 안내를 보낸 방문 날짜 */
+  remindSentFor?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -319,10 +323,16 @@ export function normalizeReservation(v: unknown): Reservation | null {
     raw: typeof o.raw === "string" ? o.raw.slice(0, MAX_RAW) : "",
     ...(typeof o.audioKey === "string" && o.audioKey ? { audioKey: o.audioKey.slice(0, 64) } : {}),
     ...(typeof o.callKey === "string" && o.callKey ? { callKey: o.callKey.slice(0, 64) } : {}),
+    ...(typeof o.confirmSentKey === "string" && o.confirmSentKey ? { confirmSentKey: o.confirmSentKey.slice(0, 40) } : {}),
+    ...(typeof o.remindSentFor === "string" && o.remindSentFor ? { remindSentFor: o.remindSentFor.slice(0, 10) } : {}),
     createdAt: typeof o.createdAt === "string" ? o.createdAt : "",
     updatedAt: typeof o.updatedAt === "string" ? o.updatedAt : "",
   };
 }
+
+export const noticeKey = (r: Pick<ReservationFields, "date" | "time" | "people">): string => `${r.date} ${r.time} ${r.people}`;
+/** 알림톡을 받을 수 있는 휴대전화 번호인지 */
+export const isMobile = (phone: string): boolean => /^01[016789]\d{7,8}$/.test(phone.replace(/\D/g, ""));
 
 /** 목록 정렬: 날짜·시간 순(날짜 없는 것은 뒤로), 같으면 먼저 들어온 순. */
 export function compareReservations(a: Reservation, b: Reservation): number {

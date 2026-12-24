@@ -64,6 +64,11 @@ export async function updateReservation(store: ContractStore, id: string, input:
   const f = validateReservationFields({ name: cur.name, phone: cur.phone, date: cur.date, time: cur.time, people: cur.people, note: cur.note, ...b }, status);
   if (!f.ok) return { status: 400, body: { ok: false, error: f.error } };
   const rec: Reservation = { ...cur, ...f.value, status, updatedAt: now.toISOString() };
+  // 취소했다가 되살리면 손님 안내를 다시 보낼 수 있어야 한다.
+  if (status === "cancelled") {
+    delete rec.confirmSentKey;
+    delete rec.remindSentFor;
+  }
   await store.updateReservation(rec);
   return { status: 200, body: { ok: true, reservation: rec } };
 }

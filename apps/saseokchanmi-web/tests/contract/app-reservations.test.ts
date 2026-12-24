@@ -130,4 +130,12 @@ describe("앱 예약 확정·취소", () => {
     expect(x.sends()).toEqual([]);
     expect(x.db.get("app-a1")?.status).toBe("cancelled");
   });
+
+  it("앱에서 취소된 예약은 다시 확정해 안내를 보내지 않는다", async () => {
+    const x = await setup(doc("canceled"));
+    await x.act("confirm"); // 첫 요청은 화면을 앱에 맞춘다
+    expect(x.db.get("app-a1")?.status).toBe("cancelled");
+    expect((await x.act("confirm")).status).toBe(409);
+    expect(x.sends()).toEqual([]);
+  });
 });

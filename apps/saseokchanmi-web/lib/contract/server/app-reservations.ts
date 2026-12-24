@@ -231,6 +231,8 @@ export async function actOnAppReservation(store: ContractStore, id: string, acti
     return { status: 200, body: { ok: true } };
   }
 
+  // 앱의 안내 서버는 취소된 예약의 상태를 되살리지 않는다. 보내면 문자만 나가고 취소로 남으므로 막는다.
+  if (app.status === "cancelled") return fail(409, "취소된 예약은 여기서 다시 확정할 수 없습니다. 앱에서 상태를 바꾼 뒤 처리해 주세요.");
   // 이미 확정된 예약에는 안내를 다시 보내지 않는다.
   if (app.status === "confirmed") return { status: 200, body: { ok: true, already: true } };
   if (!app.date || !app.time || !app.people) return fail(400, "날짜, 시간, 인원이 모두 있어야 확정할 수 있습니다. 앱에서 확인해 주세요.");

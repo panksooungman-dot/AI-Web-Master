@@ -38,4 +38,10 @@ describe("알림 발송 기록", () => {
     const bad = await noticeLog(createMemoryStore(), env, reply(400, { errorCode: "ValidationError", errorMessage: "startDate 형식 오류" }), now);
     expect(bad.body.error).toContain("400 ValidationError: startDate 형식 오류");
   });
+  it("접수 안내의 \"확정되지는 않습니다\"를 확정 안내로 읽지 않는다", async () => {
+    const receipt = { messageId: "r", type: "ATA", to: "01012345678", statusCode: "3104", dateCreated: "2026-12-24T02:58:00Z", text: "[사색찬미한정식] 예약 문의가 접수되었습니다.\n\n방문일: 2026년 12월 26일 (토) 11:30\n※ 접수만으로 예약이 확정되지는 않습니다." };
+    const items = (await noticeLog(createMemoryStore(), env, reply(200, { messageList: { r: receipt } }), now)).body.items as NoticeEntry[];
+    expect(items[0].kind).toBe("receipt");
+    expect(noticesFor(items, { phone: "01012345678", date: "2026-12-26" })).toEqual([]);
+  });
 });

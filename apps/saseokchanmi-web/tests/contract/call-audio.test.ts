@@ -77,6 +77,14 @@ describe("ingestCall", () => {
     expect(items[0]).toMatchObject({ date: "", time: "", people: 0 });
   });
 
+  it("단체 통화의 메뉴·인분·예약금을 예약금 칸에 채우고 입금 완료는 표시하지 않는다", async () => {
+    const menu = [{ name: "제육 + 조기·가자미 정식", qty: 30 }, { name: "없는 메뉴", qty: 3 }, { name: "솥밥", qty: 0 }];
+    const big = await run({ send: api({ ...answer, people: 30, menu, deposit: 100_000 }) });
+    expect(big.items[0].deposit).toEqual({ menu: [{ name: "제육 + 조기·가자미 정식", price: 20_000, qty: 30 }], estimate: 600_000, due: 100_000 });
+    const small = await run({ send: api({ ...answer, menu: [{ name: "제육 + 조기·가자미 정식", qty: 12 }], deposit: 0 }) });
+    expect(small.items[0].deposit).toBeUndefined();
+  });
+
   it("너무 큰 파일은 보내지 않고, 빈 파일은 거절한다", async () => {
     const big = await run({ a: audio({}, MAX_AUDIO + 1) });
     expect(big.items[0].note).toContain("너무 길어");

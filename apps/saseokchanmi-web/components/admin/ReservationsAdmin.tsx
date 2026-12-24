@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { adminApi } from "@/lib/contract/client/api";
 import { maskPhone, NOTICE_KIND_LABEL, NOTICE_STATE_LABEL, noticesFor, type NoticeEntry } from "@/lib/contract/notice-log";
 import { noticeText, smsKind } from "@/lib/contract/notice-text";
+import { smsRetry, type SmsRetry } from "@/lib/contract/notice-retry";
 import { toKstLocal } from "@/lib/contract/clock-sheet";
 import {
   dowLabel, isMobile, noticeKey,
@@ -201,6 +202,15 @@ export function ReservationsAdmin() {
     setBusy(false);
     if (!res.ok) return window.alert(res.error ?? "보내지 못했습니다.");
     setNotice("확정했고 손님께 안내 발송을 접수했습니다.");
+  }
+
+  // 누른 것을 저장할 뿐이고, 문자가 실제로 갔는지는 알 수 없다.
+  const markSms = (r: Reservation, noticeId: string, done: boolean) =>
+    run(() => adminApi(`/api/admin/reservations/${r.id}/sms-done`, { method: "POST", body: { noticeId, done } }), done ? "문자 보냄으로 표시했습니다." : "표시를 지웠습니다.");
+
+  function confirmSms(e: React.MouseEvent, x: SmsRetry, phone: string) {
+    const r = x.reservation;
+    if (!window.confirm(`${phone.replace(/^(\d{3})(\d{3,4})(\d{4})$/, "$1-$2-$3")}\n${r.name || "이름 미확인"} · ${when(r)}\n\n번호가 맞으면 문자 앱을 엽니다. (${x.label} 글)`)) e.preventDefault();
   }
 
   async function removeEtc(ids: string[]) {
@@ -475,7 +485,10 @@ export function ReservationsAdmin() {
           {log && !log.configured ? <p className="text-sm text-muted">서버에 솔라피 키가 설정되어 있지 않습니다.</p> : null}
           {log && log.configured && !log.error && !log.items.length ? <p className="text-sm text-muted">보낸 예약 알림이 없습니다.</p> : null}
           <ul className="divide-y divide-secondary">
-            {(log?.items ?? []).slice(0, 50).map((e) => (
+            {(log?.items ?? []).slice(0, 50).map((e) => {
+              const retry = view ? smsRetry(e, view.items, view.today) : null;
+              const done = retry?.reservation.smsDone?.includes(e.id) ?? false;
+              return (
               <li key={e.id} className="py-2 text-sm">
                 <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <Badge tone={e.state === "ok" ? "ok" : "warn"}>{NOTICE_STATE_LABEL[e.state]}</Badge>
@@ -494,11 +507,25 @@ export function ReservationsAdmin() {
                     <a href={`tel:${e.phone}`} className="font-semibold text-primary underline underline-offset-2">
                       전화하기
                     </a>
-                    {" · 확정한 예약이면 카드의 '문자 앱으로 다시 안내'를 쓸 수 있습니다."}
                   </p>
                 ) : null}
+                {retry ? (
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    {done ? (
+                      <Badge tone="ok">문자 보냄 표시됨</Badge>
+                    ) : (
+                      <a href={`sms:${e.phone}?body=${encodeURIComponent(retry.body)}`} className={`${btnOutline} !py-2`} onClick={(ev) => confirmSms(ev, retry, e.phone)}>
+                        문자 앱으로 보내기
+                      </a>
+                    )}
+                    <button type="button" className="px-1 py-2 text-sm font-semibold text-muted underline underline-offset-2" disabled={busy} onClick={() => void markSms(retry.reservation, e.id, !done)}>
+                      {done ? "표시 지우기" : "문자 보냈음"}
+                    </button>
+                  </div>
+                ) : null}
               </li>
-            ))}
+              );
+            })}
           </ul>
         </div>
       </FoldPanel>

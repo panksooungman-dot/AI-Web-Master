@@ -74,6 +74,18 @@ export async function updateReservation(store: ContractStore, id: string, input:
 }
 
 /** "기타 통화" 일괄 삭제. 화면에서 본 것만 받고, 지금도 기타인 것만 지운다(그사이 채우거나 확정한 것은 남긴다). */
+/** 실패한 알림 대신 문자를 직접 보냈다는 표시를 남기거나 지운다. 실제 전송을 확인하는 것은 아니다. 앱 예약에도 남는다. */
+export async function markSmsDone(store: ContractStore, id: string, input: unknown): Promise<ReservationResult> {
+  const b = typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
+  const noticeId = typeof b.noticeId === "string" ? b.noticeId.slice(0, 80) : "";
+  if (!noticeId) return { status: 400, body: { ok: false, error: "어떤 알림인지 알 수 없습니다." } };
+  const cur = await store.getReservation(id);
+  if (!cur) return { status: 404, body: { ok: false, error: "예약을 찾을 수 없습니다." } };
+  const rest = (cur.smsDone ?? []).filter((x) => x !== noticeId);
+  await store.updateReservation({ ...cur, smsDone: (b.done === false ? rest : [...rest, noticeId]).slice(-20) });
+  return { status: 200, body: { ok: true } };
+}
+
 export async function removeEtcCalls(store: ContractStore, input: unknown): Promise<ReservationResult> {
   const ids = (input as { ids?: unknown } | null)?.ids;
   if (!Array.isArray(ids) || !ids.length || ids.length > 500 || !ids.every((x) => typeof x === "string")) return { status: 400, body: { ok: false, error: "삭제할 통화가 없습니다." } };

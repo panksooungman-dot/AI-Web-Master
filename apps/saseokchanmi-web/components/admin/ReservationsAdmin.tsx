@@ -283,7 +283,7 @@ export function ReservationsAdmin() {
   ];
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3 sm:space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-bold text-foreground">예약</h1>
         <button type="button" className={adding ? btnOutline : btnPrimary} aria-expanded={adding} onClick={() => setAdding((v) => !v)}>
@@ -297,14 +297,14 @@ export function ReservationsAdmin() {
       {appState?.tone === "ok" ? <p className="text-xs text-muted">{appState.text}</p> : null}
 
       {view ? (
-        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
+        <dl className="grid grid-cols-4 gap-1.5 sm:gap-3">
           {summary.map((x) => (
-            <div key={x.label} className={`rounded-xl border p-3 sm:p-4 ${x.warn ? "border-amber-300 bg-amber-50" : "border-secondary bg-white"}`}>
+            <div key={x.label} className={`rounded-xl border px-1 py-2 text-center sm:p-4 sm:text-left ${x.warn ? "border-amber-300 bg-amber-50" : "border-secondary bg-white"}`}>
               <dt className="text-xs font-semibold text-muted">{x.label}</dt>
-              <dd className={`mt-0.5 text-2xl font-bold tabular-nums ${x.warn ? "text-amber-800" : "text-foreground"}`}>
+              <dd className={`mt-0.5 text-xl font-bold tabular-nums sm:text-2xl ${x.warn ? "text-amber-800" : "text-foreground"}`}>
                 {x.count}
                 <span className="text-sm font-semibold">건</span>
-                {x.people ? <span className="ml-2 text-sm font-semibold text-muted">{x.people}명</span> : null}
+                {x.people ? <span className="block text-xs font-semibold text-muted sm:ml-2 sm:inline sm:text-sm">{x.people}명</span> : null}
               </dd>
             </div>
           ))}
@@ -312,16 +312,16 @@ export function ReservationsAdmin() {
       ) : null}
 
       {view ? (
-        <div className="flex flex-wrap gap-2" role="group" aria-label="들어온 길로 나눠 보기">
+        <div className="grid grid-cols-2 gap-1.5 min-[360px]:grid-cols-4 sm:flex sm:flex-wrap sm:gap-2" role="group" aria-label="들어온 길로 나눠 보기">
           {channels.map((c) => (
             <button
               key={c.id}
               type="button"
               aria-pressed={channel === c.id}
               onClick={() => setChannel(c.id)}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-sm font-semibold tabular-nums transition-colors ${channel === c.id ? "border-primary bg-primary text-white" : "border-secondary bg-white text-foreground hover:bg-primary/5"}`}
+              className={`inline-flex min-h-10 items-center justify-center gap-1 whitespace-nowrap rounded-full border px-1 py-2 text-xs font-semibold tabular-nums transition-colors sm:gap-1.5 sm:px-3.5 sm:text-sm ${channel === c.id ? "border-primary bg-primary text-white" : "border-secondary bg-white text-foreground hover:bg-primary/5"}`}
             >
-              {c.id === "all" ? null : <i className={`size-2 rounded-full ${channel === c.id ? "bg-white" : channelStyle[c.id].dot}`} />}
+              {c.id === "all" ? null : <i className={`size-1.5 shrink-0 rounded-full sm:size-2 ${channel === c.id ? "bg-white" : channelStyle[c.id].dot}`} />}
               {c.label} {c.count}
             </button>
           ))}
@@ -585,7 +585,7 @@ function LayoutToggle({ label, value, onChange }: { label: string; value: Layout
   );
 }
 
-const linkBtn = "min-h-9 text-sm font-semibold underline-offset-2 hover:underline disabled:opacity-50";
+const linkBtn = "min-h-9 text-[13px] sm:text-sm font-semibold underline-offset-2 hover:underline disabled:opacity-50";
 
 function ChannelBadge({ r }: { r: Reservation }) {
   const c = channelOf(r);
@@ -699,7 +699,7 @@ function ReservationCard(props: {
         </button>
       ) : null}
       {r.status === "pending" && !sendable ? <p className="mb-1 text-xs text-amber-700">{canConfirm ? "방문 날짜가 지났습니다." : "날짜·시간·인원이 빠져 있어 앱에서 확인해 주세요."}</p> : null}
-      <div className={`flex flex-wrap items-center gap-x-4 gap-y-1 ${row ? "" : "border-t border-secondary pt-2"}`}>
+      <div className={`flex flex-wrap items-center gap-x-2.5 sm:gap-x-4 ${row ? "" : "border-t border-secondary pt-1 sm:pt-2"}`}>
         {r.status !== "cancelled" ? (
           <button type="button" className={`${linkBtn} text-foreground`} disabled={busy} onClick={() => props.onApp("cancel")}>
             {r.status === "pending" ? "문의 취소" : "예약 취소"}
@@ -722,13 +722,13 @@ function ReservationCard(props: {
           </div>
         </div>
       ) : (
-        <div className={row ? "flex shrink-0 flex-wrap items-center" : "mt-auto pt-3"}>
+        <div className={row ? "flex shrink-0 flex-wrap items-center" : "mt-auto pt-2 sm:pt-3"}>
           {r.status === "pending" ? (
             <button type="button" className={`${btnPrimary} ${row ? "mr-3 !py-2" : "mb-2 w-full"}`} disabled={busy} onClick={canNotify ? props.onNotify : canConfirm ? props.onConfirm : props.onEdit}>
               {canNotify ? "확정하고 안내 보내기" : canConfirm ? "확정" : "채우고 확정하기"}
             </button>
           ) : null}
-          <div className={`flex flex-wrap items-center gap-x-4 gap-y-1 ${row ? "" : "border-t border-secondary pt-2"}`}>
+          <div className={`flex flex-wrap items-center gap-x-2.5 sm:gap-x-4 ${row ? "" : "border-t border-secondary pt-1 sm:pt-2"}`}>
             {r.status === "pending" && canNotify ? (
               <button type="button" className={`${linkBtn} text-primary`} disabled={busy} onClick={props.onConfirm}>
                 안내 없이 확정
@@ -771,18 +771,18 @@ function ReservationCard(props: {
 
   if (row) {
     return (
-      <li className={`rounded-xl border bg-white px-4 py-3 ${channelStyle[channelOf(r)].stripe} ${dayTag === "오늘" ? "border-primary" : "border-secondary"} ${r.status === "cancelled" ? "opacity-70" : ""}`}>
+      <li className={`rounded-xl border bg-white px-3 py-2.5 sm:px-4 sm:py-3 ${channelStyle[channelOf(r)].stripe} ${dayTag === "오늘" ? "border-primary" : "border-secondary"} ${r.status === "cancelled" ? "opacity-70" : ""}`}>
         <div className="flex flex-col gap-2 md:flex-row md:items-center md:gap-4">
           <div className="flex shrink-0 items-center gap-3 md:w-60">
-            <span className="w-20 shrink-0 text-xs font-semibold text-muted">
+            <span className="shrink-0 text-xs font-semibold text-muted md:w-20">
               {r.date ? when({ date: r.date, time: "" }) : "날짜 미확인"}
-              {dayTag ? <b className="block text-primary">{dayTag}</b> : null}
+              {dayTag ? <b className="ml-1.5 text-primary md:ml-0 md:block">{dayTag}</b> : null}
             </span>
             <span className="text-lg font-bold tabular-nums text-foreground">{r.time || "--:--"}</span>
             <span className="text-lg font-bold tabular-nums text-foreground">{r.people ? `${r.people}명` : <span className="text-sm text-amber-700">인원 미확인</span>}</span>
           </div>
           <div className="min-w-0 flex-1">
-            <p className="flex flex-wrap items-baseline gap-x-2">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <span className="break-words text-sm font-bold text-foreground">{r.name || "이름 미확인"}</span>
               {r.phone ? (
                 <a href={`tel:${r.phone.replace(/\D/g, "")}`} className="text-sm tabular-nums text-primary underline underline-offset-2">
@@ -792,9 +792,9 @@ function ReservationCard(props: {
               {r.status !== "confirmed" ? <Badge tone={tone}>{STATUS_LABEL[r.status]}</Badge> : null}
               <ChannelBadge r={r} />
               {callGroup(r) === "check" ? <Badge tone="warn">내용 확인 필요</Badge> : null}
-            </p>
-            {r.note ? <p className="mt-0.5 break-words text-xs leading-relaxed text-muted">{r.note}</p> : null}
-            {remindLine ? <div className="mt-1.5 flex flex-wrap gap-1.5">{remindLine}</div> : null}
+              {remindLine}
+            </div>
+            {r.note ? <p className="mt-0.5 line-clamp-2 break-words text-xs leading-relaxed text-muted sm:line-clamp-none">{r.note}</p> : null}
           </div>
           {editing ? null : actions}
         </div>
@@ -806,17 +806,17 @@ function ReservationCard(props: {
 
   return (
     <li className={`flex min-w-0 flex-col overflow-hidden rounded-xl border bg-white ${channelStyle[channelOf(r)].stripe} ${dayTag === "오늘" ? "border-primary" : "border-secondary"} ${r.status === "cancelled" ? "opacity-70" : ""} ${editing ? "col-span-full" : ""}`}>
-      <div className={`flex items-end justify-between gap-3 px-4 py-3 ${band}`}>
-        <div className="min-w-0">
+      <div className={`flex items-center justify-between gap-3 px-3 py-2 sm:items-end sm:px-4 sm:py-3 ${band}`}>
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 sm:block">
           <p className="text-xs font-semibold text-muted">
             {r.date ? when({ date: r.date, time: "" }) : "날짜 미확인"}
             {dayTag ? <b className="ml-1.5 text-primary">{dayTag}</b> : null}
           </p>
-          <p className="text-2xl font-bold leading-tight tabular-nums text-foreground">{r.time || <span className="text-base text-amber-700">시간 미확인</span>}</p>
+          <p className="text-lg font-bold leading-tight tabular-nums text-foreground sm:text-2xl">{r.time || <span className="text-sm text-amber-700 sm:text-base">시간 미확인</span>}</p>
         </div>
-        <p className="shrink-0 text-2xl font-bold leading-tight tabular-nums text-foreground">{r.people ? `${r.people}명` : <span className="text-base text-amber-700">인원 미확인</span>}</p>
+        <p className="shrink-0 text-lg font-bold leading-tight tabular-nums text-foreground sm:text-2xl">{r.people ? `${r.people}명` : <span className="text-sm text-amber-700 sm:text-base">인원 미확인</span>}</p>
       </div>
-      <div className="flex flex-1 flex-col px-4 py-3">
+      <div className="flex flex-1 flex-col px-3 py-2.5 sm:px-4 sm:py-3">
         <p className="flex flex-wrap items-baseline gap-x-2">
           <span className="break-words text-base font-bold text-foreground">{r.name || "이름 미확인"}</span>
           {r.phone ? (
@@ -827,13 +827,13 @@ function ReservationCard(props: {
             <span className="text-xs text-amber-700">연락처 미확인</span>
           )}
         </p>
-        {r.note ? <p className="mt-1 break-words text-sm leading-relaxed text-muted">{r.note}</p> : null}
-        <p className="mt-2 flex flex-wrap gap-1.5">
+        {r.note ? <p className="mt-1 line-clamp-2 break-words text-xs leading-relaxed text-muted sm:line-clamp-none sm:text-sm">{r.note}</p> : null}
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
           <ChannelBadge r={r} />
           {r.status !== "confirmed" ? <Badge tone={tone}>{STATUS_LABEL[r.status]}</Badge> : null}
           {callGroup(r) === "check" ? <Badge tone="warn">내용 확인 필요</Badge> : null}
-        </p>
-        {remindLine ? <div className="mt-2 flex flex-wrap gap-1.5">{remindLine}</div> : null}
+          {remindLine}
+        </div>
 
       {actions}
       {rawText}

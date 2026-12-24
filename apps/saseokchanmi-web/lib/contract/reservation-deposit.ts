@@ -1,3 +1,4 @@
+import { ADDITIONAL_MENU, SIGNATURE_MENU } from "../content";
 import type { Reservation } from "./reservation";
 import { isOtherCall } from "./reservation-calendar";
 
@@ -7,7 +8,28 @@ export const DEPOSIT_MIN_PEOPLE = 30;
 export const DEPOSIT_RATE = 0.1;
 export const MAX_WON = 100_000_000;
 
+export const MAX_QTY = 500;
+
+/** 고른 메뉴. price는 고를 때의 1인분 가격이라 메뉴판이 바뀌어도 그대로다. */
+export interface DepositMenu {
+  name: string;
+  price: number;
+  qty: number;
+}
+
+/** 메뉴판(lib/content)의 이름과 1인분 가격. */
+export const MENU_PRICES: { name: string; price: number; extra: boolean }[] = [SIGNATURE_MENU, ADDITIONAL_MENU].flatMap((list, i) =>
+  list.flatMap((m) => {
+    const price = Number(m.price?.replace(/^1인/, "").replace(/\D/g, ""));
+    return m.name && price ? [{ name: m.name, price, extra: i === 1 }] : [];
+  }),
+);
+
+export const menuTotal = (menu: { price: number; qty: number }[]): number => menu.reduce((sum, m) => sum + m.price * m.qty, 0);
+
 export interface ReservationDeposit {
+  /** 고른 메뉴. 있으면 estimate는 이 합계다. */
+  menu?: DepositMenu[];
   /** 예상 총액(원) */
   estimate?: number;
   /** 사장님이 직접 정한 예약금. 없으면 예상 총액의 10% */
@@ -34,7 +56,14 @@ export function normalizeDeposit(v: unknown): ReservationDeposit | undefined {
   const o = v as Record<string, unknown>;
   const p = typeof o.paid === "object" && o.paid !== null ? (o.paid as Record<string, unknown>) : null;
   const amount = toWon(p?.amount);
+  const menu = (Array.isArray(o.menu) ? o.menu : []).slice(0, 30).flatMap((x): DepositMenu[] => {
+    const m = (typeof x === "object" && x !== null ? x : {}) as Record<string, unknown>;
+    const price = toWon(m.price);
+    const qty = toWon(m.qty);
+    return typeof m.name === "string" && m.name && price && qty && qty <= MAX_QTY ? [{ name: m.name.slice(0, 40), price, qty }] : [];
+  });
   const d: ReservationDeposit = {
+    ...(menu.length ? { menu } : {}),
     ...(toWon(o.estimate) ? { estimate: toWon(o.estimate) } : {}),
     ...(toWon(o.due) ? { due: toWon(o.due) } : {}),
     ...(amount && typeof p?.at === "string" ? { paid: { amount, at: p.at.slice(0, 30) } } : {}),

@@ -1,6 +1,6 @@
 import { CONTACT } from "@/lib/site-config";
 import { kst } from "../clock-sheet";
-import { depositHint, depositUnpaid, MAX_WON, normalizeDeposit } from "../reservation-deposit";
+import { depositHint, depositUnpaid, MAX_QTY, MAX_WON, MENU_PRICES, menuTotal, normalizeDeposit, type DepositMenu } from "../reservation-deposit";
 import { parseReservationText, validateReservationFields, MAX_RAW, type Reservation, type ReservationSource, type ReservationStatus } from "../reservation";
 import { callGroup, isOtherCall } from "../reservation-calendar";
 import { newId } from "./service";
@@ -92,16 +92,37 @@ export async function markSmsDone(store: ContractStore, id: string, input: unkno
   return { status: 200, body: { ok: true } };
 }
 
+/** 고른 메뉴의 가격을 서버에서 매긴다. 이미 적힌 메뉴는 그때 가격을 지킨다. 잘못된 입력은 null. */
+function pricedMenu(input: unknown, saved: DepositMenu[] = []): DepositMenu[] | null {
+  if (!Array.isArray(input) || !input.length || input.length > 30) return null;
+  const out: DepositMenu[] = [];
+  for (const x of input) {
+    const { name, qty } = (x ?? {}) as { name?: unknown; qty?: unknown };
+    const price = (saved.find((m) => m.name === name) ?? MENU_PRICES.find((m) => m.name === name))?.price;
+    if (typeof name !== "string" || !price || typeof qty !== "number" || !Number.isInteger(qty) || qty < 1 || qty > MAX_QTY) return null;
+    if (out.some((m) => m.name === name)) return null;
+    out.push({ name, price, qty });
+  }
+  return out;
+}
+
 /** 예약금 금액을 적고 입금 확인을 남기거나 지운다. 보내지 않은 항목은 그대로 둔다. null은 지움. */
 export async function setReservationDeposit(store: ContractStore, id: string, input: unknown, now: Date = new Date()): Promise<ReservationResult> {
   const b = typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
   const keys = (["estimate", "due", "paid"] as const).filter((k) => b[k] !== undefined);
-  if (!keys.length || !keys.every((k) => b[k] === null || (typeof b[k] === "number" && Number.isInteger(b[k]) && (b[k] as number) > 0 && (b[k] as number) <= MAX_WON)))
+  const hasMenu = b.menu !== undefined;
+  if ((!keys.length && !hasMenu) || !keys.every((k) => b[k] === null || (typeof b[k] === "number" && Number.isInteger(b[k]) && (b[k] as number) > 0 && (b[k] as number) <= MAX_WON)))
     return { status: 400, body: { ok: false, error: "금액을 확인해 주세요." } };
   const cur = await store.getReservation(id);
   if (!cur) return { status: 404, body: { ok: false, error: "예약을 찾을 수 없습니다." } };
   const next: Record<string, unknown> = { ...cur.deposit };
   for (const k of keys) next[k] = b[k] === null ? undefined : k === "paid" ? { amount: b[k], at: now.toISOString() } : b[k];
+  if (hasMenu) {
+    const menu = b.menu === null ? undefined : pricedMenu(b.menu, cur.deposit?.menu);
+    if (menu === null) return { status: 400, body: { ok: false, error: "메뉴와 인분 수를 확인해 주세요." } };
+    next.menu = menu;
+    if (menu) next.estimate = menuTotal(menu);
+  }
   const rec: Reservation = { ...cur, deposit: normalizeDeposit(next), updatedAt: now.toISOString() };
   if (!rec.deposit) delete rec.deposit;
   await store.updateReservation(rec);

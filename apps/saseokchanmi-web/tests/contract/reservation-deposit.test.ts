@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { normalizeReservation, type Reservation } from "@/lib/contract/reservation";
-import { depositDue, depositHint, depositUnpaid, needsDeposit } from "@/lib/contract/reservation-deposit";
+import { depositDue, depositHint, depositUnpaid, MENU_PRICES, needsDeposit } from "@/lib/contract/reservation-deposit";
 import { createMemoryStore } from "@/lib/contract/server/backends";
 import { setReservationDeposit } from "@/lib/contract/server/reservations";
 
@@ -17,6 +17,20 @@ describe("예약금", () => {
     expect(depositDue({ estimate: 900_000 })).toBe(90_000);
     expect(depositDue({ estimate: 900_000, due: 100_000 })).toBe(100_000);
     expect(depositDue(undefined)).toBe(0);
+  });
+  it("메뉴와 인분 수로 총액을 매기고 가격은 서버가 정한다", async () => {
+    const store = createMemoryStore();
+    await store.insertReservation(res());
+    const [a, b] = ["제육 + 조기·가자미 정식", "LA갈비 + 조기·가자미 정식"];
+    expect(MENU_PRICES.find((m) => m.name === a)?.price).toBe(20_000);
+    await setReservationDeposit(store, "r1", { paid: 100_000 });
+    expect((await setReservationDeposit(store, "r1", { menu: [{ name: a, qty: 30, price: 1 }, { name: b, qty: 10 }] })).status).toBe(200);
+    expect((await store.getReservation("r1"))?.deposit).toMatchObject({ estimate: 880_000, paid: { amount: 100_000 } });
+    for (const menu of [[{ name: "없는 메뉴", qty: 1 }], [{ name: a, qty: 0 }], [], [{ name: a, qty: 1 }, { name: a, qty: 2 }]])
+      expect((await setReservationDeposit(store, "r1", { menu })).status).toBe(400);
+    await setReservationDeposit(store, "r1", { menu: null, estimate: 500_000 });
+    expect((await store.getReservation("r1"))?.deposit).toMatchObject({ estimate: 500_000 });
+    expect((await store.getReservation("r1"))?.deposit?.menu).toBeUndefined();
   });
   it("이름이 같은 입금 문자만 알려 준다", () => {
     const list = [{ depositor: "김 단체", amount: 90_000 }];

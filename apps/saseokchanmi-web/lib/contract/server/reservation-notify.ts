@@ -1,5 +1,5 @@
 import { kst } from "../clock-sheet";
-import { noticeText, smsKind, visitDate, type NoticeKind } from "../notice-text";
+import { noticeText, visitDate, type NoticeKind } from "../notice-text";
 import { isMobile, noticeKey, type Reservation } from "../reservation";
 import { mobileOf } from "./alimtalk";
 import { notifyOwner, postSolapiMessages, type Env } from "./notify";
@@ -80,32 +80,4 @@ export async function runVisitReminders(store: ContractStore, env: Env = process
   }
   if (result.failed) await notifyOwner(`[사색찬미] 내일 방문 안내 ${result.failed}건을 보내지 못했습니다. 예약 화면에서 확인해 전화해 주세요.`, env, fetchFn);
   return result;
-}
-
-/** 알림톡이 닿지 않는 손님(카카오톡 미사용 등)에게 같은 안내를 문자로만 다시 보낼 때의 간격 */
-const SMS_AGAIN_MINUTES = 10;
-
-/**
- * 사장님이 누른 "문자로 안내 보내기". 확정된 예약에만, 지금 저장된 날짜·시간·인원으로 글을 만든다.
- * 내일 방문이면 전날 안내, 그 밖에는 확정 안내를 보낸다. 앱 예약에도 쓸 수 있다.
- */
-export async function sendSmsNotice(store: ContractStore, id: string, env: Env = process.env, fetchFn: typeof fetch = fetch, now: Date = new Date()): Promise<ReservationResult> {
-  const r = await store.getReservation(id);
-  if (!r) return fail(404, "예약을 찾을 수 없습니다.");
-  if (r.status !== "confirmed") return fail(409, "확정한 예약에만 보낼 수 있습니다.");
-  if (!r.date || !r.time || !r.people) return fail(400, "날짜, 시간, 인원이 모두 있어야 보낼 수 있습니다.");
-  const today = kst(now.toISOString()).date;
-  if (r.date < today) return fail(400, "방문 날짜가 지난 예약입니다.");
-  const to = isMobile(r.phone) ? mobileOf(r.phone) : null;
-  if (!to) return fail(400, "휴대전화 번호가 있어야 보낼 수 있습니다.");
-  if (r.smsSentAt && now.getTime() - Date.parse(r.smsSentAt) < SMS_AGAIN_MINUTES * 60_000) return fail(409, `방금 보냈습니다. ${SMS_AGAIN_MINUTES}분 뒤에 다시 보낼 수 있습니다.`);
-  const missing = ["SOLAPI_API_KEY", "SOLAPI_API_SECRET", "SOLAPI_FROM"].filter((k) => !env[k]?.trim());
-  if (missing.length) return fail(503, `문자 설정이 비어 있습니다: ${missing.join(", ")}`);
-  const kind = smsKind(r.date, today);
-  const sent = await postSolapiMessages(env, [{ to, from: env.SOLAPI_FROM!.replace(/\D/g, ""), text: noticeText(kind, r) }], fetchFn);
-  if (!sent.ok) return fail(502, `문자를 보내지 못했습니다. (${sent.error ?? "오류"})`);
-  // 통화·직접 입력 예약은 같은 안내가 자동으로 또 나가지 않게 표시한다. 앱 예약의 자동 안내는 앱 서버가 맡는다.
-  const mark = r.source === "app" ? {} : kind === "remind" ? { remindSentFor: r.date } : { confirmSentKey: noticeKey(r) };
-  await store.updateReservation({ ...r, ...mark, smsSentAt: now.toISOString(), updatedAt: now.toISOString() });
-  return { status: 200, body: { ok: true } };
 }

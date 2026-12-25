@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { Reservation } from "@/lib/contract/reservation";
-import { clashingSeats, HALL_CAPACITY, recommendSeats, ROOM_CAPACITY, SEATS, SEAT_MINUTES, seatCapacity, seatLabel, takenSeats, type Seat } from "@/lib/contract/seats";
+import { clashingSeats, HALL_CAPACITY, recommendSeats, ROOM_CAPACITY, SEATS, SEAT_MINUTES, seatCapacity, seatLabel, seatShares, takenSeats, type Seat } from "@/lib/contract/seats";
 import { btnOutline, btnPrimary } from "./ui";
 
 /** 예약 카드의 자리 칸: 고른 자리를 보여 주고, 누르면 POS와 같은 모양의 자리표가 열린다. */
@@ -24,6 +24,7 @@ export default function SeatPicker({ r, items, busy, canEdit, onSave }: { r: Res
   const seatButton = (s: Seat) => {
     const owner = taken.get(s.id);
     const on = picked!.includes(s.id);
+    const sit = on ? (seatShares(picked!, r.people).get(s.id) ?? 0) : 0;
     return (
       <button
         key={s.id}
@@ -36,6 +37,7 @@ export default function SeatPicker({ r, items, busy, canEdit, onSave }: { r: Res
         onClick={() => toggle(s.id)}
       >
         {s.name}
+        {sit ? <span className="ml-1 text-xs">{sit}명</span> : null}
         {owner ? <span className="block truncate px-0.5 text-[10px] font-normal">{owner.name || owner.time}</span> : null}
       </button>
     );

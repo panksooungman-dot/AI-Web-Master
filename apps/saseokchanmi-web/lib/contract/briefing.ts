@@ -1,6 +1,8 @@
 import { kst } from "./clock-sheet";
+import type { NoticeEntry } from "./notice-log";
+import { smsRetry, type SmsRetry } from "./notice-retry";
 import { compareReservations, dowLabel, type Reservation } from "./reservation";
-import { isOtherCall } from "./reservation-calendar";
+import { isOtherCall, remindInfo } from "./reservation-calendar";
 import { sameDayDuplicates } from "./reservation-followup";
 import { fullTimes } from "./seats";
 
@@ -66,3 +68,28 @@ export const briefingSpeech = (sections: BriefSection[]): string =>
     .replace(/\((.)\)/g, " $1요일")
     .replace(/(\d{1,2}):(\d{2})/g, (_, h: string, m: string) => `${Number(h)}시${m === "00" ? "" : ` ${Number(m)}분`}`)
     .replace(/·/g, ", ");
+
+export interface NoticeBrief {
+  /** 아직 닿지 않은 손님 알림. retry가 있으면 문자 앱으로 보낼 수 있다 */
+  failed: { entry: NoticeEntry; retry: SmsRetry | null }[];
+  /** 오늘 오후 5시에 홈페이지가 전날 안내를 보낼 예약 */
+  planned: Reservation[];
+  /** 어제·오늘 손님에게 보낸 것 */
+  sent: NoticeEntry[];
+}
+
+/** 발송 기록에서 브리핑에 올릴 것만 고른다. 사장님에게 간 알림은 뺀다. */
+export function noticeBrief(entries: NoticeEntry[], items: Reservation[], today: string, nowLocal: string): NoticeBrief {
+  const since = next(today, -1);
+  const guest = entries.filter((e) => e.kind !== "owner" && e.kind !== "other");
+  const recent = (e: NoticeEntry) => !!e.at && kst(e.at).date >= since;
+  const same = (a: NoticeEntry, b: NoticeEntry) => a.kind === b.kind && a.phone === b.phone && a.visitDate === b.visitDate;
+  const failed = guest
+    // 뒤에 다시 보내 닿았으면 뺀다.
+    .filter((e) => e.state === "fail" && !guest.some((o) => o.state !== "fail" && same(o, e) && o.at > e.at))
+    .map((entry) => ({ entry, retry: smsRetry(entry, items, today) }))
+    // 문자 보냄으로 표시한 것은 빼고, 지금 보낼 수 있거나 어제·오늘 실패한 것만 올린다.
+    .filter(({ entry, retry }) => (retry ? !retry.reservation.smsDone?.includes(entry.id) : recent(entry)));
+  const planned = items.filter((r) => r.source !== "app" && r.date === next(today, 1) && remindInfo(r, nowLocal)?.tone === "ready").sort(compareReservations);
+  return { failed, planned, sent: guest.filter((e) => e.state !== "fail" && recent(e)).sort((a, b) => b.at.localeCompare(a.at)) };
+}

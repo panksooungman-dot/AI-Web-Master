@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { briefingSpeech, buildBriefing } from "@/lib/contract/briefing";
+import { briefingSpeech, buildBriefing, noticeBrief } from "@/lib/contract/briefing";
 import { normalizeReservation, type Reservation } from "@/lib/contract/reservation";
 
 const res = (id: string, o: Partial<Reservation>) =>
@@ -30,6 +30,22 @@ describe("브리핑", () => {
     expect(speech).toContain("13시 새문의");
     expect(speech).toContain("일요일");
     expect(speech).not.toMatch(/\d:\d/);
+  });
+
+  it("발송: 다시 닿은 실패와 문자 보낸 것은 빼고, 오늘 5시 예정을 센다", () => {
+    const n = (id: string, state: "ok" | "fail", at: string, o = {}) => ({ id, state, at, kind: "confirm" as const, phone: "01011112222", name: "", visitDate: "2027-01-10", channel: "알림톡" as const, reason: "", ...o });
+    const list = [res("a", { phone: "010-1111-2222" }), res("b", { phone: "010-3333-4444", time: "12:30", smsDone: ["f3"] })];
+    const entries = [
+      n("f1", "fail", "2027-01-09T01:00:00Z"),
+      n("f2", "fail", "2027-01-09T01:00:00Z", { kind: "deposit" }),
+      n("ok2", "ok", "2027-01-09T02:00:00Z", { kind: "deposit" }),
+      n("f3", "fail", "2027-01-09T01:00:00Z", { phone: "01033334444" }),
+      n("owner", "fail", "2027-01-09T01:00:00Z", { kind: "owner" }),
+    ];
+    const brief = noticeBrief(entries, list, "2027-01-09", "2027-01-09T12:00");
+    expect(brief.failed.map((f) => [f.entry.id, f.retry?.reservation.id])).toEqual([["f1", "a"]]);
+    expect(brief.sent.map((e) => e.id)).toEqual(["ok2"]);
+    expect(brief.planned.map((r) => r.id)).toEqual(["a", "b"]);
   });
 
   it("예약이 없으면 할 일이 없다", () => {

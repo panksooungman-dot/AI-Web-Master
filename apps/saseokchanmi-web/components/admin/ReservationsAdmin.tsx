@@ -329,7 +329,14 @@ export function ReservationsAdmin() {
       {appState?.tone === "error" ? <Notice tone="error">{`앱 예약: ${appState.text}`}</Notice> : null}
       {appState?.tone === "ok" ? <p className="text-xs text-muted">{appState.text}</p> : null}
 
-      {view ? <BriefingPanel items={view.items} today={view.today} renderCard={(r) => card(r, "briefing")} /> : null}
+      {view ? (
+        <BriefingPanel
+          items={view.items}
+          today={view.today}
+          renderCard={(r) => card(r, "briefing")}
+          notices={{ log, nowLocal, busy, confirmSms, markSms: (r, id) => void markSms(r, id, true) }}
+        />
+      ) : null}
 
       {view ? (
         <dl className="grid grid-cols-4 gap-1.5 sm:gap-3">

@@ -25,11 +25,12 @@ import { depositUnpaid, needsDeposit, type DepositHint } from "@/lib/contract/re
 import { unseenFollowUps, sameDayDuplicates } from "@/lib/contract/reservation-followup";
 import FollowUpBox from "./FollowUpBox";
 import SeatPicker from "./SeatPicker";
+import BriefingPanel from "./BriefingPanel";
 
 type View = { today: string; items: Reservation[]; counts: { pending: number; today: number; tomorrow: number }; depositHints?: Record<string, DepositHint> };
 type Draft = { fields: ReservationFields; missing: MissingField[]; raw: string; source: "paste" | "manual" };
 // 같은 예약이 달력과 목록에 함께 보이므로, 어느 쪽에서 고치는지(place)도 기억한다.
-type Place = "list" | "calendar" | "tomorrow";
+type Place = "list" | "calendar" | "tomorrow" | "briefing";
 type Tab = "upcoming" | "calendar" | "past";
 type Layout = "grid" | "list";
 const PENDING_PREVIEW = 4;
@@ -327,6 +328,8 @@ export function ReservationsAdmin() {
       {notice ? <Notice tone="ok">{notice}</Notice> : null}
       {appState?.tone === "error" ? <Notice tone="error">{`앱 예약: ${appState.text}`}</Notice> : null}
       {appState?.tone === "ok" ? <p className="text-xs text-muted">{appState.text}</p> : null}
+
+      {view ? <BriefingPanel items={view.items} today={view.today} renderCard={(r) => card(r, "briefing")} /> : null}
 
       {view ? (
         <dl className="grid grid-cols-4 gap-1.5 sm:gap-3">

@@ -22,6 +22,7 @@ export default function BriefingPanel({ items, today, renderCard, notices }: { i
   const [open, setOpen] = useState("");
   const [speaking, setSpeaking] = useState(false);
   const [showSent, setShowSent] = useState(false);
+  const [slack, setSlack] = useState<{ busy: boolean; message: string }>({ busy: false, message: "" });
   const sections = buildBriefing(items, today);
   const { log, nowLocal } = notices;
   const brief = noticeBrief(log?.items ?? [], items, today, nowLocal);
@@ -32,6 +33,17 @@ export default function BriefingPanel({ items, today, renderCard, notices }: { i
   const speech = briefingSpeech([...sections, { title: `알림 발송, ${counts}`, lines: [] }]);
 
   useEffect(() => () => window.speechSynthesis?.cancel(), []);
+
+  async function sendSlack() {
+    setSlack({ busy: true, message: "" });
+    try {
+      const res = await fetch("/api/admin/reservations/briefing-slack", { method: "POST" });
+      const data = (await res.json().catch(() => null)) as { error?: string } | null;
+      setSlack({ busy: false, message: res.ok ? "슬랙으로 보냈습니다." : data?.error || "보내지 못했습니다." });
+    } catch {
+      setSlack({ busy: false, message: "보내지 못했습니다. 인터넷 연결을 확인해 주세요." });
+    }
+  }
 
   function listen() {
     const synth = window.speechSynthesis;
@@ -50,10 +62,20 @@ export default function BriefingPanel({ items, today, renderCard, notices }: { i
     <section aria-label="브리핑" className="rounded-xl border border-secondary bg-white p-4 shadow-sm">
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-base font-bold text-foreground">📋 브리핑</h2>
-        <button type="button" className={`${btnOutline} !py-2 text-sm`} aria-pressed={speaking} onClick={listen}>
-          {speaking ? "■ 그만 듣기" : "▶ 듣기"}
-        </button>
+        <div className="flex gap-2">
+          <button type="button" className={`${btnOutline} !py-2 text-sm`} disabled={slack.busy} onClick={() => void sendSlack()}>
+            {slack.busy ? "보내는 중" : "슬랙 보내기"}
+          </button>
+          <button type="button" className={`${btnOutline} !py-2 text-sm`} aria-pressed={speaking} onClick={listen}>
+            {speaking ? "■ 그만 듣기" : "▶ 듣기"}
+          </button>
+        </div>
       </div>
+      {slack.message ? (
+        <p role="status" className="mt-2 text-sm text-muted">
+          {slack.message}
+        </p>
+      ) : null}
       {sections.map((s, i) => (
         <section key={i} className="mt-3 border-t border-secondary pt-2">
           <h3 className="text-sm font-bold text-foreground">{s.title}</h3>

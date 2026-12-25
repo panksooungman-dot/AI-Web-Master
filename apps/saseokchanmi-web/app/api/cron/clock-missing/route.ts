@@ -1,15 +1,15 @@
 import { runMissingCheckoutAlert } from "@/lib/contract/server/clock-alert";
 import { denyCron } from "@/lib/contract/server/cron";
 import { guarded, json } from "@/lib/contract/server/http";
+import { runMorningBriefing } from "@/lib/contract/server/morning-briefing";
 import { purgeOldReservations } from "@/lib/contract/server/reservation-retention";
 import { getStore } from "@/lib/contract/server/select";
-import { runTodaySummary } from "@/lib/contract/server/today-summary";
 import { runUnconfirmedAlert } from "@/lib/contract/server/unconfirmed-alert";
 
 export const dynamic = "force-dynamic";
 
 /**
- * 매일 오전 9시에 사업주에게 알릴 것을 모아 보낸다: 퇴근 기록이 빠진 직원, 내일 방문인데 확정 전인 예약, 오늘 예약 요약.
+ * 매일 오전 9시에 사업주에게 알릴 것을 모아 보낸다: 퇴근 기록이 빠진 직원, 내일 방문인데 확정 전인 예약, 오늘의 브리핑(슬랙).
  * 보유 기간(1년)이 지난 예약·통화 기록도 이때 지운다. 하나가 실패해도 나머지는 한다.
  */
 export async function GET(request: Request) {
@@ -18,9 +18,9 @@ export async function GET(request: Request) {
     if (denied) return denied;
     const store = getStore();
     const [clock, reservation, purge] = await Promise.allSettled([runMissingCheckoutAlert(store), runUnconfirmedAlert(store), purgeOldReservations(store)]);
-    // 확정 전 알림이 앱 예약을 맞춰 둔 뒤에 오늘 요약을 만든다.
-    const [today] = await Promise.allSettled([runTodaySummary(store)]);
-    if (today.status === "rejected") console.error("[cron] 오늘 예약 요약 실패", today.reason);
+    // 확정 전 알림이 앱 예약을 맞춰 둔 뒤에 브리핑을 만든다.
+    const [today] = await Promise.allSettled([runMorningBriefing(store)]);
+    if (today.status === "rejected") console.error("[cron] 브리핑 알림 실패", today.reason);
     if (purge.status === "rejected") console.error("[cron] 지난 예약 기록 삭제 실패", purge.reason);
     if (clock.status === "rejected") console.error("[cron] 퇴근 누락 알림 실패", clock.reason);
     if (reservation.status === "rejected") console.error("[cron] 확정 전 예약 알림 실패", reservation.reason);

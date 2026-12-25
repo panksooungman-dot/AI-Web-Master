@@ -6,8 +6,9 @@ import { buildReservationMonth, channelOf, CHANNEL_LABEL, shiftMonth, type Reser
 import { dowLabel, type Reservation } from "@/lib/contract/reservation";
 import { fullTimes } from "@/lib/contract/seats";
 import CalendarDayList from "./CalendarDayList";
+import DaySheet from "./DaySheet";
 import type { SeatEdit } from "./SeatMap";
-import { btnOutline, Panel } from "./ui";
+import { btnOutline, btnPrimary, Panel } from "./ui";
 
 const DOW = ["월", "화", "수", "목", "금", "토", "일"];
 const dowTone = (i: number) => (i === 6 ? "text-red-600" : i === 5 ? "text-blue-700" : "text-muted");
@@ -28,10 +29,10 @@ export const channelStyle: Record<ReservationChannel, { dot: string; badge: stri
 /** 예약 카드를 늘어놓는 격자. 휴대폰 1칸, 태블릿 2칸, PC 3칸. */
 export const cardGrid = "grid gap-3 sm:grid-cols-2 lg:grid-cols-3";
 
-/** 월간 예약 달력. 날짜를 누르면 아래에 그날 예약이 펼쳐진다. */
-export function ReservationCalendar({ items, allItems, today, busy, onSeats, renderCard }: { items: Reservation[]; allItems: Reservation[]; busy: boolean; onSeats: SeatEdit["onSeats"]; today: string; renderCard: (r: Reservation) => ReactNode }) {
+/** 월간 예약 달력. 날짜를 누르면 그날 예약이 팝업으로 뜬다. */
+export function ReservationCalendar({ items, allItems, today, busy, onSeats, renderCard, status, onAdd }: { status: ReactNode; onAdd: (date: string) => void; items: Reservation[]; allItems: Reservation[]; busy: boolean; onSeats: SeatEdit["onSeats"]; today: string; renderCard: (r: Reservation) => ReactNode }) {
   const [month, setMonth] = useState(() => today.slice(0, 7));
-  const [picked, setPicked] = useState(today);
+  const [picked, setPicked] = useState("");
   // 서버는 지난 예약을 60일 전 것까지만 보내므로 그보다 앞 달로는 넘기지 않는다.
   const [firstMonth] = useState(() => new Date(Date.parse(`${today}T00:00:00Z`) - 60 * 86_400_000).toISOString().slice(0, 7));
   const calendar = buildReservationMonth(month, items);
@@ -41,7 +42,7 @@ export function ReservationCalendar({ items, allItems, today, busy, onSeats, ren
 
   function go(next: string) {
     setMonth(next);
-    setPicked(next === today.slice(0, 7) ? today : "");
+    setPicked("");
   }
 
   return (
@@ -114,17 +115,33 @@ export function ReservationCalendar({ items, allItems, today, busy, onSeats, ren
         )}
       </div>
 
+      <p className="mt-3 text-sm text-muted">날짜를 누르면 그날 예약이 보입니다.</p>
       {day ? (
-        <section className="mt-4" aria-label={`${dayLabel(day.date)} 예약`}>
-          <h3 className="mb-2 text-sm font-bold text-foreground">
-            {dayLabel(day.date)}
-            {day.date === today ? " · 오늘" : ""}
-          </h3>
-          {day.items.length ? <CalendarDayList key={day.date} items={day.items} seatItems={allItems.filter((r) => r.date === day.date).sort(compareReservations)} seatEdit={{ today, busy, onSeats }} renderCard={renderCard} /> : <p className="text-sm text-muted">이 날은 예약이 없습니다.</p>}
-        </section>
-      ) : (
-        <p className="mt-3 text-sm text-muted">날짜를 누르면 그날 예약이 보입니다.</p>
-      )}
+        <DaySheet key={day.date} title={`${dayLabel(day.date)}${day.date === today ? " · 오늘" : ""}`} onClose={() => setPicked("")}>
+          {(close) => (
+            <>
+              {status}
+              {day.items.length ? (
+                <CalendarDayList items={day.items} seatItems={allItems.filter((r) => r.date === day.date).sort(compareReservations)} seatEdit={{ today, busy, onSeats }} renderCard={renderCard} />
+              ) : (
+                <p className="text-sm text-muted">이 날은 예약이 없습니다.</p>
+              )}
+              {day.date >= today ? (
+                <button
+                  type="button"
+                  className={`${btnPrimary} mt-4 w-full`}
+                  onClick={() => {
+                    onAdd(day.date);
+                    close();
+                  }}
+                >
+                  + 이 날짜에 예약 추가
+                </button>
+              ) : null}
+            </>
+          )}
+        </DaySheet>
+      ) : null}
       <p className="mt-3 text-xs text-muted">취소한 예약과 날짜를 아직 모르는 문의는 달력에 나오지 않습니다.</p>
     </Panel>
   );

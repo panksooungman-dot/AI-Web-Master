@@ -41,6 +41,24 @@ export function normalizeSeats(v: unknown): string[] | undefined {
 
 export const seatCapacity = (ids: string[]): number => ids.reduce((n, id) => n + (SEATS[ORDER.get(id) ?? -1]?.capacity ?? 0), 0);
 
+/**
+ * 한 팀이 잡은 자리마다 몇 명이 앉는지. 자리 정원 안에서 고르게 나눈다(20명·룸 4개 → 5명씩).
+ * 자리가 모자라면 정원까지만 적는다.
+ */
+export function seatShares(ids: string[], people: number): Map<string, number> {
+  const shares = new Map(ids.map((id) => [id, 0]));
+  let left = Math.min(Math.max(people, 0), seatCapacity(ids));
+  while (left > 0) {
+    for (const id of ids) {
+      if (left > 0 && shares.get(id)! < SEATS[ORDER.get(id)!].capacity) {
+        shares.set(id, shares.get(id)! + 1);
+        left--;
+      }
+    }
+  }
+  return shares;
+}
+
 // 세 개 이상 이어진 번호는 "9~20"으로 줄인다.
 function joinNumbers(list: number[]): string {
   const out: string[] = [];

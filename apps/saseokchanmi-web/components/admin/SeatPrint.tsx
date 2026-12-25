@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { dowLabel, type Reservation } from "@/lib/contract/reservation";
 import { menuSum } from "@/lib/contract/reservation-deposit";
-import { seatLabel, SEATS, teamsAt, type Seat } from "@/lib/contract/seats";
+import { seatLabel, SEATS, seatShares, teamsAt, type Seat } from "@/lib/contract/seats";
 import { openPrint, printCss } from "./print";
 
 const CSS = `${printCss("seats")}
@@ -33,9 +33,11 @@ export default function SeatPrint({ items, request }: { items: Reservation[]; re
         const teams = teamsAt(live, time);
         const cell = (s: Seat) => {
           const i = teams.findIndex((r) => r.seats?.includes(s.id));
+          const sit = i >= 0 ? seatShares(teams[i].seats!, teams[i].people).get(s.id) : 0;
           return (
             <div key={s.id} className={`seat ${i >= 0 ? "used" : ""}`} style={s.zone === "hall" ? { gridColumn: s.col, gridRow: s.row } : undefined}>
               <b>{s.name}</b>
+              {sit ? <b> · {sit}명</b> : null}
               {i >= 0 ? (
                 <div>
                   <b>({i + 1})</b> {teams[i].name || "미확인"}

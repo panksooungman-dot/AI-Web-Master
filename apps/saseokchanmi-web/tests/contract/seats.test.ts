@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { normalizeReservation, type Reservation } from "@/lib/contract/reservation";
-import { fullTimes, recommendSeats, seatCapacity, seatLabel, SEATS, teamsAt } from "@/lib/contract/seats";
+import { fullTimes, recommendSeats, seatCapacity, seatLabel, SEATS, seatShares, teamsAt } from "@/lib/contract/seats";
 import { createMemoryStore } from "@/lib/contract/server/backends";
 import { setReservationSeats } from "@/lib/contract/server/reservations";
 
@@ -58,5 +58,18 @@ describe("자리 배정", () => {
     expect((await set("a", [])).status).toBe(200);
     expect((await store.getReservation("a"))?.seats).toBeUndefined();
     expect((await set("none", [])).status).toBe(404);
+  });
+});
+
+describe("자리별 인원", () => {
+  const counts = (ids: string[], people: number) => [...seatShares(ids, people).values()];
+  it("정원 안에서 고르게 나누고 합이 예약 인원과 같다", () => {
+    expect(counts(["R1", "R2", "R3", "R4"], 20)).toEqual([5, 5, 5, 5]);
+    expect(counts(["R1", "R2"], 10)).toEqual([5, 5]);
+    expect(counts(["H17", "R1"], 9)).toEqual([4, 5]);
+  });
+  it("자리가 모자라면 정원까지만, 인원을 모르면 0", () => {
+    expect(counts(["R1"], 20)).toEqual([6]);
+    expect(counts(["H17"], 0)).toEqual([0]);
   });
 });

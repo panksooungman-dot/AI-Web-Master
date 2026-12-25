@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { Reservation } from "@/lib/contract/reservation";
 import { channelOf, CHANNEL_LABEL } from "@/lib/contract/reservation-calendar";
 import { depositDue, depositUnpaid, menuSum, needsDeposit, won } from "@/lib/contract/reservation-deposit";
-import { recommendSeats, seatCapacity, seatLabel, SEATS, takenSeats, teamsAt, type Seat } from "@/lib/contract/seats";
+import { recommendSeats, seatCapacity, seatLabel, SEATS, seatShares, takenSeats, teamsAt, type Seat } from "@/lib/contract/seats";
 import SeatPrint from "./SeatPrint";
 import { btnOutline, btnPrimary } from "./ui";
 
@@ -52,13 +52,14 @@ export default function SeatMap({ items, today, busy, onSeats }: { items: Reserv
     const owners = teams.filter((r) => (r.id === picked ? seatsOf : (r.seats ?? [])).includes(s.id));
     const owner = owners.find((r) => r.id === picked) ?? owners[0] ?? blocked.get(s.id);
     const free = !owner && canEdit;
+    const sit = owner ? (seatShares(owner.id === picked ? seatsOf : (owner.seats ?? []), owner.people).get(s.id) ?? 0) : 0;
     const label = s.zone === "hall" ? `홀 ${s.name}` : s.name;
     return (
       <button
         key={s.id}
         type="button"
         disabled={!free && !(owner && teams.includes(owner))}
-        aria-label={owner ? `${label}, ${owner.name || "이름 미확인"} ${owner.people}명` : `${label}, 빈 자리`}
+        aria-label={owner ? `${label}, ${owner.name || "이름 미확인"} ${sit}명` : `${label}, 빈 자리`}
         aria-pressed={!!owner && owner.id === picked}
         style={s.zone === "hall" ? { gridColumn: s.col, gridRow: s.row } : undefined}
         className={`min-h-12 min-w-0 rounded-md border text-sm font-bold tabular-nums ${
@@ -67,6 +68,7 @@ export default function SeatMap({ items, today, busy, onSeats }: { items: Reserv
         onClick={() => (canEdit && (!owner || owner.id === picked) ? toggle(s.id) : setPicked(owner!.id))}
       >
         {s.name}
+        {sit ? <span className="ml-1 text-xs">{sit}명</span> : null}
         {owner ? <span className="block truncate px-0.5 text-[10px] font-normal">{owner.name || "미확인"}</span> : null}
       </button>
     );

@@ -166,6 +166,15 @@ export function ReservationsAdmin() {
     }
   }
 
+  /** 달력에서 고른 날짜를 넣은 입력 칸을 연다. */
+  function addOn(date: string) {
+    setNotice("");
+    setDraft({ fields: { ...emptyFields(), date }, missing: [], raw: "", source: "manual" });
+    setAdding(true);
+    // 팝업이 닫히며 화면 위치가 되돌아간 뒤에 입력 칸으로 옮긴다.
+    window.setTimeout(() => document.getElementById("add-reservation")?.scrollIntoView({ block: "start" }), 200);
+  }
+
   async function saveEdit() {
     if (!editing) return;
     const ok = await run(() => adminApi(`/api/admin/reservations/${editing.id}`, { method: "PATCH", body: editing.fields }), "예약을 고쳤습니다.");
@@ -371,6 +380,7 @@ export function ReservationsAdmin() {
       ) : null}
 
       {adding ? (
+      <div id="add-reservation" className="scroll-mt-4">
       <Panel title="예약 추가">
         <div className="space-y-3">
           <label htmlFor="res-raw" className="block text-sm font-semibold text-foreground">
@@ -426,6 +436,7 @@ export function ReservationsAdmin() {
           </div>
         ) : null}
       </Panel>
+      </div>
       ) : null}
 
       {updated.length ? (
@@ -521,7 +532,7 @@ export function ReservationsAdmin() {
           </div>
 
           {tab === "calendar" ? (
-            <ReservationCalendar items={view.items.filter((r) => channel === "all" || channelOf(r) === channel)} allItems={view.items} busy={busy} onSeats={saveSeats} today={view.today} renderCard={(r) => card(r, "calendar")} />
+            <ReservationCalendar items={view.items.filter((r) => channel === "all" || channelOf(r) === channel)} allItems={view.items} busy={busy} onSeats={saveSeats} today={view.today} renderCard={(r) => card(r, "calendar")} onAdd={addOn} status={error ? <div className="mb-3"><Notice tone="error">{error}</Notice></div> : notice ? <div className="mb-3"><Notice tone="ok">{notice}</Notice></div> : null} />
           ) : found.length ? (
             <ul className={layout === "list" ? "space-y-2" : cardGrid}>{found.map((r) => card(r, "list", layout === "list"))}</ul>
           ) : (

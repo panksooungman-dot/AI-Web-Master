@@ -19,6 +19,17 @@ describe("오늘 예약 요약", () => {
     expect(body).not.toMatch(/홍길동|010-1111/);
   });
 
+  it("인원을 모르는 항목은 팀 수에서 빼고 확인 필요로 적는다", async () => {
+    const store = createMemoryStore();
+    await store.insertReservation(res("a", { time: "14:12", people: 0, status: "pending" }));
+    const f = vi.fn<typeof fetch>(async () => new Response("ok"));
+    await runTodaySummary(store, SLACK, f, NOW);
+    const body = String(f.mock.calls[0][1]?.body);
+    expect(body).toContain("오늘 예약 0팀 0명");
+    expect(body).toContain("인원 미확인 1건, 확인 필요: 14:12");
+    expect(body).not.toContain("1팀");
+  });
+
   it("오늘 예약이 없으면 보내지 않는다", async () => {
     const f = vi.fn<typeof fetch>();
     expect(await runTodaySummary(createMemoryStore(), SLACK, f, NOW)).toMatchObject({ count: 0 });

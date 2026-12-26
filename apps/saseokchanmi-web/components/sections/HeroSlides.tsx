@@ -20,6 +20,7 @@ const CONTROL =
 /**
  * 메인 배너의 사진 슬라이드. 사진만 좌우로 넘어가고, 제목·버튼 글씨는 HeroSection에 고정돼 있다.
  * 손가락·마우스로 밀어 넘기거나, 아래쪽의 화살표·점·일시정지 버튼과 자동 넘김(5.5초)을 쓴다. 조작 버튼은 제목 글씨나 오른쪽 점 메뉴·길찾기 버튼과 겹치지 않게 왼쪽 아래에 모았다.
+ * 첫 사진은 천천히 커졌다 작아진다(일시정지를 누르거나 "동작 줄이기"를 켜면 멈춘다).
  * 자동 넘김은 마우스를 올리거나 키보드로 조작하는 동안, 일시정지를 눌렀을 때, 그리고
  * 기기에서 "동작 줄이기"를 켠 손님에게는 멈춘다.
  */
@@ -86,15 +87,15 @@ export function HeroSlides({ slides, intervalMs = 5500 }: { slides: readonly Her
         className="flex h-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {slides.map((s, i) => (
-          <div key={s.src} role="group" aria-roledescription="slide" aria-label={`${i + 1} / ${count}`} className="relative h-full w-full shrink-0 snap-center">
+          <div key={s.src} role="group" aria-roledescription="slide" aria-label={`${i + 1} / ${count}`} className="relative h-full w-full shrink-0 snap-center overflow-hidden">
             <Image
               src={s.src}
               alt={s.alt}
               fill
               priority={i === 0}
               sizes="100vw"
-              className="object-cover sm:object-center!"
-              style={{ objectPosition: s.position }}
+              className={cn("object-cover sm:object-center!", i === 0 && "hero-zoom")}
+              style={{ objectPosition: s.position, animationPlayState: playing ? "running" : "paused" }}
             />
           </div>
         ))}

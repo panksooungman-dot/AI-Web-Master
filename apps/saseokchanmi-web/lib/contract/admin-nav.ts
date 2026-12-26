@@ -9,11 +9,11 @@ export interface AdminNavLink {
 
 export const ADMIN_NAV_LINKS: AdminNavLink[] = [
   { href: "/admin", label: "홈", prefixes: [] },
+  { href: "/admin/reservations", label: "예약", prefixes: ["/admin/reservations"] },
+  { href: "/admin/deposits", label: "입금", prefixes: ["/admin/deposits"] },
+  { href: "/admin/clock", label: "출퇴근", prefixes: ["/admin/clock"] },
   { href: "/admin/contracts", label: "직원 계약", prefixes: ["/admin/contracts"] },
   { href: "/admin/submissions", label: "제출 현황", prefixes: ["/admin/submissions"] },
-  { href: "/admin/clock", label: "출퇴근", prefixes: ["/admin/clock"] },
-  { href: "/admin/deposits", label: "입금", prefixes: ["/admin/deposits"] },
-  { href: "/admin/reservations", label: "예약", prefixes: ["/admin/reservations"] },
   { href: "/admin/payroll", label: "급여", prefixes: ["/admin/payroll"] },
   { href: "/admin/settings", label: "공통 설정", prefixes: ["/admin/settings"] },
 ];

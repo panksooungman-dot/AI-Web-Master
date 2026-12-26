@@ -31,11 +31,11 @@ const VENDORS = [
 function Table({ head, rows }: { head: string[]; rows: string[][] }) {
   return (
     <div className="mt-3 overflow-x-auto">
-      <table className="w-full min-w-[30rem] border-collapse text-left text-sm">
+      <table className="w-full border-collapse break-keep text-left text-xs sm:text-sm">
         <thead>
           <tr>
             {head.map((h) => (
-              <th key={h} scope="col" className="border border-secondary bg-secondary/40 px-3 py-2 font-semibold text-foreground">
+              <th key={h} scope="col" className="border border-secondary bg-secondary/40 px-2 py-2 font-semibold sm:px-3 text-foreground">
                 {h}
               </th>
             ))}
@@ -45,7 +45,7 @@ function Table({ head, rows }: { head: string[]; rows: string[][] }) {
           {rows.map((row) => (
             <tr key={row[0]}>
               {row.map((cell, i) => (
-                <td key={i} className="border border-secondary px-3 py-2 align-top leading-relaxed text-foreground">
+                <td key={i} className="border border-secondary px-2 py-2 align-top sm:px-3 leading-relaxed text-foreground">
                   {cell}
                 </td>
               ))}
@@ -66,7 +66,8 @@ export default function PrivacyPage() {
     <>
       <PageHero eyebrow="Privacy" title={TITLE} description="사색찬미한정식은 예약과 안내에 필요한 정보만 처리합니다." />
       <section className="bg-background py-16">
-        <Container className="max-w-3xl">
+        <Container>
+          <div className="mx-auto max-w-3xl">
           <h2 className="text-lg font-bold text-foreground">1. 수집하는 개인정보와 목적</h2>
           <Table head={["경우", "항목", "목적"]} rows={COLLECTED} />
           <p className={P}>홈페이지는 구글 애널리틱스와 네이버 애널리틱스를 씁니다. 브라우저 설정에서 쿠키를 거부할 수 있으며, 거부해도 홈페이지는 볼 수 있습니다.</p>
@@ -105,6 +106,7 @@ export default function PrivacyPage() {
             <li>경찰청 사이버범죄 신고: 국번 없이 182</li>
           </ul>
           <p className={P}>이 방침은 {EFFECTIVE}부터 적용합니다. 내용이 바뀌면 홈페이지에 알립니다.</p>
+          </div>
         </Container>
       </section>
     </>

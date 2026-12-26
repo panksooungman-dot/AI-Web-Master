@@ -64,7 +64,11 @@ export default async function VisitPage({ params }: { params: Promise<{ token: s
           전화하기
         </a>
       </div>
-      <p className="mt-4 text-center text-xs text-muted">문의 {CONTACT.phone}</p>
+      <p className="mt-4 text-center text-xs text-muted">문의 {CONTACT.phone} ·{" "}
+        <a href="/privacy" className="underline underline-offset-2">
+          개인정보처리방침
+        </a>
+      </p>
     </div>
   );
 }

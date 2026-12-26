@@ -1,3 +1,4 @@
+import Link from "next/link";
 import Image from "next/image";
 import { Container } from "@cnbiz/layout-primitives";
 import type { ReactNode } from "react";
@@ -160,9 +161,12 @@ export function Footer() {
           </div>
         </div>
 
-        <p className="mt-12 border-t border-secondary pt-6 text-xs text-muted">
-          © {SITE_NAME}. All rights reserved.
-        </p>
+        <div className="mt-12 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-secondary pt-6 text-xs text-muted">
+          <p>© {SITE_NAME}. All rights reserved.</p>
+          <Link href="/privacy" className="py-1 font-semibold text-foreground underline underline-offset-2">
+            개인정보처리방침
+          </Link>
+        </div>
       </Container>
     </footer>
   );

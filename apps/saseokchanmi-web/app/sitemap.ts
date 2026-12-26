@@ -16,6 +16,7 @@ const UPDATED: Record<string, string> = {
   "/review": "2026-12-17",
   "/location": "2026-12-17",
   "/reservation": "2026-12-17",
+  "/privacy": "2026-12-27",
 };
 
 const ROUTES = [
@@ -29,6 +30,7 @@ const ROUTES = [
   { path: "/review", priority: 0.6, changeFrequency: "weekly" as const },
   { path: "/location", priority: 0.8, changeFrequency: "monthly" as const },
   { path: "/reservation", priority: 0.9, changeFrequency: "monthly" as const },
+  { path: "/privacy", priority: 0.2, changeFrequency: "yearly" as const },
 ];
 
 export default function sitemap(): MetadataRoute.Sitemap {

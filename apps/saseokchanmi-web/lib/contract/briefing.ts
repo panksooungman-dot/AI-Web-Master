@@ -2,7 +2,7 @@ import { kst } from "./clock-sheet";
 import type { NoticeEntry } from "./notice-log";
 import { smsRetry, type SmsRetry } from "./notice-retry";
 import { compareReservations, dowLabel, type Reservation } from "./reservation";
-import { isOtherCall, remindInfo } from "./reservation-calendar";
+import { isOtherCall, remindInfo, remindMissed } from "./reservation-calendar";
 import { sameDayDuplicates } from "./reservation-followup";
 import { fullTimes } from "./seats";
 import { visitAnswer } from "./visit";
@@ -20,6 +20,8 @@ export interface BriefSection {
 
 const day = (date: string) => (date ? `${Number(date.slice(5, 7))}월 ${Number(date.slice(8))}일(${dowLabel(date)})` : "날짜 미확인");
 const who = (r: Reservation) => `${r.time || "시간 미확인"} ${r.name || "이름 미확인"} ${r.people ? `${r.people}명` : "인원 미확인"}`;
+/** 답이 없으면 전화할 단체 인원 */
+const GROUP = 10;
 const next = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 // 손님 방문 확인 결과. 링크를 보낸 적이 없으면 아무것도 적지 않는다.
@@ -30,9 +32,9 @@ const visitNote = (r: Reservation) => {
 
 /**
  * 저장된 예약으로 만드는 브리핑: 새로 들어온 문의(어제·오늘 접수한 확인 대기), 오늘·내일 방문, 지금 할 일.
- * 숫자는 모두 예약에서 세며 AI를 쓰지 않는다.
+ * 숫자는 모두 예약에서 세며 AI를 쓰지 않는다. nowLocal("YYYY-MM-DDTHH:mm")을 주면 놓친 전날 안내도 알린다.
  */
-export function buildBriefing(items: Reservation[], today: string): BriefSection[] {
+export function buildBriefing(items: Reservation[], today: string, nowLocal = ""): BriefSection[] {
   const live = items.filter((r) => r.status !== "cancelled" && !isOtherCall(r));
   const since = next(today, -1);
   const fresh = live
@@ -56,6 +58,9 @@ export function buildBriefing(items: Reservation[], today: string): BriefSection
     for (const r of visits) {
       const name = `${label} ${r.time} ${r.name || "이름 미확인"}`;
       if (visitAnswer(r) === "change") todo.push({ id: r.id, text: `${name} 변경·취소 요청, 전화하기`, warn: true });
+      // 단체는 안 오면 손해가 커서, 확인 링크에 답이 없으면 전화하도록 올린다.
+      if (r.status === "confirmed" && r.people >= GROUP && r.visitToken && !visitAnswer(r)) todo.push({ id: r.id, text: `${name} ${r.people}명 방문 확인 답 없음, 전화하기`, warn: true });
+      if (nowLocal && remindMissed(r, nowLocal)) todo.push({ id: r.id, text: `${name} 전날 안내 안 감, 전화하기`, warn: true });
       if (r.status === "pending") todo.push({ id: r.id, text: `${name} 확정하기`, warn: true });
       if (sameDayDuplicates(live, r).length) todo.push({ id: r.id, text: `${name} 중복 의심 확인`, warn: true });
       const missing = [r.seats ? "" : "자리", r.deposit?.menu?.length ? "" : "메뉴"].filter(Boolean).join("·");

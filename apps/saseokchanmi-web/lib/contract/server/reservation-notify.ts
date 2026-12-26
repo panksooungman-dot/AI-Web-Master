@@ -5,6 +5,7 @@ import { mobileOf } from "./alimtalk";
 import { notifyOwner, postSolapiMessages, type Env } from "./notify";
 import type { ReservationResult } from "./reservations";
 import type { ContractStore } from "./store";
+import { withVisitToken } from "./visit";
 
 /**
  * 통화·직접 입력 예약의 손님 알림(확정 안내, 방문 전날 안내). 앱 예약은 앱의 알림 서버가 보내므로 여기서 다루지 않는다.
@@ -19,7 +20,7 @@ export function noticeMissing(kind: NoticeKind, env: Env = process.env): string[
   return ["SOLAPI_API_KEY", "SOLAPI_API_SECRET", "SOLAPI_FROM", "SOLAPI_KAKAO_PFID", TEMPLATE_ENV[kind]].filter((k) => !env[k]?.trim());
 }
 
-async function send(kind: NoticeKind, r: Reservation, to: string, env: Env, fetchFn: typeof fetch) {
+async function send(kind: NoticeKind, r: Reservation, to: string, env: Env, fetchFn: typeof fetch, link?: { templateId: string; token: string }) {
   return postSolapiMessages(
     env,
     [
@@ -30,8 +31,8 @@ async function send(kind: NoticeKind, r: Reservation, to: string, env: Env, fetc
         type: "ATA",
         kakaoOptions: {
           pfId: env.SOLAPI_KAKAO_PFID!.trim(),
-          templateId: env[TEMPLATE_ENV[kind]]!.trim(),
-          variables: { "#{visitDate}": visitDate(r.date), "#{visitTime}": r.time, "#{partySize}": String(r.people) },
+          templateId: link?.templateId ?? env[TEMPLATE_ENV[kind]]!.trim(),
+          variables: { "#{visitDate}": visitDate(r.date), "#{visitTime}": r.time, "#{partySize}": String(r.people), ...(link ? { "#{token}": link.token } : {}) },
           disableSms: false,
         },
       },
@@ -91,7 +92,10 @@ export async function runVisitReminders(store: ContractStore, env: Env = process
   const result = { date: tomorrow, targets: targets.length, sent: 0, failed: 0, missing: noticeMissing("remind", env) };
   if (!targets.length || result.missing.length) return result;
   for (const r of targets.slice(0, MAX_PER_RUN)) {
-    const s = await send("remind", r, mobileOf(r.phone)!, env, fetchFn);
+    // "예약 확인" 버튼이 있는 템플릿이 승인되어 설정돼 있으면 그 템플릿으로 보낸다. 링크가 먼저 저장돼 있어야 열린다.
+    const templateId = env.SOLAPI_TPL_RESERVATION_REMIND_LINK?.trim();
+    const link = templateId ? { templateId, token: (await withVisitToken(store, r)).visitToken! } : undefined;
+    const s = await send("remind", r, mobileOf(r.phone)!, env, fetchFn, link);
     if (!s.ok) {
       result.failed++;
       continue;

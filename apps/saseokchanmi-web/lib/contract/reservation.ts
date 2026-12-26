@@ -31,6 +31,8 @@ export interface ReservationFields {
   note: string;
 }
 
+export type VisitAnswer = "coming" | "change";
+
 export interface Reservation extends ReservationFields {
   id: string;
   status: ReservationStatus;
@@ -59,6 +61,10 @@ export interface Reservation extends ReservationFields {
   seats?: string[];
   /** 전날 안내를 보낸 방문 날짜 */
   remindSentFor?: string;
+  /** 손님 방문 확인 화면(/visit/토큰)의 추측할 수 없는 토큰 */
+  visitToken?: string;
+  /** 손님의 답. key는 답할 때의 "날짜 시간 인원"이라 예약이 바뀌면 옛 답은 무시한다 */
+  visitReply?: { answer: VisitAnswer; at: string; key: string };
   createdAt: string;
   updatedAt: string;
 }
@@ -319,6 +325,12 @@ export function validateReservationFields(input: unknown, status: ReservationSta
 }
 
 /** 저장된 값(오래된 파일·DB)을 안전한 모양으로 바로잡는다. 읽을 수 없으면 null. */
+function visitReplyValue(v: unknown): Reservation["visitReply"] {
+  const o = typeof v === "object" && v !== null ? (v as Record<string, unknown>) : null;
+  if (!o || (o.answer !== "coming" && o.answer !== "change") || typeof o.at !== "string" || typeof o.key !== "string") return undefined;
+  return { answer: o.answer, at: o.at, key: o.key.slice(0, 40) };
+}
+
 export function normalizeReservation(v: unknown): Reservation | null {
   const o = typeof v === "object" && v !== null ? (v as Record<string, unknown>) : null;
   if (!o || typeof o.id !== "string" || !o.id) return null;
@@ -349,6 +361,8 @@ export function normalizeReservation(v: unknown): Reservation | null {
     ...(typeof o.depositSentKey === "string" && o.depositSentKey ? { depositSentKey: o.depositSentKey.slice(0, 40) } : {}),
     ...(normalizeSeats(o.seats) ? { seats: normalizeSeats(o.seats) } : {}),
     ...(typeof o.remindSentFor === "string" && o.remindSentFor ? { remindSentFor: o.remindSentFor.slice(0, 10) } : {}),
+    ...(typeof o.visitToken === "string" && o.visitToken ? { visitToken: o.visitToken.slice(0, 32) } : {}),
+    ...(visitReplyValue(o.visitReply) ? { visitReply: visitReplyValue(o.visitReply) } : {}),
     createdAt: typeof o.createdAt === "string" ? o.createdAt : "",
     updatedAt: typeof o.updatedAt === "string" ? o.updatedAt : "",
   };

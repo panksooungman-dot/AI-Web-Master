@@ -26,6 +26,7 @@ import { unseenFollowUps, sameDayDuplicates } from "@/lib/contract/reservation-f
 import FollowUpBox from "./FollowUpBox";
 import SeatPicker from "./SeatPicker";
 import BriefingPanel from "./BriefingPanel";
+import VisitBox from "./VisitBox";
 
 type View = { today: string; items: Reservation[]; counts: { pending: number; today: number; tomorrow: number }; depositHints?: Record<string, DepositHint> };
 type Draft = { fields: ReservationFields; missing: MissingField[]; raw: string; source: "paste" | "manual" };
@@ -278,6 +279,7 @@ export function ReservationsAdmin() {
       onFollowUp={(followUpId, apply) => void run(() => adminApi(`/api/admin/reservations/${r.id}/followup`, { method: "POST", body: { followUpId, apply } }), apply ? "바뀐 내용을 반영했습니다." : "확인했습니다.")}
       allItems={view?.items ?? []}
       onSeats={(seats) => saveSeats(r, seats)}
+      onVisitLink={() => void run(() => adminApi(`/api/admin/reservations/${r.id}/visit`, { method: "POST" }), "확인 링크를 만들었습니다. '문자로 보내기'를 눌러 주세요.")}
       onDeposit={(c) => void saveDeposit(r, c)}
       onDepositNotice={canDepositNotice(r) && r.deposit?.paid ? () => void sendDepositNotice(r) : null}
       busy={busy}
@@ -762,6 +764,7 @@ function ReservationCard(props: {
   onDepositNotice: (() => void) | null;
   allItems: Reservation[];
   onSeats: (seats: string[]) => Promise<boolean>;
+  onVisitLink: () => void;
   onFollowUp: (followUpId: string, apply: boolean) => void;
   row: boolean;
 }) {
@@ -883,6 +886,7 @@ function ReservationCard(props: {
   // 다가오는 예약에만 자리를 정한다. 이미 적어 둔 자리는 지난 예약에도 보여 준다.
   const canSeat = r.status !== "cancelled" && !!r.time && !!r.date && r.date >= today;
   const seatBox = canSeat || r.seats ? <SeatPicker r={r} items={props.allItems} busy={busy} canEdit={canSeat} onSave={props.onSeats} /> : null;
+  const visitBox = <VisitBox r={r} today={today} busy={busy} onMake={props.onVisitLink} />;
   const dups = sameDayDuplicates(props.allItems, r);
   const dupLine = dups.length ? (
     <p className="mt-2 w-full rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-800">
@@ -921,6 +925,7 @@ function ReservationCard(props: {
             {followUpBox}
             {dupLine}
             {seatBox}
+            {visitBox}
             {depositBox}
           </div>
           {editing ? null : actions}
@@ -965,6 +970,7 @@ function ReservationCard(props: {
         {followUpBox}
         {dupLine}
         {seatBox}
+        {visitBox}
         {depositBox}
 
       {actions}

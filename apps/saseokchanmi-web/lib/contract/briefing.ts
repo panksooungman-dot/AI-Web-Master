@@ -5,6 +5,7 @@ import { compareReservations, dowLabel, type Reservation } from "./reservation";
 import { isOtherCall, remindInfo } from "./reservation-calendar";
 import { sameDayDuplicates } from "./reservation-followup";
 import { fullTimes } from "./seats";
+import { visitAnswer } from "./visit";
 
 export interface BriefLine {
   text: string;
@@ -20,6 +21,12 @@ export interface BriefSection {
 const day = (date: string) => (date ? `${Number(date.slice(5, 7))}월 ${Number(date.slice(8))}일(${dowLabel(date)})` : "날짜 미확인");
 const who = (r: Reservation) => `${r.time || "시간 미확인"} ${r.name || "이름 미확인"} ${r.people ? `${r.people}명` : "인원 미확인"}`;
 const next = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
+// 손님 방문 확인 결과. 링크를 보낸 적이 없으면 아무것도 적지 않는다.
+const visitNote = (r: Reservation) => {
+  const answer = visitAnswer(r);
+  return answer === "coming" ? " · 방문 확인" : answer === "change" ? " · 변경 요청" : r.visitToken ? " · 답 없음" : "";
+};
 
 /**
  * 저장된 예약으로 만드는 브리핑: 새로 들어온 문의(어제·오늘 접수한 확인 대기), 오늘·내일 방문, 지금 할 일.
@@ -43,11 +50,12 @@ export function buildBriefing(items: Reservation[], today: string): BriefSection
     const visits = live.filter((r) => r.date === date && r.people > 0).sort(compareReservations);
     sections.push({
       title: visits.length ? `${label} ${day(date)} ${visits.length}팀 ${visits.reduce((n, r) => n + r.people, 0)}명` : `${label} 예약 없음`,
-      lines: visits.map((r) => ({ id: r.id, text: `${who(r)}${r.status === "pending" ? " · 확정 전" : ""}` })),
+      lines: visits.map((r) => ({ id: r.id, text: `${who(r)}${r.status === "pending" ? " · 확정 전" : ""}${visitNote(r)}` })),
     });
     for (const f of fullTimes(visits)) todo.push({ text: `${label} ${f.time} 만석: 일반 손님을 받기 어렵습니다`, warn: true });
     for (const r of visits) {
       const name = `${label} ${r.time} ${r.name || "이름 미확인"}`;
+      if (visitAnswer(r) === "change") todo.push({ id: r.id, text: `${name} 변경·취소 요청, 전화하기`, warn: true });
       if (r.status === "pending") todo.push({ id: r.id, text: `${name} 확정하기`, warn: true });
       if (sameDayDuplicates(live, r).length) todo.push({ id: r.id, text: `${name} 중복 의심 확인`, warn: true });
       const missing = [r.seats ? "" : "자리", r.deposit?.menu?.length ? "" : "메뉴"].filter(Boolean).join("·");

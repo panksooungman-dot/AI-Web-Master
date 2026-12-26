@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { buildConfig } from "@/lib/contract";
+import { normalizeReservation } from "@/lib/contract/reservation";
 import { createMemoryStore } from "@/lib/contract/server/backends";
 import { buildBackup } from "@/lib/contract/server/backup";
 import { addEvent, setPin } from "@/lib/contract/server/clock";
@@ -46,6 +47,14 @@ describe("전체 데이터 백업", () => {
     expect(b.submissions[0]).toMatchObject({ name: "홍길동", phone: "010-1234-5678", sig: PNG, ownerSig: PNG });
     expect(b.clockEvents[0]).toMatchObject({ kind: "in", submissionId: "a" });
     expect(b.notes.length).toBeGreaterThan(0);
+  });
+
+  it("예약을 담고, 방문 확인 링크의 비밀값은 뺀다", async () => {
+    await store.insertReservation(normalizeReservation({ id: "r1", status: "confirmed", source: "manual", name: "손님", phone: "010-1111-2222", date: "2026-11-25", time: "12:00", people: 4, visitToken: "secret-visit-token-123456", createdAt: NOW.toISOString() })!);
+    const b = await buildBackup(store, NOW);
+    expect(b.counts.reservations).toBe(1);
+    expect(b.reservations[0]).toMatchObject({ name: "손님", phone: "010-1111-2222", people: 4 });
+    expect(JSON.stringify(b)).not.toContain("secret-visit-token");
   });
 
   it("출퇴근 PIN 해시·salt와 로그인 시도 기록은 담지 않는다", async () => {

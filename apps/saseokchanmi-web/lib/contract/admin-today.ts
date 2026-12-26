@@ -1,9 +1,14 @@
 import { buildPresence, fmtElapsed, type PresenceInput } from "./clock-presence";
 import { isPhoneStale } from "./deposit";
+import type { Reservation } from "./reservation";
+import { confirmedWithin, isOtherCall } from "./reservation-calendar";
 
-/** 관리자 첫 화면의 "오늘 할 일" 요약 (순수 함수). 입금·출퇴근·계약 화면이 이미 쓰는 데이터를 그대로 받아 가공만 한다. */
+/** 관리자 첫 화면의 "오늘 할 일" 요약 (순수 함수). 예약·입금·출퇴근·계약 화면이 이미 쓰는 데이터를 그대로 받아 가공만 한다. */
 
 export interface TodayInput {
+  reservations: Reservation[];
+  /** 한국 날짜 YYYY-MM-DD */
+  today: string;
   deposits: { confirmedAt: string | null; receipt?: "needed" | "done"; unparsed?: boolean }[];
   lastIngestAt: string | null;
   employees: PresenceInput[];
@@ -15,7 +20,7 @@ export interface TodayInput {
 export type TodayTone = "ok" | "warn" | "neutral";
 
 export interface TodayItem {
-  key: "deposit" | "receipt" | "phone" | "clock" | "contract";
+  key: "pending" | "visit" | "deposit" | "receipt" | "phone" | "clock" | "contract";
   label: string;
   /** 큰 글씨로 보여 줄 값 */
   value: string;
@@ -55,7 +60,28 @@ export function buildTodaySummary(input: TodayInput): TodayItem[] {
         ? presence.working.map((w) => `${w.name} ${fmtElapsed(w.elapsedMin)}`).join(" · ")
         : "지금 출근 중인 직원이 없습니다.";
 
+  // 통화 중 예약이 아닌 것은 세지 않는다(예약 화면의 "확인 대기"와 같은 기준).
+  const pending = input.reservations.filter((r) => r.status === "pending" && !isOtherCall(r)).length;
+  const todayVisit = confirmedWithin(input.reservations, input.today, 0, 1);
+  const tomorrowVisit = confirmedWithin(input.reservations, input.today, 1, 1);
+
   return [
+    {
+      key: "pending",
+      label: "확인할 예약 문의",
+      value: `${pending}건`,
+      detail: pending === 0 ? "확인을 기다리는 예약이 없습니다." : "예약 화면에서 확정하거나 취소해 주세요.",
+      tone: pending > 0 ? "warn" : "ok",
+      href: "/admin/reservations",
+    },
+    {
+      key: "visit",
+      label: "오늘 확정 예약",
+      value: `${todayVisit.count}건 ${todayVisit.people}명`,
+      detail: `내일 ${tomorrowVisit.count}건 ${tomorrowVisit.people}명`,
+      tone: "neutral",
+      href: "/admin/reservations",
+    },
     {
       key: "deposit",
       label: "확인 안 된 입금",

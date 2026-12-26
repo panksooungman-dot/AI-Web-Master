@@ -64,6 +64,8 @@ const when = (r: { date: string; time: string }) => (r.date ? `${Number(r.date.s
 const confirmable = (f: ReservationFields) => Boolean(f.date && f.time && f.people > 0);
 
 /** 예약 관리: 통화 요약을 붙여넣으면 예약 항목으로 정리해 주고, 사장님이 확인한 뒤 저장한다. 폰에서 자동으로 받은 요약은 "확인 대기"로 쌓인다. */
+const REFRESH_MS = 60_000;
+
 export function ReservationsAdmin() {
   const [view, setView] = useState<View | null>(null);
   const [error, setError] = useState("");
@@ -84,12 +86,25 @@ export function ReservationsAdmin() {
   const [layout, chooseLayout] = useStoredLayout(LAYOUT_KEY);
   const [pendingLayout, choosePendingLayout] = useStoredLayout(PENDING_LAYOUT_KEY);
 
-  const load = useCallback(async () => {
+  // 늦게 도착한 옛 응답이 새 내용을 덮지 않게 마지막 요청만 반영한다.
+  const loadSeq = useRef(0);
+  const shown = useRef("");
+  const [tick, setTick] = useState(0);
+  /** quiet는 자동 새로고침: 실패해도 안내를 지우거나 띄우지 않고, 바뀐 것이 없으면 화면을 그대로 둔다. */
+  const load = useCallback(async (quiet = false) => {
+    const seq = ++loadSeq.current;
     const r = await adminApi<View>("/api/admin/reservations");
-    if (r.ok) {
-      setView({ today: r.today, items: r.items, counts: r.counts, depositHints: r.depositHints });
-      setError("");
-    } else setError(r.error);
+    if (seq !== loadSeq.current) return;
+    if (!r.ok) {
+      if (!quiet) setError(r.error);
+      return;
+    }
+    const next = { today: r.today, items: r.items, counts: r.counts, depositHints: r.depositHints };
+    const text = JSON.stringify(next);
+    if (!quiet) setError("");
+    if (quiet && text === shown.current) return setTick((n) => n + 1);
+    shown.current = text;
+    setView(next);
   }, []);
 
   // 알림 발송 기록(솔라피). 화면을 열 때와 처리한 뒤에 다시 읽고, 못 읽어도 예약 화면은 그대로 쓴다.
@@ -109,12 +124,28 @@ export function ReservationsAdmin() {
     if (!r.ok) return setAppState({ tone: "error", text: r.error ?? "앱 예약을 가져오지 못했습니다." });
     if (!r.configured) return;
     setAppState({ tone: "ok", text: "앱 예약을 함께 표시합니다. 여기서 확정·취소하면 앱에도 반영됩니다." });
-    if (r.added || r.updated || r.removed) await load();
+    if (r.added || r.updated || r.removed) await load(true);
   }, [load]);
 
   useEffect(() => {
     queueMicrotask(() => void load().then(syncApp));
   }, [load, syncApp]);
+
+  // 화면을 켜 둔 동안 새 예약이 저절로 보이게 1분마다, 그리고 다른 앱에서 돌아올 때 다시 읽는다.
+  // 카드를 고치는 중이거나 처리 중일 때는 화면이 움직이지 않게 건너뛴다.
+  const paused = busy || !!editing;
+  useEffect(() => {
+    if (paused) return;
+    const refresh = () => {
+      if (document.visibilityState === "visible") void load(true).then(syncApp);
+    };
+    const timer = window.setInterval(refresh, REFRESH_MS);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [paused, load, syncApp]);
 
   // 보기 전환 줄이 화면 아래에 떠 있을 때 누르면 바뀐 내용이 화면 밖에 열리므로, 그 자리로 올려 준다.
   useEffect(() => {
@@ -189,6 +220,12 @@ export function ReservationsAdmin() {
     await run(() => adminApi(`/api/admin/reservations/${r.id}`, { method: "DELETE" }), "예약을 삭제했습니다.");
   }
 
+  async function cancel(r: Reservation) {
+    const what = r.status === "pending" ? "문의를" : "예약을";
+    if (!window.confirm(`${when(r)} ${r.name || "이름 미확인"}${r.people ? ` ${r.people}명` : ""}\n\n이 ${what} 취소할까요? 손님께 메시지는 가지 않습니다.`)) return;
+    await setStatus(r, "cancelled", `${what} 취소했습니다.`);
+  }
+
   async function appAction(r: Reservation, action: "confirm" | "cancel") {
     const who = `${when(r)} ${r.name || "이름 미확인"}${r.people ? ` ${r.people}명` : ""}`;
     const ask =
@@ -236,7 +273,8 @@ export function ReservationsAdmin() {
   }
 
   // 화면을 열거나 다시 읽은 때의 한국 시각(전날 안내가 아직 남았는지 판단)
-  const nowLocal = useMemo(() => (view ? toKstLocal(new Date().toISOString()) : ""), [view]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- tick은 시각을 다시 재려고 넣는다
+  const nowLocal = useMemo(() => (view ? toKstLocal(new Date().toISOString()) : ""), [view, tick]);
   const tomorrowDate = view ? new Date(Date.parse(`${view.today}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10) : "";
   const tomorrow = (view?.items ?? [])
     .filter((r) => r.date === tomorrowDate && r.status !== "cancelled" && !isOtherCall(r))
@@ -292,7 +330,7 @@ export function ReservationsAdmin() {
       onSaveEdit={() => void saveEdit()}
       onCancelEdit={() => setEditing(null)}
       onConfirm={() => void setStatus(r, "confirmed", "예약을 확정했습니다.")}
-      onCancel={() => void setStatus(r, "cancelled", "예약을 취소했습니다.")}
+      onCancel={() => void cancel(r)}
       onRemove={() => void remove(r)}
       onApp={(action) => void appAction(r, action)}
       onNotify={() => void notify(r)}

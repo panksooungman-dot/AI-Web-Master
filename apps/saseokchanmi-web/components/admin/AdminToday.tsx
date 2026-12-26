@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { adminApi } from "@/lib/contract/client/api";
 import { buildTodaySummary, type TodayInput, type TodayItem } from "@/lib/contract/admin-today";
 import type { PresenceInput } from "@/lib/contract/clock-presence";
+import type { Reservation } from "@/lib/contract/reservation";
 import { Notice } from "./ui";
 
 const REFRESH_MS = 30_000;
@@ -22,24 +23,25 @@ const VALUE_CLS: Record<TodayItem["tone"], string> = {
   neutral: "text-foreground",
 };
 
-/** 관리자 첫 화면 맨 위의 "오늘 할 일" 요약. 입금·출퇴근·계약 데이터를 한 번에 불러와 30초마다 새로 고친다. */
+/** 관리자 첫 화면 맨 위의 "오늘 할 일" 요약. 예약·입금·출퇴근·계약 데이터를 한 번에 불러와 30초마다 새로 고친다. */
 export function AdminToday() {
   const [raw, setRaw] = useState<Raw | null>(null);
   const [now, setNow] = useState<number | null>(null);
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
-    const [dep, emp, cfg] = await Promise.all([
+    const [res, dep, emp, cfg] = await Promise.all([
+      adminApi<{ items: Reservation[]; today: string }>("/api/admin/reservations"),
       adminApi<{ deposits: Raw["deposits"]; lastIngestAt: string | null }>("/api/deposits?days=1"),
       adminApi<{ employees: PresenceInput[] }>("/api/admin/clock/employees"),
       adminApi<{ items: { status: string }[] }>("/api/admin/configs"),
     ]);
-    if (!dep.ok || !emp.ok || !cfg.ok) {
+    if (!res.ok || !dep.ok || !emp.ok || !cfg.ok) {
       setError("요약을 불러오지 못했습니다. 잠시 후 다시 시도됩니다.");
       return;
     }
     setError("");
-    setRaw({ deposits: dep.deposits, lastIngestAt: dep.lastIngestAt, employees: emp.employees, contractStatuses: cfg.items.map((i) => i.status) });
+    setRaw({ reservations: res.items, today: res.today, deposits: dep.deposits, lastIngestAt: dep.lastIngestAt, employees: emp.employees, contractStatuses: cfg.items.map((i) => i.status) });
     setNow(Date.now());
   }, []);
 
@@ -64,7 +66,7 @@ export function AdminToday() {
       {error ? <Notice tone="error">{error}</Notice> : null}
       {!items && !error ? <p className="text-sm text-muted">불러오는 중...</p> : null}
       {items ? (
-        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {items.map((it) => (
             <li key={it.key}>
               <Link

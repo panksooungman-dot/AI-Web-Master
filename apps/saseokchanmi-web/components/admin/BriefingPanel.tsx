@@ -81,7 +81,7 @@ export default function BriefingPanel({ items, today, renderCard, notices }: { i
           <h3 className="text-sm font-bold text-foreground">{s.title}</h3>
           <ul className="mt-1 space-y-1">
             {s.lines.map((line, j) => {
-              const key = `${i}-${j}`;
+              const key = line.id ? `${i}-${line.id}-${line.text}` : `${i}-${j}`;
               const r = line.id ? items.find((x) => x.id === line.id) : undefined;
               const tone = line.warn ? "font-semibold text-red-800" : "text-foreground";
               return (

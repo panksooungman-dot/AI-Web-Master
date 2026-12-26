@@ -85,17 +85,26 @@ export async function sendDepositNotice(store: ContractStore, id: string, env: E
   return { status: 200, body: { ok: true } };
 }
 
+/** 솔라피가 받지 않은 것이 분명한 오류(요청 거절·접수 실패). 서버 오류나 시간 초과는 접수됐는지 알 수 없다. */
+const isRejected = (error = "") => error === "접수 실패" || /^HTTP 4\d\d$/.test(error);
+
 /** 매일 오후의 자동 발송: 내일 방문하는 확정 예약(통화·직접 입력)에게 한 번씩 보낸다. */
 export async function runVisitReminders(store: ContractStore, env: Env = process.env, fetchFn: typeof fetch = fetch, now: Date = new Date()) {
   const tomorrow = new Date(Date.parse(`${kst(now.toISOString()).date}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
   const targets = (await store.listReservations({ status: "confirmed" })).filter((r) => r.source !== "app" && r.date === tomorrow && r.time && r.people && isMobile(r.phone) && r.remindSentFor !== tomorrow);
-  const result = { date: tomorrow, targets: targets.length, sent: 0, failed: 0, missing: noticeMissing("remind", env) };
+  const result = { date: tomorrow, targets: targets.length, sent: 0, failed: 0, fallback: 0, missing: noticeMissing("remind", env) };
   if (!targets.length || result.missing.length) return result;
   for (const r of targets.slice(0, MAX_PER_RUN)) {
     // "예약 확인" 버튼이 있는 템플릿이 승인되어 설정돼 있으면 그 템플릿으로 보낸다. 링크가 먼저 저장돼 있어야 열린다.
     const templateId = env.SOLAPI_TPL_RESERVATION_REMIND_LINK?.trim();
     const link = templateId ? { templateId, token: (await withVisitToken(store, r)).visitToken! } : undefined;
-    const s = await send("remind", r, mobileOf(r.phone)!, env, fetchFn, link);
+    let s = await send("remind", r, mobileOf(r.phone)!, env, fetchFn, link);
+    // 버튼 템플릿이 거절되면(잘못된 ID, 승인 전 등) 손님이 안내를 못 받지 않게 기존 템플릿으로 다시 보낸다.
+    // 거절이 분명할 때만 다시 보낸다. 시간 초과처럼 접수됐을 수도 있는 오류는 두 번 갈 수 있어 다시 보내지 않는다.
+    if (!s.ok && link && isRejected(s.error)) {
+      s = await send("remind", r, mobileOf(r.phone)!, env, fetchFn);
+      if (s.ok) result.fallback++;
+    }
     if (!s.ok) {
       result.failed++;
       continue;
@@ -105,6 +114,7 @@ export async function runVisitReminders(store: ContractStore, env: Env = process
     const cur = await store.getReservation(r.id);
     if (cur) await store.updateReservation({ ...cur, remindSentFor: tomorrow });
   }
+  if (result.fallback) await notifyOwner(`[사색찬미] '예약 확인하기' 버튼 알림톡이 거절되어 ${result.fallback}건을 기존 안내로 보냈습니다. 템플릿 승인 상태와 템플릿 ID를 확인해 주세요.`, env, fetchFn);
   if (result.failed) await notifyOwner(`[사색찬미] 내일 방문 안내 ${result.failed}건을 보내지 못했습니다. 예약 화면에서 확인해 전화해 주세요.`, env, fetchFn);
   return result;
 }

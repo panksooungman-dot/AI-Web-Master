@@ -43,6 +43,28 @@ describe("손님 방문 확인", () => {
     expect((await replyVisit(store, token, "coming", SLACK, f(), NOW)).status).toBe(410);
   });
 
+  it("버튼 템플릿이 거절되면 기존 템플릿으로 다시 보내고, 접수 여부를 모르면 다시 보내지 않는다", async () => {
+    const env = { ...SLACK, SOLAPI_API_KEY: "k", SOLAPI_API_SECRET: "s", SOLAPI_FROM: "0319458004", SOLAPI_KAKAO_PFID: "p", SOLAPI_TPL_RESERVATION_REMIND: "old", SOLAPI_TPL_RESERVATION_REMIND_LINK: "bad" };
+    const run = async (first: () => Response) => {
+      const store = createMemoryStore();
+      await store.insertReservation(res());
+      const tried: string[] = [];
+      const send = vi.fn<typeof fetch>(async (url, init) => {
+        if (String(url).includes("slack")) return new Response("ok");
+        const id = JSON.parse(String(init?.body)).messages[0].kakaoOptions?.templateId;
+        if (id) tried.push(id);
+        return id === "bad" ? first() : Response.json({});
+      });
+      return { result: await runVisitReminders(store, env, send, NOW), tried };
+    };
+    const rejected = await run(() => new Response("no", { status: 400 }));
+    expect(rejected.tried).toEqual(["bad", "old"]);
+    expect(rejected.result).toMatchObject({ sent: 1, failed: 0, fallback: 1 });
+    const unknown = await run(() => new Response("err", { status: 500 }));
+    expect(unknown.tried).toEqual(["bad"]);
+    expect(unknown.result).toMatchObject({ sent: 0, failed: 1, fallback: 0 });
+  });
+
   it("버튼 템플릿을 설정하면 전날 안내에 토큰을 실어 보낸다", async () => {
     const env = { SOLAPI_API_KEY: "k", SOLAPI_API_SECRET: "s", SOLAPI_FROM: "0319458004", SOLAPI_KAKAO_PFID: "p", SOLAPI_TPL_RESERVATION_REMIND: "old", SOLAPI_TPL_RESERVATION_REMIND_LINK: "new" };
     const store = createMemoryStore();

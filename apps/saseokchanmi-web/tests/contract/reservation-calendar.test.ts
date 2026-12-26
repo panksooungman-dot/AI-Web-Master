@@ -98,7 +98,7 @@ describe("전날 안내 상태", () => {
     expect(remindInfo(r({ remindSentFor: "2026-12-26" }), "2026-12-25T19:00")?.tone).toBe("done");
     expect(remindInfo(r({ phone: "0311234567" }), at)?.tone).toBe("warn");
     expect(remindInfo(r({}), "2026-12-25T17:59")?.tone).toBe("ready");
-    expect(remindInfo(r({}), "2026-12-25T18:00")?.text).toBe("전날 안내 시간 지남");
+    expect(remindInfo(r({}), "2026-12-25T18:00")?.text).toBe("오늘 전날 안내가 안 갔습니다 · 전화해 주세요");
     expect(remindInfo(r({ source: "app" }), at)?.text).toBe("전날 안내는 앱에서 발송");
     expect(remindInfo(r({ source: "app", status: "pending" }), "2026-12-25T17:00")?.text).toBe("전날 안내 시간 지남");
   });

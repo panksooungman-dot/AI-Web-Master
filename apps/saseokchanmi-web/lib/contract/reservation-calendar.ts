@@ -95,6 +95,13 @@ export function callGroup(r: Reservation): CallGroup {
 /** 접어 두고 확인 대기 건수에서 빼는 통화인지 */
 export const isOtherCall = (r: Reservation): boolean => ["inquiry", "etc"].includes(callGroup(r));
 
+/** 내일 방문하는 확정 예약인데 오늘 자동 발송(오후 5~6시)이 끝나도록 안내를 못 보냈다. 5시 이후에 확정한 예약이 여기에 걸린다. */
+export function remindMissed(r: Reservation, nowLocal: string): boolean {
+  if (r.source === "app" || r.status !== "confirmed" || r.remindSentFor === r.date || isOtherCall(r)) return false;
+  const tomorrow = new Date(Date.parse(`${nowLocal.slice(0, 10)}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+  return r.date === tomorrow && Number(nowLocal.slice(11, 13)) >= 18;
+}
+
 /**
  * 카드에 적는 "방문 전날 안내" 상태. nowLocal은 한국 시각 "YYYY-MM-DDTHH:mm".
  * 홈페이지 자동 발송은 전날 17시대, 앱 서버는 전날 17시 정각에 돈다. 그 뒤에 확정하면 전날 안내는 가지 않는다.
@@ -105,6 +112,7 @@ export interface RemindInfo {
   text: string;
 }
 export function remindInfo(r: Reservation, nowLocal: string): RemindInfo | null {
+  if (remindMissed(r, nowLocal)) return { tone: "warn", text: "오늘 전날 안내가 안 갔습니다 · 전화해 주세요" };
   const today = nowLocal.slice(0, 10);
   if (r.status === "cancelled" || !r.date || r.date < today || isOtherCall(r)) return null;
   const app = r.source === "app";

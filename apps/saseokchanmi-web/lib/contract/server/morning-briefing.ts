@@ -21,7 +21,7 @@ const mask = (name: string) => {
 export async function runMorningBriefing(store: ContractStore, env: Env = process.env, fetchFn: typeof fetch = fetch, now: Date = new Date()) {
   const today = kst(now.toISOString()).date;
   const items = (await store.listReservations()).map((r) => ({ ...r, name: mask(r.name) }));
-  const sections = buildBriefing(items, today);
+  const sections = buildBriefing(items, today, toKstLocal(now.toISOString()));
 
   const log = await noticeLog(store, env, fetchFn, now);
   const data = log.body as { configured?: boolean; items?: NoticeEntry[]; error?: string };

@@ -23,8 +23,8 @@ export default function BriefingPanel({ items, today, renderCard, notices }: { i
   const [speaking, setSpeaking] = useState(false);
   const [showSent, setShowSent] = useState(false);
   const [slack, setSlack] = useState<{ busy: boolean; message: string }>({ busy: false, message: "" });
-  const sections = buildBriefing(items, today);
   const { log, nowLocal } = notices;
+  const sections = buildBriefing(items, today, nowLocal);
   const brief = noticeBrief(log?.items ?? [], items, today, nowLocal);
   // 발송 기록을 못 읽었는데 "실패 없음"으로 보이면 안 된다.
   const logProblem = !log ? "발송 기록을 읽는 중입니다" : log.error || (log.configured ? "" : "발송 기록을 볼 수 없습니다(솔라피 키 없음)");

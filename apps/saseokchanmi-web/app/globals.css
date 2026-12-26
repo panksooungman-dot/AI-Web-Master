@@ -65,3 +65,19 @@ h3 {
     scroll-behavior: smooth;
   }
 }
+
+/* 메인 배너 첫 사진: 천천히 확대했다가 되돌아온다. 크기가 튀지 않게 왕복한다. */
+@media (prefers-reduced-motion: no-preference) {
+  .hero-zoom {
+    animation: hero-zoom 9s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes hero-zoom {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.14);
+  }
+}

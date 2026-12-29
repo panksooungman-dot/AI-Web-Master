@@ -378,7 +378,7 @@ export function ReservationsAdmin() {
   const hiddenUndated = hiddenPending.filter((r) => !r.date).length;
   // 버튼의 건수는 앞으로 처리할 것(확인 대기 + 예정)만 센다.
   const active = (view?.items ?? []).filter((r) => (r.status === "pending" && !isOtherCall(r)) || (r.status === "confirmed" && r.date >= (view?.today ?? "")));
-  const channels = (["all", "app", "call", "direct"] as const).map((id) => ({
+  const channels = (["all", "app", "call", "naver", "direct"] as const).map((id) => ({
     id,
     label: id === "all" ? "전체" : CHANNEL_LABEL[id],
     count: id === "all" ? active.length : active.filter((r) => channelOf(r) === id).length,

@@ -76,9 +76,12 @@ export function matchesReservation(r: Reservation, query: string): boolean {
 }
 
 /** 예약이 들어온 길. 통화 요약은 폰에서 자동으로 받았든 붙여넣었든 "통화 예약"이다. */
-export type ReservationChannel = "app" | "call" | "direct";
-export const CHANNEL_LABEL: Record<ReservationChannel, string> = { app: "앱 예약", call: "통화 예약", direct: "직접 입력" };
-export const channelOf = (r: Pick<Reservation, "source">): ReservationChannel => (r.source === "app" ? "app" : r.source === "manual" ? "direct" : "call");
+export type ReservationChannel = "app" | "call" | "naver" | "direct";
+export const CHANNEL_LABEL: Record<ReservationChannel, string> = { app: "앱 예약", call: "통화 예약", naver: "네이버 예약", direct: "직접 입력" };
+export const channelOf = (r: Pick<Reservation, "source">): ReservationChannel => (r.source === "app" || r.source === "naver" ? r.source : r.source === "manual" ? "direct" : "call");
+
+/** 번호가 없는 네이버 예약. 안내는 네이버가 하므로 홈페이지의 안내 경고 대상이 아니다. */
+export const isNaverOnly = (r: Pick<Reservation, "source" | "phone">): boolean => r.source === "naver" && !isMobile(r.phone);
 
 /**
  * 확인 대기 통화를 나눈다. booking: 예약 문의(그 밖의 모든 것) / check: 내용을 못 적은 통화(예약일 수 있어 눈에 띄게) /
@@ -97,7 +100,7 @@ export const isOtherCall = (r: Reservation): boolean => ["inquiry", "etc"].inclu
 
 /** 내일 방문하는 확정 예약인데 오늘 자동 발송(오후 5~6시)이 끝나도록 안내를 못 보냈다. 5시 이후에 확정한 예약이 여기에 걸린다. */
 export function remindMissed(r: Reservation, nowLocal: string): boolean {
-  if (r.source === "app" || r.status !== "confirmed" || r.remindSentFor === r.date || isOtherCall(r)) return false;
+  if (r.source === "app" || isNaverOnly(r) || r.status !== "confirmed" || r.remindSentFor === r.date || isOtherCall(r)) return false;
   const tomorrow = new Date(Date.parse(`${nowLocal.slice(0, 10)}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
   return r.date === tomorrow && Number(nowLocal.slice(11, 13)) >= 18;
 }
@@ -114,7 +117,7 @@ export interface RemindInfo {
 export function remindInfo(r: Reservation, nowLocal: string): RemindInfo | null {
   if (remindMissed(r, nowLocal)) return { tone: "warn", text: "오늘 전날 안내가 안 갔습니다 · 전화해 주세요" };
   const today = nowLocal.slice(0, 10);
-  if (r.status === "cancelled" || !r.date || r.date < today || isOtherCall(r)) return null;
+  if (r.status === "cancelled" || !r.date || r.date < today || isOtherCall(r) || isNaverOnly(r)) return null;
   const app = r.source === "app";
   if (!app && r.remindSentFor === r.date) return { tone: "done", text: "전날 안내 보냄" };
   const sendDay = new Date(Date.parse(`${r.date}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);

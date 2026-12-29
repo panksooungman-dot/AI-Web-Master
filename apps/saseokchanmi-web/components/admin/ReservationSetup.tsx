@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { adminApi } from "@/lib/contract/client/api";
 import { SITE_URL } from "@/lib/site-config";
+import NaverMailPanel from "./NaverMailPanel";
 import NaverProbePanel from "./NaverProbePanel";
 import { btnOutline, btnPrimary, FoldPanel, Notice } from "./ui";
 
@@ -78,6 +79,8 @@ export function ReservationSetup() {
           </dl>
           <p className="text-xs text-muted">예약 전용 키를 따로 쓰려면 서버 설정에 RESERVATION_INGEST_SECRET(16자 이상)을 추가하세요. 갤럭시 통화 요약을 자동화 앱이 읽어 갈 수 있는지는 기종과 버전에 따라 달라서, 안 되면 요약을 복사해 보내는 방식으로 쓰세요.</p>
         </div>
+        <h3 className="mb-2 mt-5 border-t border-secondary pt-4 text-sm font-bold text-foreground">네이버 예약 메일 자동 등록</h3>
+        <NaverMailPanel />
         <h3 className="mb-2 mt-5 border-t border-secondary pt-4 text-sm font-bold text-foreground">네이버 톡톡 연결 시험</h3>
         <NaverProbePanel />
       </FoldPanel>

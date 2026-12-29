@@ -16,6 +16,8 @@
  *   박성만 잔액24,494,014원
  */
 
+import { isOpenHours, openedAt } from "./open-hours";
+
 export type SmsParse =
   | { kind: "deposit"; amount: number; depositor: string; occurredAt: string }
   /** 출금 문자: 저장하지 않는다. */
@@ -125,9 +127,10 @@ export const PHONE_STALE_MS = 30 * 60 * 1000;
 
 /** 폰 신호가 끊겼는지. 신호를 한 번도 받은 적이 없으면(설치 직후) 끊겼다고 알리지 않는다(화면 안내로만 보여 준다). */
 export function isPhoneStale(lastIngestAt: string | null, nowMs: number): boolean {
-  if (!lastIngestAt) return false;
+  // 영업시간 밖에는 신호를 저장하지 않으므로 판단하지 않고, 문 연 직후에는 여는 시각부터 잰다.
+  if (!lastIngestAt || !isOpenHours(nowMs)) return false;
   const at = Date.parse(lastIngestAt);
-  return Number.isFinite(at) && nowMs - at > PHONE_STALE_MS;
+  return Number.isFinite(at) && nowMs - Math.max(at, openedAt(nowMs)) > PHONE_STALE_MS;
 }
 
 /** 폰이 주기적으로 보내는 "살아 있음" 신호 본문인지. */

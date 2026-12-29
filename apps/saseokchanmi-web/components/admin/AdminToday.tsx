@@ -1,5 +1,6 @@
 "use client";
 
+import { isOpenHours } from "@/lib/contract/open-hours";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { adminApi } from "@/lib/contract/client/api";
@@ -8,7 +9,7 @@ import type { PresenceInput } from "@/lib/contract/clock-presence";
 import type { Reservation } from "@/lib/contract/reservation";
 import { Notice } from "./ui";
 
-const REFRESH_MS = 30_000;
+const REFRESH_MS = 120_000;
 
 type Raw = Omit<TodayInput, "nowMs">;
 
@@ -23,7 +24,7 @@ const VALUE_CLS: Record<TodayItem["tone"], string> = {
   neutral: "text-foreground",
 };
 
-/** 관리자 첫 화면 맨 위의 "오늘 할 일" 요약. 예약·입금·출퇴근·계약 데이터를 한 번에 불러와 30초마다 새로 고친다. */
+/** 관리자 첫 화면 맨 위의 "오늘 할 일" 요약. 예약·입금·출퇴근·계약 데이터를 한 번에 불러와 영업시간에 화면이 보이는 동안 2분마다 새로 고친다. */
 export function AdminToday() {
   const [raw, setRaw] = useState<Raw | null>(null);
   const [now, setNow] = useState<number | null>(null);
@@ -48,8 +49,18 @@ export function AdminToday() {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 화면을 열 때와 주기적으로 요약을 불러온다
     void load();
-    const t = window.setInterval(() => void load(), REFRESH_MS);
-    return () => window.clearInterval(t);
+    const visible = () => document.visibilityState === "visible";
+    const onShow = () => {
+      if (visible()) void load();
+    };
+    const t = window.setInterval(() => {
+      if (visible() && isOpenHours(Date.now())) void load();
+    }, REFRESH_MS);
+    document.addEventListener("visibilitychange", onShow);
+    return () => {
+      window.clearInterval(t);
+      document.removeEventListener("visibilitychange", onShow);
+    };
   }, [load]);
 
   const items = useMemo(() => (raw && now !== null ? buildTodaySummary({ ...raw, nowMs: now }) : null), [raw, now]);

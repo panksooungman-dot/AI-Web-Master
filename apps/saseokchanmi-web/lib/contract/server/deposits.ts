@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
+import { isOpenHours } from "../open-hours";
 import { isExcludedDepositor, isHeartbeatText, parseNhSms } from "../deposit";
 import { getAuthConfig, isAdminRequest } from "./auth";
 import { isClockDevice } from "./clock";
@@ -58,8 +59,10 @@ export async function readSmsText(request: Request): Promise<{ ok: true; text: s
 
 export async function ingestDepositSms(store: ContractStore, rawText: string, now: Date = new Date()): Promise<DepositResult> {
   const nowIso = now.toISOString();
-  await store.touchDepositIngest(nowIso); // 폰이 살아 있다는 표시(어떤 문자든 받으면 갱신)
-  if (isHeartbeatText(rawText)) return { status: 200, body: { ok: true, saved: false, reason: "heartbeat" } };
+  const heartbeat = isHeartbeatText(rawText);
+  // 영업시간 밖의 "살아 있음" 신호는 저장하지 않는다. 10분마다 저장소를 깨우면 사용량이 계속 쌓인다.
+  if (!heartbeat || isOpenHours(now.getTime())) await store.touchDepositIngest(nowIso); // 폰이 살아 있다는 표시
+  if (heartbeat) return { status: 200, body: { ok: true, saved: false, reason: "heartbeat" } };
   const text = rawText.slice(0, MAX_TEXT);
   const p = parseNhSms(text, now);
   if (p.kind === "ignored" || p.kind === "withdrawal") return { status: 200, body: { ok: true, saved: false, reason: p.kind } };

@@ -1,5 +1,6 @@
 "use client";
 
+import { isOpenHours } from "@/lib/contract/open-hours";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { adminApi } from "@/lib/contract/client/api";
 import { maskPhone, NOTICE_KIND_LABEL, NOTICE_STATE_LABEL, noticesFor, type NoticeEntry } from "@/lib/contract/notice-log";
@@ -65,7 +66,7 @@ const when = (r: { date: string; time: string }) => (r.date ? `${Number(r.date.s
 const confirmable = (f: ReservationFields) => Boolean(f.date && f.time && f.people > 0);
 
 /** 예약 관리: 통화 요약을 붙여넣으면 예약 항목으로 정리해 주고, 사장님이 확인한 뒤 저장한다. 폰에서 자동으로 받은 요약은 "확인 대기"로 쌓인다. */
-const REFRESH_MS = 60_000;
+const REFRESH_MS = 180_000;
 
 export function ReservationsAdmin() {
   const [view, setView] = useState<View | null>(null);
@@ -133,7 +134,7 @@ export function ReservationsAdmin() {
     queueMicrotask(() => void load().then(syncApp));
   }, [load, syncApp]);
 
-  // 화면을 켜 둔 동안 새 예약이 저절로 보이게 1분마다, 그리고 다른 앱에서 돌아올 때 다시 읽는다.
+  // 화면을 켜 둔 동안 새 예약이 저절로 보이게 영업시간에는 3분마다, 그리고 다른 앱에서 돌아올 때 다시 읽는다.
   // 카드를 고치는 중이거나 처리 중일 때는 화면이 움직이지 않게 건너뛴다.
   const paused = busy || !!editing;
   useEffect(() => {
@@ -141,7 +142,9 @@ export function ReservationsAdmin() {
     const refresh = () => {
       if (document.visibilityState === "visible") void load(true).then(syncApp);
     };
-    const timer = window.setInterval(refresh, REFRESH_MS);
+    const timer = window.setInterval(() => {
+      if (isOpenHours(Date.now())) refresh();
+    }, REFRESH_MS);
     document.addEventListener("visibilitychange", refresh);
     return () => {
       window.clearInterval(timer);

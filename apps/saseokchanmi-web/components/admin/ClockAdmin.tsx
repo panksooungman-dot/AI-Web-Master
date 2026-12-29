@@ -1,5 +1,6 @@
 "use client";
 
+import { isOpenHours } from "@/lib/contract/open-hours";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { adminApi } from "@/lib/contract/client/api";
@@ -14,7 +15,7 @@ import { ScheduleRequestsPanel, type AdminRequest } from "./ScheduleRequestsPane
 
 type Employee = { id: string; name: string; hasPin: boolean; status: "in" | "out"; stale: boolean; lastAt: string | null };
 // 직원이 출근·퇴근하면 팝업으로 알려 주려고 15초마다 새로 불러온다.
-const REFRESH_MS = 15_000;
+const REFRESH_MS = 60_000;
 type Ev = PunchEvent;
 
 /** 출퇴근 관리: 기기 등록, 직원 PIN 발급, 최근 기록. */
@@ -63,11 +64,21 @@ export function ClockAdmin() {
       void load();
     });
     // 근무 현황과 새 출퇴근 기록을 주기적으로 새로 불러온다.
-    const t = setInterval(() => {
+    const reload = () => {
       setNow(Date.now());
       void load();
+    };
+    const onShow = () => {
+      if (document.visibilityState === "visible") reload();
+    };
+    const t = setInterval(() => {
+      if (document.visibilityState === "visible" && isOpenHours(Date.now())) reload();
     }, REFRESH_MS);
-    return () => clearInterval(t);
+    document.addEventListener("visibilitychange", onShow);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", onShow);
+    };
   }, [load]);
 
   const presence = useMemo(() => buildPresence(employees, now), [employees, now]);

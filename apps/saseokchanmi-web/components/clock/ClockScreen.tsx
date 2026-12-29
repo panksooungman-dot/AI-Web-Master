@@ -1,5 +1,6 @@
 "use client";
 
+import { isOpenHours } from "@/lib/contract/open-hours";
 import { useCallback, useEffect, useState } from "react";
 import { fmtClockDate, fmtClockTime } from "@/lib/contract/client/clock-format";
 import { publicApi } from "@/lib/contract/client/api";
@@ -34,7 +35,9 @@ export function ClockScreen() {
 
   useEffect(() => {
     queueMicrotask(() => void load());
-    const refresh = setInterval(() => void load(), 60_000);
+    const refresh = setInterval(() => {
+      if (isOpenHours(Date.now())) void load();
+    }, 5 * 60_000);
     const tick = setInterval(() => setNow(Date.now()), 1000);
     queueMicrotask(() => setNow(Date.now()));
     return () => {

@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { isOpenHours } from "@/lib/contract/open-hours";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { publicApi } from "@/lib/contract/client/api";
 import { toKstLocal } from "@/lib/contract/clock-sheet";
@@ -56,7 +57,9 @@ export function DepositPopup() {
 
   useEffect(() => {
     queueMicrotask(() => void load());
-    const t = setInterval(() => void load(), REFRESH_MS);
+    const t = setInterval(() => {
+      if (isOpenHours(Date.now())) void load();
+    }, REFRESH_MS);
     return () => clearInterval(t);
   }, [load]);
 

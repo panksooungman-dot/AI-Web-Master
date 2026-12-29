@@ -18,6 +18,7 @@ import { Notice, btnOutline, btnPrimary, inputCls } from "@/components/admin/ui"
 import { adminApi, publicApi } from "@/lib/contract/client/api";
 import { toKstLocal } from "@/lib/contract/clock-sheet";
 import { isPhoneStale } from "@/lib/contract/deposit";
+import { isOpenHours } from "@/lib/contract/open-hours";
 import type { DepositRecord } from "@/lib/contract/server/store";
 
 type Board = { days: number; deposits: DepositRecord[]; lastIngestAt: string | null; serverNow: string };
@@ -282,7 +283,9 @@ export function DepositBoard({ admin = false }: { admin?: boolean }) {
   useEffect(() => {
     seen.current = null; // 기간을 바꾸면 처음부터 다시 본다(이미 있던 입금을 새 입금으로 알리지 않는다)
     queueMicrotask(() => void load());
-    return startTicker(() => void load(), REFRESH_MS);
+    return startTicker(() => {
+      if (isOpenHours(Date.now())) void load();
+    }, REFRESH_MS);
   }, [load]);
 
   useEffect(() => {

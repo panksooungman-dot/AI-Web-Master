@@ -44,7 +44,7 @@ export function buildBriefing(items: Reservation[], today: string, nowLocal = ""
   if (fresh.length)
     sections.push({
       title: `새로 들어온 예약 문의 ${fresh.length}건`,
-      lines: fresh.map((r) => ({ id: r.id, text: `${day(r.date)} ${who(r)} · ${r.source === "app" ? "앱" : r.source === "phone" ? "통화" : "직접 입력"}` })),
+      lines: fresh.map((r) => ({ id: r.id, text: `${day(r.date)} ${who(r)} · ${r.source === "app" ? "앱" : r.source === "naver" ? "네이버" : r.source === "phone" ? "통화" : "직접 입력"}` })),
     });
 
   const todo: BriefLine[] = [];

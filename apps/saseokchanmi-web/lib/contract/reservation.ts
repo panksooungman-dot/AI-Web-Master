@@ -9,7 +9,8 @@ import { normalizeDeposit, type ReservationDeposit } from "./reservation-deposit
 
 export type ReservationStatus = "pending" | "confirmed" | "cancelled";
 /** "app"은 앱(Firebase)에서 읽어 온 예약. 홈페이지에서는 보기만 한다. */
-export type ReservationSource = "paste" | "phone" | "manual" | "app";
+/** "naver"는 네이버 예약 알림 메일로 들어온 예약(전화번호가 없고 이름이 가려져 온다). */
+export type ReservationSource = "paste" | "phone" | "manual" | "app" | "naver";
 
 export const STATUS_LABEL: Record<ReservationStatus, string> = { pending: "확인 대기", confirmed: "확정", cancelled: "취소" };
 
@@ -335,7 +336,7 @@ export function normalizeReservation(v: unknown): Reservation | null {
   const o = typeof v === "object" && v !== null ? (v as Record<string, unknown>) : null;
   if (!o || typeof o.id !== "string" || !o.id) return null;
   const status: ReservationStatus = o.status === "confirmed" || o.status === "cancelled" ? o.status : "pending";
-  const source: ReservationSource = o.source === "phone" || o.source === "manual" || o.source === "app" ? o.source : "paste";
+  const source: ReservationSource = o.source === "phone" || o.source === "manual" || o.source === "app" || o.source === "naver" ? o.source : "paste";
   const date = typeof o.date === "string" && isRealDate(o.date) ? o.date : "";
   const time = typeof o.time === "string" && isHm(o.time) ? o.time : "";
   const people = typeof o.people === "number" && Number.isInteger(o.people) && o.people >= 0 && o.people <= MAX_PEOPLE ? o.people : 0;

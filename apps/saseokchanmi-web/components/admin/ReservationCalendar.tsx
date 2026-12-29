@@ -23,6 +23,7 @@ function ariaLabel(d: ReservationDay, full: boolean) {
 export const channelStyle: Record<ReservationChannel, { dot: string; badge: string; stripe: string }> = {
   app: { dot: "bg-blue-600", badge: "bg-blue-100 text-blue-800", stripe: "border-l-4 !border-l-blue-600" },
   call: { dot: "bg-violet-600", badge: "bg-violet-100 text-violet-800", stripe: "border-l-4 !border-l-violet-600" },
+  naver: { dot: "bg-green-600", badge: "bg-green-100 text-green-800", stripe: "border-l-4 !border-l-green-600" },
   direct: { dot: "bg-slate-400", badge: "bg-slate-100 text-slate-700", stripe: "border-l-4 !border-l-slate-400" },
 };
 

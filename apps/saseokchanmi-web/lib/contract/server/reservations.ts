@@ -4,7 +4,7 @@ import { depositHint, depositUnpaid, MAX_QTY, MAX_WON, MENU_PRICES, menuTotal, n
 import { resolveFollowUp } from "../reservation-followup";
 import { normalizeSeats, seatLabel, takenSeats } from "../seats";
 import { parseReservationText, validateReservationFields, MAX_RAW, type Reservation, type ReservationSource, type ReservationStatus } from "../reservation";
-import { callGroup, isOtherCall } from "../reservation-calendar";
+import { callGroup, needsCheck } from "../reservation-calendar";
 import { newId } from "./service";
 import type { ContractStore } from "./store";
 
@@ -41,7 +41,7 @@ export async function reservationList(store: ContractStore, now: Date = new Date
       today,
       items,
       depositHints,
-      counts: { pending: all.filter((r) => r.status === "pending" && !isOtherCall(r)).length, today: all.filter((r) => active(r) && r.date === today).length, tomorrow: all.filter((r) => active(r) && r.date === tomorrow).length },
+      counts: { pending: all.filter((r) => needsCheck(r, today)).length, today: all.filter((r) => active(r) && r.date === today).length, tomorrow: all.filter((r) => active(r) && r.date === tomorrow).length },
     },
   };
 }

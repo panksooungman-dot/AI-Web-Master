@@ -18,7 +18,7 @@ import {
 } from "@/lib/contract/reservation";
 import { CONTACT } from "@/lib/site-config";
 import { cardGrid, channelStyle, ReservationCalendar } from "./ReservationCalendar";
-import { remindInfo, callGroup, channelOf, CHANNEL_LABEL, confirmedWithin, isOtherCall, matchesReservation, sortPending, type ReservationChannel } from "@/lib/contract/reservation-calendar";
+import { remindInfo, callGroup, channelOf, CHANNEL_LABEL, confirmedWithin, isExpired, isOtherCall, needsCheck, matchesReservation, sortPending, type ReservationChannel } from "@/lib/contract/reservation-calendar";
 import { Badge, btnOutline, btnPrimary, FoldPanel, inputCls, Notice, Panel } from "./ui";
 import DepositBox, { type DepositChange } from "./DepositBox";
 import { depositUnpaid, needsDeposit, type DepositHint } from "@/lib/contract/reservation-deposit";
@@ -163,11 +163,11 @@ export function ReservationsAdmin() {
     const items = (view?.items ?? []).filter((r) => channel === "all" || channelOf(r) === channel);
     const today = view?.today ?? "";
     return {
-      pending: sortPending(items.filter((r) => r.status === "pending" && !isOtherCall(r))),
+      pending: sortPending(items.filter((r) => needsCheck(r, today))),
       inquiry: sortPending(items.filter((r) => callGroup(r) === "inquiry")),
       etc: sortPending(items.filter((r) => callGroup(r) === "etc")),
       upcoming: items.filter((r) => r.status === "confirmed" && r.date >= today),
-      past: items.filter((r) => r.status === "cancelled" || (r.status === "confirmed" && r.date < today)).reverse(),
+      past: items.filter((r) => r.status === "cancelled" || (r.status === "confirmed" && r.date < today) || (isExpired(r, today) && !isOtherCall(r))).reverse(),
     };
   }, [view, channel]);
 
@@ -367,8 +367,9 @@ export function ReservationsAdmin() {
   );
   const cards = (rs: Reservation[], mode: Layout) =>
     mode === "list" ? <ul className="space-y-2">{rs.map((r) => row(r, "list"))}</ul> : <ul className={cardGrid}>{rs.map((r) => card(r, "list"))}</ul>;
+  const waiting = items.filter((r) => needsCheck(r, today));
   const summary = [
-    { label: "확인 대기", count: items.filter((r) => r.status === "pending" && !isOtherCall(r)).length, people: null, warn: items.some((r) => r.status === "pending" && !isOtherCall(r)) },
+    { label: "확인 대기", count: waiting.length, people: null, warn: waiting.length > 0 },
     { label: "오늘", ...confirmedWithin(items, today || "2000-01-01", 0, 1), warn: false },
     { label: "내일", ...confirmedWithin(items, today || "2000-01-01", 1, 1), warn: false },
     { label: "7일 안", ...confirmedWithin(items, today || "2000-01-01", 0, 7), warn: false },
@@ -376,8 +377,9 @@ export function ReservationsAdmin() {
   const shownPending = morePending ? groups.pending : groups.pending.slice(0, PENDING_PREVIEW);
   const hiddenPending = groups.pending.slice(PENDING_PREVIEW);
   const hiddenUndated = hiddenPending.filter((r) => !r.date).length;
-  // 버튼의 건수는 앞으로 처리할 것(확인 대기 + 예정)만 센다.
-  const active = (view?.items ?? []).filter((r) => (r.status === "pending" && !isOtherCall(r)) || (r.status === "confirmed" && r.date >= (view?.today ?? "")));
+  // 버튼의 건수는 지금 보는 목록과 맞춘다: 확인할 것에서는 확인 대기, 전체 예약에서는 예정.
+  const active = main === "check" ? waiting : items.filter((r) => r.status === "confirmed" && r.date >= today);
+  const channelWaiting = waiting.filter((r) => channel === "all" || channelOf(r) === channel).length;
   const channels = (["all", "app", "call", "naver", "direct"] as const).map((id) => ({
     id,
     label: id === "all" ? "전체" : CHANNEL_LABEL[id],
@@ -393,7 +395,7 @@ export function ReservationsAdmin() {
 
   const mains: { id: Main; label: string }[] = [
     { id: "today", label: "오늘" },
-    { id: "check", label: `확인할 것 ${groups.pending.length}` },
+    { id: "check", label: `확인할 것 ${waiting.length}` },
     { id: "all", label: "전체 예약" },
   ];
 
@@ -693,6 +695,12 @@ export function ReservationsAdmin() {
               </div>
             ) : null}
           </div>
+
+          {tab === "upcoming" && channelWaiting ? (
+            <button type="button" className={`${btnOutline} w-full`} onClick={() => { setMain("check"); setEditing(null); setTabClicks((n) => n + 1); }}>
+              {`아직 확정 전인 문의 ${channelWaiting}건 보기`}
+            </button>
+          ) : null}
 
           {tab === "calendar" ? (
             <ReservationCalendar items={view.items.filter((r) => channel === "all" || channelOf(r) === channel)} allItems={view.items} busy={busy} onSeats={saveSeats} today={view.today} renderCard={(r) => card(r, "calendar")} onAdd={addOn} status={error ? <div className="mb-3"><Notice tone="error">{error}</Notice></div> : notice ? <div className="mb-3"><Notice tone="ok">{notice}</Notice></div> : null} />

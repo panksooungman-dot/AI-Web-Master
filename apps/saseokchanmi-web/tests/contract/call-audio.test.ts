@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createMemoryStore } from "@/lib/contract/server/backends";
 import { confirmFollowUp } from "@/lib/contract/server/reservations";
-import { callerPhone, callParty, ingestCall, logCall, MAX_AUDIO, type CallAudio } from "@/lib/contract/server/call-audio";
+import { callerPhone, callParty, ingestCall, logCall, MAX_AUDIO, transcribeReason, type CallAudio } from "@/lib/contract/server/call-audio";
 
 const now = new Date("2026-12-22T06:30:00Z"); // 한국 15:30
 const audio = (over: Partial<CallAudio> = {}, size = 500, fill = 1): CallAudio => ({ bytes: new Uint8Array(size).fill(fill), fileName: "통화 녹음 010-1234-5678_261222_153000.m4a", callerNumber: "", ...over });
@@ -59,6 +59,17 @@ describe("ingestCall", () => {
     const { items, onCreated } = await run({ send });
     expect(items[0].note).toContain("글로 바꾸지 못했습니다");
     expect(onCreated).toHaveBeenCalledTimes(1);
+  });
+
+  it("실패 이유를 메모에 적는다", async () => {
+    const send = vi.fn(async () => reply({ error: { code: "insufficient_quota" } }, 429));
+    const { items } = await run({ send });
+    expect(items[0].note).toContain("글로 바꾸지 못했습니다(OpenAI 충전 잔액 부족)");
+  });
+
+  it("실패 이유를 구분한다", () => {
+    const timeout = Object.assign(new Error("aborted"), { name: "TimeoutError" });
+    expect([timeout, new Error("transcribe empty"), new Error("transcribe 401 invalid_api_key"), new Error("transcribe 429 rate_limit_exceeded"), new Error("fetch failed")].map(transcribeReason)).toEqual(["시간 초과", "말소리 없음", "OpenAI 키 오류", "요청이 몰림", "연결 실패"]);
   });
 
   it("정리 단계만 실패하면 규칙 방식으로 읽는다", async () => {

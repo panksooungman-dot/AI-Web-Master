@@ -85,6 +85,21 @@ export async function logCall(store: ContractStore, a: Pick<CallAudio, "callerNu
   return { status: 201, body: { ok: true, id: rec.id } };
 }
 
+/** 글로 바꾸기 실패를 사장님이 바로 조치할 수 있는 말로 바꾼다. */
+export function transcribeReason(e: unknown): string {
+  const name = e instanceof Error ? e.name : "";
+  const message = e instanceof Error ? e.message : "";
+  if (name === "TimeoutError" || name === "AbortError") return "시간 초과";
+  if (message === "transcribe empty") return "말소리 없음";
+  if (message.includes("insufficient_quota")) return "OpenAI 충전 잔액 부족";
+  const status = Number(/^transcribe (\d{3})/.exec(message)?.[1] ?? 0);
+  if (status === 401 || status === 403) return "OpenAI 키 오류";
+  if (status === 429) return "요청이 몰림";
+  if (status === 400) return "녹음 파일을 읽지 못함";
+  if (status >= 500) return "OpenAI 서버 오류";
+  return status ? `오류 ${status}` : "연결 실패";
+}
+
 async function transcribe(a: CallAudio, key: string, env: Env, send: typeof fetch): Promise<string> {
   const ext = a.fileName.toLowerCase().split(".").pop() ?? "";
   const form = new FormData();
@@ -93,7 +108,10 @@ async function transcribe(a: CallAudio, key: string, env: Env, send: typeof fetc
   form.append("languages[]", "ko");
   form.append("response_format", "json");
   const r = await send(`${API}/audio/transcriptions`, { method: "POST", headers: { authorization: `Bearer ${key}` }, body: form, signal: AbortSignal.timeout(40_000) });
-  if (!r.ok) throw new Error(`transcribe ${r.status}`);
+  if (!r.ok) {
+    const code = ((await r.json().catch(() => null)) as { error?: { code?: unknown } } | null)?.error?.code;
+    throw new Error(`transcribe ${r.status}${typeof code === "string" ? ` ${code}` : ""}`);
+  }
   const text = ((await r.json()) as { text?: unknown }).text;
   if (typeof text !== "string" || !text.trim()) throw new Error("transcribe empty");
   return text.trim();
@@ -216,7 +234,7 @@ export async function ingestCall(store: ContractStore, audio: CallAudio, deps: C
       text = await transcribe(audio, key, env, send);
     } catch (e) {
       console.error("[call-audio]", e instanceof Error ? e.message : "unknown");
-      problem = "녹음을 글로 바꾸지 못했습니다. 통화를 직접 확인해 주세요.";
+      problem = `녹음을 글로 바꾸지 못했습니다(${transcribeReason(e)}). 통화를 직접 확인해 주세요.`;
     }
     if (text) {
       try {

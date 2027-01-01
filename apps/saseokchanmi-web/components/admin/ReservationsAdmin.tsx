@@ -112,9 +112,15 @@ export function ReservationsAdmin() {
 
   // 알림 발송 기록(솔라피). 화면을 열 때와 처리한 뒤에 다시 읽고, 못 읽어도 예약 화면은 그대로 쓴다.
   const [log, setLog] = useState<{ items: NoticeEntry[]; configured: boolean; error: string } | null>(null);
+  // 새로고침을 눌러도 목록이 그대로면 안 되는 것처럼 보여서, 읽는 중과 읽은 시각을 적는다.
+  const [logBusy, setLogBusy] = useState(false);
+  const [logAt, setLogAt] = useState("");
   const loadLog = useCallback(async () => {
+    setLogBusy(true);
     const r = await adminApi<{ configured: boolean; items: NoticeEntry[] }>("/api/admin/reservations/notices");
     setLog(r.ok ? { items: r.items ?? [], configured: r.configured, error: "" } : { items: [], configured: true, error: r.error ?? "발송 기록을 읽지 못했습니다." });
+    setLogAt(toKstLocal(new Date().toISOString()).slice(11));
+    setLogBusy(false);
   }, []);
   useEffect(() => {
     if (view) queueMicrotask(() => void loadLog());
@@ -550,9 +556,14 @@ export function ReservationsAdmin() {
 
       <FoldPanel title="알림 발송 기록 (최근 7일)" defaultOpen={false}>
         <div className="space-y-2">
-          <button type="button" className={btnOutline} onClick={() => void loadLog()}>
-            새로고침
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" className={btnOutline} disabled={logBusy} onClick={() => void loadLog()}>
+              {logBusy ? "확인 중…" : "새로고침"}
+            </button>
+            <span role="status" className="text-xs tabular-nums text-muted">
+              {!logBusy && logAt ? `${logAt}에 확인했습니다` : ""}
+            </span>
+          </div>
           {log?.error ? <p className="text-sm font-semibold text-red-700">{log.error}</p> : null}
           {log && !log.configured ? <p className="text-sm text-muted">서버에 솔라피 키가 설정되어 있지 않습니다.</p> : null}
           {log && log.configured && !log.error && !log.items.length ? <p className="text-sm text-muted">보낸 예약 알림이 없습니다.</p> : null}

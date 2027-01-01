@@ -1,5 +1,5 @@
 import { dowLabel, type Reservation } from "./reservation";
-import { isOtherCall } from "./reservation-calendar";
+import { isExpired, isOtherCall } from "./reservation-calendar";
 import { DEPOSIT_MIN_PEOPLE, menuTotal, normalizeDeposit, won, type DepositMenu } from "./reservation-deposit";
 
 /** 이미 있는 예약의 손님과 다시 통화한 기록. 빈 칸은 채우고, 다른 값은 사장님이 바꿀지 고른다. */
@@ -46,7 +46,7 @@ export function openByPhone(list: Reservation[], phone: string, today: string): 
   const n = digits(phone);
   if (n.length < 9) return [];
   return list
-    .filter((r) => digits(r.phone) === n && r.status !== "cancelled" && !isOtherCall(r) && (!r.date || r.date >= today))
+    .filter((r) => digits(r.phone) === n && r.status !== "cancelled" && !isOtherCall(r) && !isExpired(r, today) && (!r.date || r.date >= today))
     .sort((a, b) => `${a.date || "9999"} ${a.time}`.localeCompare(`${b.date || "9999"} ${b.time}`));
 }
 

@@ -18,7 +18,7 @@ import {
 } from "@/lib/contract/reservation";
 import { CONTACT } from "@/lib/site-config";
 import { cardGrid, channelStyle, ReservationCalendar } from "./ReservationCalendar";
-import { remindInfo, callGroup, channelOf, CHANNEL_LABEL, confirmedWithin, isExpired, isOtherCall, needsCheck, matchesReservation, sortPending, type ReservationChannel } from "@/lib/contract/reservation-calendar";
+import { remindInfo, callGroup, channelOf, CHANNEL_LABEL, confirmedWithin, isExpired, isOtherCall, needsCheck, receivedStamp, matchesReservation, sortPending, type ReservationChannel } from "@/lib/contract/reservation-calendar";
 import { Badge, btnOutline, btnPrimary, FoldPanel, inputCls, Notice, Panel } from "./ui";
 import DepositBox, { type DepositChange } from "./DepositBox";
 import { depositUnpaid, needsDeposit, type DepositHint } from "@/lib/contract/reservation-deposit";
@@ -31,7 +31,7 @@ import VisitBox from "./VisitBox";
 type View = { today: string; items: Reservation[]; counts: { pending: number; today: number; tomorrow: number }; depositHints?: Record<string, DepositHint> };
 type Draft = { fields: ReservationFields; missing: MissingField[]; raw: string; source: "paste" | "manual" };
 // 같은 예약이 달력과 목록에 함께 보이므로, 어느 쪽에서 고치는지(place)도 기억한다.
-type Place = "list" | "calendar" | "tomorrow" | "briefing";
+type Place = "list" | "calendar" | "tomorrow" | "briefing" | "fresh";
 type Tab = "upcoming" | "calendar" | "past";
 type Main = "today" | "check" | "all";
 type Layout = "grid" | "list";
@@ -162,10 +162,14 @@ export function ReservationsAdmin() {
   const groups = useMemo(() => {
     const items = (view?.items ?? []).filter((r) => channel === "all" || channelOf(r) === channel);
     const today = view?.today ?? "";
+    // 오늘 받은 것은 종류와 상관없이 맨 위에 모으고, 아래 목록에서는 뺀다.
+    const fresh = items.filter((r) => r.status === "pending" && !isExpired(r, today) && toKstLocal(r.createdAt).slice(0, 10) === today).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    const older = items.filter((r) => !fresh.includes(r));
     return {
-      pending: sortPending(items.filter((r) => needsCheck(r, today))),
-      inquiry: sortPending(items.filter((r) => callGroup(r) === "inquiry")),
-      etc: sortPending(items.filter((r) => callGroup(r) === "etc")),
+      fresh,
+      pending: sortPending(older.filter((r) => needsCheck(r, today))),
+      inquiry: sortPending(older.filter((r) => callGroup(r) === "inquiry")),
+      etc: sortPending(older.filter((r) => callGroup(r) === "etc")),
       upcoming: items.filter((r) => r.status === "confirmed" && r.date >= today),
       past: items.filter((r) => r.status === "cancelled" || (r.status === "confirmed" && r.date < today) || (isExpired(r, today) && !isOtherCall(r))).reverse(),
     };
@@ -365,8 +369,8 @@ export function ReservationsAdmin() {
       {card(r, place)}
     </ReservationRow>
   );
-  const cards = (rs: Reservation[], mode: Layout) =>
-    mode === "list" ? <ul className="space-y-2">{rs.map((r) => row(r, "list"))}</ul> : <ul className={cardGrid}>{rs.map((r) => card(r, "list"))}</ul>;
+  const cards = (rs: Reservation[], mode: Layout, place: Place = "list") =>
+    mode === "list" ? <ul className="space-y-2">{rs.map((r) => row(r, place))}</ul> : <ul className={cardGrid}>{rs.map((r) => card(r, place))}</ul>;
   const waiting = items.filter((r) => needsCheck(r, today));
   const summary = [
     { label: "확인 대기", count: waiting.length, people: null, warn: waiting.length > 0 },
@@ -618,12 +622,19 @@ export function ReservationsAdmin() {
         </div>
       ) : null}
 
+          {groups.fresh.length ? (
+            <section aria-label="오늘 들어온 것" className="rounded-xl border border-primary/40 bg-primary/5 p-3">
+              <h2 className="mb-2 text-base font-bold text-foreground">오늘 들어온 것 ({groups.fresh.length}건)</h2>
+              {cards(groups.fresh, pendingLayout, "fresh")}
+            </section>
+          ) : null}
+
           <section aria-label="확인 대기">
             <div className="mb-2 flex items-center justify-between gap-3">
-              <h2 className="text-base font-bold text-foreground">확인해 주세요 ({groups.pending.length}건)</h2>
+              <h2 className="text-base font-bold text-foreground">{groups.fresh.length ? "이전에 들어온 것" : "확인해 주세요"} ({groups.pending.length}건)</h2>
               <LayoutToggle label="확인할 예약 모양" value={pendingLayout} onChange={choosePendingLayout} />
             </div>
-            {shownPending.length ? cards(shownPending, pendingLayout) : <p className="text-sm text-muted">확인할 예약 문의가 없습니다.</p>}
+            {shownPending.length ? cards(shownPending, pendingLayout) : <p className="text-sm text-muted">{groups.fresh.length ? "이전에 들어온 문의는 없습니다." : "확인할 예약 문의가 없습니다."}</p>}
             {hiddenPending.length ? (
               <button type="button" aria-expanded={morePending} className={`${btnOutline} mt-3 w-full`} onClick={() => setMorePending((v) => !v)}>
                 {morePending ? "접기" : `나머지 ${hiddenPending.length}건 더 보기${hiddenUndated ? ` (날짜 미확인 ${hiddenUndated}건 포함)` : ""}`}
@@ -761,6 +772,11 @@ function ReservationRow({ r, today, nowLocal, allItems, onClose, children }: { r
             <b className="text-base text-foreground">{r.people ? `${r.people}명` : "인원 미확인"}</b>
             <span className="break-words text-sm font-bold text-foreground">{r.name || "이름 미확인"}</span>
           </span>
+          {r.status === "pending" ? (
+            <span className="block text-xs tabular-nums text-muted">
+              {receivedStamp(r)} · {r.phone || "번호 없음"}
+            </span>
+          ) : null}
           <span className="mt-1 flex flex-wrap items-center gap-1.5">
             {r.status !== "confirmed" ? <Badge tone={tone}>{STATUS_LABEL[r.status]}</Badge> : null}
             <ChannelBadge r={r} />
@@ -885,6 +901,8 @@ function ReservationCard(props: {
   const { r, today, busy, editing } = props;
   const [showRaw, setShowRaw] = useState(false);
   const canConfirm = confirmable(r);
+  // 내용을 못 적은 통화는 빈 칸만 큰 머리띠를 빼고, 전화하기를 앞에 둔다.
+  const blank = callGroup(r) === "check";
   const tone = r.status === "confirmed" ? "ok" : r.status === "pending" ? "warn" : "neutral";
   const band = r.status === "confirmed" ? "bg-emerald-50" : r.status === "pending" ? "bg-amber-50" : "bg-secondary/40";
   const dayTag = r.date === today ? "오늘" : r.date && r.date === new Date(Date.parse(`${today}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10) ? "내일" : "";
@@ -949,8 +967,13 @@ function ReservationCard(props: {
         </div>
       ) : (
         <div className="mt-auto pt-2 sm:pt-3">
+          {blank && r.phone ? (
+            <a href={`tel:${r.phone.replace(/\D/g, "")}`} className={`${btnPrimary} mb-2 block w-full text-center`}>
+              전화하기
+            </a>
+          ) : null}
           {r.status === "pending" ? (
-            <button type="button" className={`${btnPrimary} mb-2 w-full`} disabled={busy} onClick={canNotify ? props.onNotify : canConfirm ? props.onConfirm : props.onEdit}>
+            <button type="button" className={`${blank && r.phone ? btnOutline : btnPrimary} mb-2 w-full`} disabled={busy} onClick={canNotify ? props.onNotify : canConfirm ? props.onConfirm : props.onEdit}>
               {canNotify ? "확정하고 안내 보내기" : canConfirm ? "확정" : "채우고 확정하기"}
             </button>
           ) : null}
@@ -1011,6 +1034,7 @@ function ReservationCard(props: {
 
   return (
     <li className={`flex min-w-0 flex-col overflow-hidden rounded-xl border bg-white ${channelStyle[channelOf(r)].stripe} ${dayTag === "오늘" ? "border-primary" : "border-secondary"} ${r.status === "cancelled" ? "opacity-70" : ""} ${editing ? "col-span-full" : ""}`}>
+      {blank ? null : (
       <div className={`flex items-center justify-between gap-3 px-3 py-2 sm:items-end sm:px-4 sm:py-3 ${band}`}>
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 sm:block">
           <p className="text-xs font-semibold text-muted">
@@ -1021,6 +1045,7 @@ function ReservationCard(props: {
         </div>
         <p className="shrink-0 text-lg font-bold leading-tight tabular-nums text-foreground sm:text-2xl">{r.people ? `${r.people}명` : <span className="text-sm text-amber-700 sm:text-base">인원 미확인</span>}</p>
       </div>
+      )}
       <div className="flex flex-1 flex-col px-3 py-2.5 sm:px-4 sm:py-3">
         <p className="flex flex-wrap items-baseline gap-x-2">
           <span className="break-words text-base font-bold text-foreground">{r.name || "이름 미확인"}</span>

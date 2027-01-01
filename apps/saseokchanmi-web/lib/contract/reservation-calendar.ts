@@ -1,3 +1,4 @@
+import { toKstLocal } from "./clock-sheet";
 import { isMobile, compareReservations, type Reservation } from "./reservation";
 
 export interface ReservationDay {
@@ -98,8 +99,22 @@ export function callGroup(r: Reservation): CallGroup {
 /** 접어 두고 확인 대기 건수에서 빼는 통화인지 */
 export const isOtherCall = (r: Reservation): boolean => ["inquiry", "etc"].includes(callGroup(r));
 
-/** 방문 날짜가 지나도록 확인 대기로 남은 문의. 확인 대기에서 빼고 "지난·취소"에 둔다. */
-export const isExpired = (r: Pick<Reservation, "status" | "date">, today: string): boolean => r.status === "pending" && !!r.date && r.date < today;
+/** 내용을 못 적은 통화를 "지난·취소"로 옮기기까지의 날수 */
+export const STALE_CALL_DAYS = 7;
+
+/** 확인 대기에서 빼고 "지난·취소"에 두는 문의: 방문 날짜가 지났거나, 내용을 못 적은 채 STALE_CALL_DAYS일이 지난 통화. */
+export function isExpired(r: Reservation, today: string): boolean {
+  if (r.status !== "pending") return false;
+  if (r.date) return r.date < today;
+  const limit = new Date(Date.parse(`${today}T00:00:00Z`) - STALE_CALL_DAYS * 86_400_000).toISOString().slice(0, 10);
+  return callGroup(r) === "check" && toKstLocal(r.createdAt).slice(0, 10) <= limit;
+}
+
+/** 접힌 줄에 적는 받은 시각. 예: "1/1 14:20 통화" */
+export function receivedStamp(r: Pick<Reservation, "source" | "createdAt">): string {
+  const at = toKstLocal(r.createdAt);
+  return `${Number(at.slice(5, 7))}/${Number(at.slice(8, 10))} ${at.slice(11)} ${r.source === "phone" ? "통화" : "접수"}`;
+}
 /** 사장님이 지금 확인해야 하는 문의. 화면의 모든 "확인 대기" 숫자는 이것을 센다. */
 export const needsCheck = (r: Reservation, today: string): boolean => r.status === "pending" && !isOtherCall(r) && !isExpired(r, today);
 

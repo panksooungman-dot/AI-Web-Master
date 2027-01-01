@@ -2,7 +2,7 @@ import { kst } from "./clock-sheet";
 import type { NoticeEntry } from "./notice-log";
 import { smsRetry, type SmsRetry } from "./notice-retry";
 import { compareReservations, dowLabel, type Reservation } from "./reservation";
-import { isOtherCall, remindInfo, remindMissed } from "./reservation-calendar";
+import { isOtherCall, needsCheck, remindInfo, remindMissed } from "./reservation-calendar";
 import { sameDayDuplicates } from "./reservation-followup";
 import { fullTimes } from "./seats";
 import { visitAnswer } from "./visit";
@@ -67,7 +67,7 @@ export function buildBriefing(items: Reservation[], today: string, nowLocal = ""
       if (missing) todo.push({ id: r.id, text: `${name} ${missing} 정하기` });
     }
   }
-  const pending = live.filter((r) => r.status === "pending" && (!r.date || r.date >= today)).length;
+  const pending = live.filter((r) => needsCheck(r, today)).length;
   if (pending) todo.push({ text: `확인 안 한 예약 문의 ${pending}건이 있습니다` });
   sections.push({ title: todo.length ? "지금 할 일" : "지금 할 일이 없습니다", lines: todo });
   return sections;

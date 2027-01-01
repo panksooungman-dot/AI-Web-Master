@@ -78,7 +78,8 @@ describe("예약 목록", () => {
     await mk("2020-01-01", "pending"); // 아주 오래됐어도 확인 대기는 남는다
     await mk("2020-01-01", "confirmed"); // 오래된 확정은 목록에서 빠진다
     const r = await reservationList(store, NOW);
-    expect(r.body.counts).toEqual({ pending: 3, today: 1, tomorrow: 1 });
+    // 방문 날짜가 지난 문의(2020-01-01)는 목록에는 있어도 확인 대기 건수에서는 뺀다.
+    expect(r.body.counts).toEqual({ pending: 2, today: 1, tomorrow: 1 });
     const ids = (r.body.items as { id: string }[]).map((i) => i.id);
     expect(ids).toContain("pending-2020-01-01");
     expect(ids).not.toContain("confirmed-2020-01-01");

@@ -98,6 +98,11 @@ export function callGroup(r: Reservation): CallGroup {
 /** 접어 두고 확인 대기 건수에서 빼는 통화인지 */
 export const isOtherCall = (r: Reservation): boolean => ["inquiry", "etc"].includes(callGroup(r));
 
+/** 방문 날짜가 지나도록 확인 대기로 남은 문의. 확인 대기에서 빼고 "지난·취소"에 둔다. */
+export const isExpired = (r: Pick<Reservation, "status" | "date">, today: string): boolean => r.status === "pending" && !!r.date && r.date < today;
+/** 사장님이 지금 확인해야 하는 문의. 화면의 모든 "확인 대기" 숫자는 이것을 센다. */
+export const needsCheck = (r: Reservation, today: string): boolean => r.status === "pending" && !isOtherCall(r) && !isExpired(r, today);
+
 /** 내일 방문하는 확정 예약인데 오늘 자동 발송(오후 5~6시)이 끝나도록 안내를 못 보냈다. 5시 이후에 확정한 예약이 여기에 걸린다. */
 export function remindMissed(r: Reservation, nowLocal: string): boolean {
   if (r.source === "app" || isNaverOnly(r) || r.status !== "confirmed" || r.remindSentFor === r.date || isOtherCall(r)) return false;
